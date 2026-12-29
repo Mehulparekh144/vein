@@ -28,13 +28,15 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
 }
 
 priv fn navigation(s: App, l: Look, mut v: ui.View<Msg>) {
-    let on = s.b.active() is .Some(_)
+    let id = s.b.active() ?? 0
+    let (back, forward) = if s.live.page_ix(id) is .Some(i) { (s.live.pages[i].back, s.live.pages[i].forward) } else { (false, false) }
+    let busy = s.busy.contains(id)
     // The window buttons are on the left.
     v.row("nav", ui.Box { w: .Fill, h: .Fixed { pt: 50.0 }, gap: 2.0, align: .Center, justify: .End }) { mut v =>
         icon_button(mut v, l, "hide", "sidebar.left", "Hide the sidebar", true, .Do { action: .ToggleSidebar })
-        icon_button(mut v, l, "back", "chevron.left", "Back", on, .Do { action: .Back })
-        icon_button(mut v, l, "forward", "chevron.right", "Forward", on, .Do { action: .Forward })
-        icon_button(mut v, l, "reload", "arrow.clockwise", "Reload", on, .Do { action: .Reload })
+        icon_button(mut v, l, "back", "chevron.left", "Back", back, .Do { action: .Back })
+        icon_button(mut v, l, "forward", "chevron.right", "Forward", forward, .Do { action: .Forward })
+        icon_button(mut v, l, if busy { "stop" } else { "reload" }, if busy { "xmark" } else { "arrow.clockwise" }, if busy { "Stop loading" } else { "Reload" }, id != 0, .Do { action: if busy { .Stop } else { .Reload } })
     }
 }
 

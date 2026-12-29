@@ -100,6 +100,21 @@ const checks = {
     await send("key cmd+w");
   },
 
+  async "find bar"() {
+    const id = await open("/words");
+    await send("key cmd+f", "text needle t");
+    await event(22, id, 1, "2");
+    await send("key return");
+    await event(22, id, 2, "2");
+    await send("key shift+return");
+    await event(22, id, 1, "2");
+    // The bar opens again with the same text.
+    await send("key escape", "key cmd+f");
+    await event(22, id, 1, "2");
+    await send("key escape");
+    await send("key cmd+w");
+  },
+
   async "zoom"() {
     const id = await open("/words");
     await send("key cmd+=");
@@ -121,7 +136,12 @@ const checks = {
     await send("key cmd+p");
     await line(/^print panel$/m);
     const slow = await open("/slow");
-        await send("key cmd+.");
+    await send("key cmd+.");
+    await event(5, slow, 0);
+    // The reload button is the stop button while a page loads.
+    await send("click 226 25");
+    await event(5, slow, 1);
+    await send("click 226 25");
     await event(5, slow, 0);
     await send("key cmd+w", "key cmd+w");
   },
