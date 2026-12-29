@@ -10,7 +10,7 @@ const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pa
 const home = mkdtempSync(join(tmpdir(), "vein-pages-"));
 const hits = [];
 const body = {
-  "/words": `<body style="margin:0"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
+  "/words": `<body style="margin:0" onkeydown="last=event.key"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
   "/slow": `<p>slow`,
   "/menu": `<style>*{position:fixed;left:0;width:400px;height:50px;margin:0}</style><a href="/linked" style="top:0">link</a><img src="/dot.svg" style="top:100px">
     <input value="wrod  R&D" style="top:200px"><p id="p" style="top:300px">R&amp;D text`,
@@ -100,6 +100,20 @@ const checks = {
     await send("key cmd+w");
   },
 
+  async "find bar"() {
+    const id = await open("/words");
+    await send("key cmd+f", "text needle t");
+    await event(22, id, 1, "2");
+    await send("key return");
+    await event(22, id, 2, "2");
+    await send("key shift+return");
+    await event(22, id, 1, "2");
+    // Escape gives the keyboard back to the page.
+    await send("key escape", "text x");
+    await until("keys in the page", async () => (await js("/words", "window.last")) === "x");
+    await send("key cmd+w");
+  },
+
   async "zoom"() {
     const id = await open("/words");
     await send("key cmd+=");
@@ -121,7 +135,12 @@ const checks = {
     await send("key cmd+p");
     await line(/^print panel$/m);
     const slow = await open("/slow");
-        await send("key cmd+.");
+    await send("key cmd+.");
+    await event(5, slow, 0);
+    // The reload button is the stop button while a page loads.
+    await send("click 226 25");
+    await event(5, slow, 1);
+    await send("click 226 25");
     await event(5, slow, 0);
     await send("key cmd+w", "key cmd+w");
   },

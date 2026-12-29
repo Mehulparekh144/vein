@@ -1,0 +1,58 @@
+/// What floats above the page: the load line, the address of a link, and the find bar.
+namespace vein
+
+/// The point where the page card starts, seen from the top and right window edges.
+priv const EDGE: f32 = 8.0
+
+pub fn over_page(s: App, l: Look, mut v: ui.View<Msg>) {
+    let .Some(id) = s.b.active() else { return }
+    let .Some(i) = s.live.page_ix(id) else { return }
+    let w = v.vp().w - s.left() - EDGE
+    let clear = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("over", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: s.left() + 12.0, top: EDGE, right: EDGE + 12.0, bottom: EDGE + 10.0 } }) { mut v =>
+        load_line(s.live.pages[i], s.busy.contains(id), l, w - 24.0, mut v)
+        v.spacer("mid", .Fill, .Fill)
+        if !s.live.pages[i].link.is_empty() {
+            let st = v.style(ui.Style { bg: .Some(l.float()), radius: 8.0, squircle: true, shadow_blur: 12.0, shadow_dy: 3.0, shadow_alpha: 0.22, fade_enter: true, fade_exit: true })
+            v.row("link", ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, style: st, pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
+                let t = v.style(ui.Style { font: font(11.5), color: .Some(l.ink(BODY)) })
+                v.text("t", fit(mut v, short(s.live.pages[i].link), font(11.5), w * 0.6), t)
+            }
+        }
+    }
+    if s.live.find.tab == id { find_bar(s.live.find, l, mut v) }
+}
+
+/// Follows the real progress, runs to the end and fades. Each load has its own spring, so the line never runs back.
+priv fn load_line(p: Page, busy: bool, l: Look, w: f32, mut v: ui.View<Msg>) {
+    let part = v.spring("load${p.tab}-${p.loads}", if busy { std.num.max(p.progress.to_f32() / 100.0, 0.08) } else { 1.0 }, motion.GLIDE)
+    if !busy && part > 0.99 { return }
+    let st = v.style(ui.Style { gradient: .Some(ui.Gradient { from: l.accent.with_alpha(0.0), to: l.accent }), radius: 1.25, fade_exit: true })
+    v.rect("load", ui.Box { w: .Fixed { pt: w * part }, h: .Fixed { pt: 2.5 }, style: st })
+    v.decorative()
+}
+
+priv fn find_bar(f: Find, l: Look, mut v: ui.View<Msg>) {
+    let clear = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("find", ui.Box { w: .Fill, h: .Fill, align: .End, style: clear, pad: ui.Insets { left: 0.0, top: EDGE + 12.0, right: EDGE + 24.0, bottom: 0.0 } }) { mut v =>
+        let st = v.style(ui.Style { overlay: true, bg: .Some(l.float()), border_w: 0.5, border: .Some(l.fill(0.12)), radius: 14.0, squircle: true, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: if l.dark { 0.42 } else { 0.2 }, fade_enter: true, fade_exit: true, enter_dy: -8.0 })
+        v.row("panel", ui.Box { w: .Fixed { pt: 330.0 }, h: .Fixed { pt: 44.0 }, gap: 2.0, align: .Center, style: st, pad: ui.Insets { left: 13.0, top: 0.0, right: 8.0, bottom: 0.0 } }) { mut v =>
+            symbol(mut v, "i", "magnifyingglass", 16.0, 12.5, l.ink(DIM))
+            let none = ui.Color.clear()
+            let field = v.style(ui.Style { font: font(13.0), bg: .Some(none), hover_bg: .Some(none), pressed_bg: .Some(none), color: .Some(l.ink(MAIN)), pad: ui.Insets.xy(6.0, 6.0), caret_ink: .Some(l.accent) })
+            v.text_field("field", "Find in the page", f.field, ui.FieldSpec { h: .Fixed { pt: 32.0 }, font: .Some(font(13.0)), style: field }) { move change => .Live { msg: .FindTyped { change: move change } } }
+            v.on_key(.Enter, NO_MODS, .Do { action: .FindNext })
+            v.on_key(.Enter, ui.Mods { shift: true }, .Do { action: .FindPrevious })
+            v.on_key(.Escape, NO_MODS, .Live { msg: .FindClose })
+            if !f.field.value.is_empty() {
+                let t = v.style(ui.Style { font: font(11.5), color: .Some(l.ink(DIM)) })
+                v.text("count", if f.total == 0 { "None" } else { "${f.active} of ${f.total}" }, t)
+                v.describe_live_polite()
+            }
+            v.spacer("gap", .Fixed { pt: 4.0 }, .Hug)
+            icon_button(mut v, l, "up", "chevron.up", "Previous result", f.total > 0, .Do { action: .FindPrevious })
+            icon_button(mut v, l, "down", "chevron.down", "Next result", f.total > 0, .Do { action: .FindNext })
+            icon_button(mut v, l, "close", "xmark", "Close find", true, .Live { msg: .FindClose })
+        }
+    }
+}
