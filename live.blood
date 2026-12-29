@@ -144,7 +144,7 @@ priv fn App.find(mut s: App, forward: bool, fresh: bool) needs { Web } {
 }
 
 /// Tells the native side where the blocker is off.
-pub fn App.block(s: App) needs { Web } { Web.block_off(std.text.join(s.b.unblocked, "\n")) }
+pub fn App.block(s: App) needs { Web } { Web.block_off("${std.text.join(s.b.unblocked, "\n")}\n${std.text.join(s.b.unblocked_private, "\n")}") }
 
 /// Runs an action for the page of the active tab.
 pub fn App.run_page(mut s: App, a: Action, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {

@@ -12,7 +12,7 @@ priv fn menus() -> Vec<(str, str, str, str)> {
         ("Vein", "Hide Vein", "hide:", "cmd+h"), ("Vein", "Hide Others", "hideOtherApplications:", "cmd+alt+h")
         ("Vein", "Show All", "unhideAllApplications:", ""), ("Vein", "-", "", "")
         ("Vein", "Quit Vein", "terminate:", "cmd+q")
-        ("File", "New Tab", "command-bar", ""), ("File", "Open Address…", "edit-address", ""), ("File", "-", "", "")
+        ("File", "New Tab", "command-bar", ""), ("File", "New Private Space", "new-private-space", ""), ("File", "Open Address…", "edit-address", ""), ("File", "-", "", "")
         ("File", "Close Tab", "close-tab", ""), ("File", "Close Window", "performClose:", "cmd+shift+w"), ("File", "-", "", "")
         ("File", "Open in Another Browser", "open-elsewhere", ""), ("File", "Print…", "print", "")
         ("Edit", "Undo", "undo:", "cmd+z"), ("Edit", "Redo", "redo:", "cmd+shift+z"), ("Edit", "-", "", "")

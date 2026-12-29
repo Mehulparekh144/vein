@@ -38,15 +38,17 @@ test "the first start writes the binds file, the next start reads the user's edi
     }
 }
 
-test "the old new-group line of the default file moves to cmd+alt+g" {
+test "the old lines of the default file move to their new shortcuts" {
     provide { std.sys.MemFs } {
         let p = Paths.of_home("/u")
         std.sys.Fs.make_dir_all("/u/.config/vein")?
-        std.sys.write_text(p.binds, "gh https://git.corp/{}\nkey cmd+g            new-group\n")?
+        std.sys.write_text(p.binds, "gh https://git.corp/{}\nkey cmd+g            new-group\nkey cmd+shift+n      new-space\n")?
         let b = load_binds(p.binds)?
         assert b.action(Chord.parse("cmd+g") ?? return) == .Some(Action.FindNext)
         assert b.action(Chord.parse("cmd+alt+g") ?? return) == .Some(Action.NewGroup)
-        assert std.sys.Fs.read_text(p.binds)? == "gh https://git.corp/{}\nkey cmd+alt+g        new-group\n"
+        assert b.action(Chord.parse("cmd+shift+n") ?? return) == .Some(Action.NewPrivateSpace)
+        assert b.action(Chord.parse("cmd+ctrl+n") ?? return) == .Some(Action.NewSpace)
+        assert std.sys.Fs.read_text(p.binds)? == "gh https://git.corp/{}\nkey cmd+alt+g        new-group\nkey cmd+ctrl+n       new-space\n"
     }
 }
 

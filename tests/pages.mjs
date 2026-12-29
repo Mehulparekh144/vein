@@ -16,6 +16,7 @@ const body = {
   "/slow": `<p>slow`,
   "/ads": `<body><script>for (const [tag, host] of [["script", "cdn.adnxs.com"], ["img", "adnxs.com"], ["iframe", "a.b.adnxs.com"], ["img", "fine.example"]]) {
     const e = document.createElement(tag); e.src = "http://" + host + ":" + location.port + "/" + tag; document.body.append(e); }</script>`,
+  "/hush-door": `<link rel="icon" href="/dot.png"><a href="/hush-next" target="_blank" style="position:fixed;inset:0">next</a>`,
   "/icon": `<link rel="icon" href="/dot.png">`,
   // The small video plays first. The big one must win.
   "/video": `<canvas></canvas><video id="small" width="50" height="50"></video><video id="big" width="300" height="200"></video><script>
@@ -53,6 +54,7 @@ const site = `http://127.0.0.1:${web.address().port}`;
 mkdirSync(join(home, ".config/vein"), { recursive: true });
 writeFileSync(join(home, ".config/vein/binds"), `? ${site}/search/{q}\n`);
 
+const session = () => JSON.parse(readFileSync(join(home, "Library/Application Support/Vein/session.json")));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f) {
   const end = Date.now() + 15000;
@@ -67,7 +69,7 @@ async function until(what, f) {
 
 const port = 20000 + Math.floor(Math.random() * 20000);
 const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`, "--use-fake-device-for-media-stream",
-  "--host-resolver-rules=MAP *adnxs.com 127.0.0.1, MAP fine.example 127.0.0.1"],
+  "--host-resolver-rules=MAP *adnxs.com 127.0.0.1, MAP *.example 127.0.0.1"],
   { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
 let out = "", err = "", mark = 0;
 p.stdout.on("data", (d) => (out += d));
@@ -82,7 +84,7 @@ const event = (kind, tab, flag, text = "") => line(new RegExp(`^event ${kind} ${
 const targets = async () => (await fetch(`http://127.0.0.1:${port}/json`)).json();
 /// Sends commands of the DevTools protocol to the page with this path (or the newest page) and gives the last answer.
 async function devtools(path, ...commands) {
-  const t = (await targets()).find((t) => (path ? t.url === site + path : t.type === "page"));
+  const t = (await targets()).find((t) => (path ? t.url === new URL(path, site).href : t.type === "page"));
   const ws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let answer;
@@ -486,7 +488,7 @@ const checks = {
     await send("menu View/Block or Allow Ads on This Site");
     await event(29, id, 0);
     await until("ads", () => got("cdn.adnxs.com") && got("adnxs.com") && got("a.b.adnxs.com"));
-    await until("saved", () => JSON.parse(readFileSync(join(home, "Library/Application Support/Vein/session.json"))).unblocked[0] === site.slice(7));
+    await until("saved", () => session().unblocked[0] === site.slice(7));
     await send("menu View/Block or Allow Ads on This Site");
     await event(29, id, 3);
     await send("menu View/Block or Allow Ads on All Sites");
@@ -499,6 +501,31 @@ const checks = {
     await send("key cmd+w", "key cmd+t", `text http://www.adnxs.com:${web.address().port}/ads`, "key return");
     await until("the site itself", () => got("www.adnxs.com") && got("cdn.adnxs.com"));
     await send("key cmd+w");
+  },
+
+  // This space stays on the screen, so the next check and the end of the app are private too.
+  async "private space"() {
+    const secret = site.replace("127.0.0.1", "hush.example");
+    await send("key cmd+shift+n", "key cmd+t", `text ${secret}/hush-door`, "key return");
+    const id = (await line(/^event 1 (\d+) 0 T \/hush-door$/m))[1];
+    await js(`${secret}/hush-door`, `document.cookie = "a=hush; max-age=9999"; localStorage.x = "hush"; 0`);
+    await send("choose Mute Tab", "rclick 100 141");
+    await event(28, id, 1);
+    assert.doesNotMatch(out.slice(mark), /Move to Space/, "a private tab must not leave its space");
+    await send("choose Unmute Tab", "rclick 100 141");
+    await event(28, id, 0);
+    // A link in the page stays private, and a link from another app does not become private.
+    await send("click 700 300");
+    await event(3, id, 2, `${secret}/hush-next`);
+    await event(1, "\\d+", 0, "T /hush-next");
+    await send("menu View/Block or Allow Ads on This Site");
+    await event(1, "\\d+", 0, "T /hush-next");
+    await send(`openurl ${site}/late`);
+    await event(1, "\\d+", 0, "T /late");
+    assert.equal(await js("/late", "document.cookie"), "");
+    await until("saved", () => session().tabs.some((t) => t.url === `${site}/late`) && session().space === 1);
+    await send("key cmd+shift+n", "key cmd+w");
+    await until("the last private tab", async () => !(await targets()).some((t) => t.url.endsWith("/hush-next")));
   },
 
   async "view source and DevTools"() {
@@ -529,6 +556,13 @@ try {
   }
   await send("quit");
   assert.equal(await Promise.race([done, sleep(8000)]), 0);
+  if (!only.length) {
+    assert.deepEqual(session().spaces.map((s) => s.name), ["Home"]);
+    assert.ok(!session().tabs.some((t) => t.url.endsWith("/words")), "a private tab is in the session");
+    assert.ok(!readdirSync(home, { recursive: true }).some((f) => f.includes("hush")), "a private site has a file");
+    // grep gives 1 when no file has the text.
+    assert.equal(spawnSync("grep", ["-rqa", "hush", home]).status, 1, "the private space left something on the disk");
+  }
   assert.doesNotMatch(err, /did not close|vein helper/);
   assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus");
   console.log("pages: ok");
