@@ -14,15 +14,19 @@ pub enum Act {
 pub struct Hit { pub title: str, pub detail: str, pub act: Act }
 
 @derive(Copy)
-priv struct Ranked { ix: u64, tab: bool, score: u64, last: u64 }
+priv struct Ranked { ix: u64, kind: Kind, score: u64, last: u64 }
+@derive(Copy)
+priv enum Kind { Tab, Page, Server }
 
 pub const MAX_HITS: u64 = 8
 
-pub fn suggest(b: Browser, past: Vec<Visit>, binds: Binds, input: str) -> Vec<Hit> {
+/// `here` = the servers that run on this Mac now.
+pub fn suggest(b: Browser, past: Vec<Visit>, binds: Binds, input: str, here: Vec<Visit> = []) -> Vec<Hit> {
     let text = input.trim()
     let out: Vec<Hit> = []
     if text.is_empty() {
         for id in b.visible() { if out.len() < MAX_HITS && b.active() != .Some(id) { out.push(tab_hit(b, id)) } }
+        for x in here { if out.len() < MAX_HITS && !b.shows(x.url) { out.push(go(x.title, x.url)) } }
         return move out
     }
     let direct = binds.expand(text)
@@ -37,22 +41,26 @@ pub fn suggest(b: Browser, past: Vec<Visit>, binds: Binds, input: str) -> Vec<Hi
         if b.hides(b.tabs[i]) { continue }
         let s = score(b.tabs[i].url, b.tabs[i].title, terms)
         // An open tab is better than the same page in the history.
-        if s > 0 { top.insert_top_k(Ranked { ix: i, tab: true, score: s + 40, last: 0 }, MAX_HITS, better) }
+        if s > 0 { top.insert_top_k(Ranked { ix: i, kind: .Tab, score: s + 40, last: 0 }, MAX_HITS, better) }
+    }
+    for i in 0..here.len() {
+        let s = score(here[i].url, here[i].title, terms)
+        if s > 0 && !b.shows(here[i].url) && address != .Some(here[i].url.clone()) { top.insert_top_k(Ranked { ix: i, kind: .Server, score: s + 35, last: 0 }, MAX_HITS, better) }
     }
     let profile = b.profile(b.space)
     for i in 0..past.len() {
-        if past[i].profile != profile { continue }
+        if past[i].profile != profile || here.any({ x => "${x.url}/" == past[i].url }) { continue }
         let s = score(past[i].url, past[i].title, terms)
         if s > 0 && !b.tabs.any({ t => t.url == past[i].url && !b.hides(t) }) {
             let freq = std.num.min(past[i].count, 30)
-            top.insert_top_k(Ranked { ix: i, tab: false, score: s + freq, last: past[i].last }, MAX_HITS, better)
+            top.insert_top_k(Ranked { ix: i, kind: .Page, score: s + freq, last: past[i].last }, MAX_HITS, better)
         }
     }
     // Text that starts a known site name opens that site. All other text is a search.
     let known = top.len() > 0 && top[0].score >= HOST_START
     if !sure && !known { out.push(go("Search for $text", binds.search(text))) }
     for r in top {
-        if r.tab { out.push(tab_hit(b, b.tabs[r.ix].id)) } else { out.push(go(past[r.ix].title, past[r.ix].url)) }
+        out.push(match r.kind { .Tab => tab_hit(b, b.tabs[r.ix].id), .Page => go(past[r.ix].title, past[r.ix].url), .Server => go(here[r.ix].title, here[r.ix].url) })
     }
     for x in actions() {
         // `x.0` has other words for the same action, for example "hard reload".
@@ -63,6 +71,16 @@ pub fn suggest(b: Browser, past: Vec<Visit>, binds: Binds, input: str) -> Vec<Hi
     out.truncate(MAX_HITS)
     move out
 }
+
+/// Reads the lines of `Web.servers`.
+pub fn servers(lines: str) -> Vec<Visit> {
+    let out: Vec<Visit> = []
+    for l in lines.lines() { if (try l.split_once("\t")) is .Ok(p) { out.push(Visit { url: "http://localhost:${p.before}", title: p.after.clone(), count: 0, last: 0 }) } }
+    move out
+}
+
+/// A tab that the user can see has this site.
+priv fn Browser.shows(b: Browser, url: str) -> bool { b.tabs.any { t => site(t.url) == site(url) && !b.hides(t) } }
 
 priv fn go(title: str, url: str) -> Hit { Hit { title: title.clone(), detail: url.clone(), act: .Go { url: url.clone() } } }
 
@@ -106,7 +124,7 @@ priv fn has(s: str, low: str) -> bool {
     false
 }
 
-/// `github.com/x` -> `https://github.com/x`. Text that is not an address gives `.None`.
+/// `github.com/x` -> `https://github.com/x`, and `:3000` -> `http://localhost:3000`. Text that is not an address gives `.None`.
 /// shortcut: `node.js` looks like an address, add a list of real domain endings if this annoys users.
 pub fn to_url(text: str) -> Option<str> {
     if text.contains(" ") { return .None }
@@ -121,8 +139,10 @@ pub fn to_url(text: str) -> Option<str> {
         // `javascript:x` and `mailto:x` stop here: a port has only digits.
         if p.after.is_empty() || !all_digits(p.after) { return .None }
         name = p.before.clone()
+        if name.is_empty() { return .Some("http://localhost$text") }
     }
-    if name == "localhost" || is_ipv4(name) { return .Some("http://$text") }
+    // Nobody can get a certificate for these names.
+    if is_local(name) || is_ipv4(name) || name.ends_with(".test") || name.ends_with(".local") { return .Some("http://$text") }
     let parts = name.split(".")
     if parts.len() < 2 || parts.any({ x => x.is_empty() }) { return .None }
     let last = parts[parts.len() - 1].clone()
@@ -130,6 +150,9 @@ pub fn to_url(text: str) -> Option<str> {
     for i in 0..last.len() { if std.text.is_ascii_digit(last.byte(i)) { return .None } }
     .Some("https://$text")
 }
+
+/// Only programs of this Mac answer this name.
+pub fn is_local(name: str) -> bool { name == "localhost" || name.ends_with(".localhost") || name == "[::1]" || is_ipv4(name) && name.starts_with("127.") }
 
 priv fn all_digits(s: str) -> bool {
     for i in 0..s.len() { if !std.text.is_ascii_digit(s.byte(i)) { return false } }

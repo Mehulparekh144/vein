@@ -28,6 +28,7 @@ static cef_request_context_t *g_private; // The private pages share it. It has n
 int g_live;
 
 void vein_focus(int32_t page);
+void vein_nav(uint64_t tab, uint32_t what);
 static uint64_t tab_with(int ident);
 
 static Page *page_with(cef_browser_t *b) {
@@ -283,6 +284,7 @@ static void CEF_CALLBACK on_status(cef_display_handler_t *s, cef_browser_t *b, c
 static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_transition_type_t how) {
     if (f->is_main(f)) { // a new page is in the tab
         asks_drop(b->get_identifier(b));
+        local_forget(b->get_identifier(b));
         page_blocked(b->get_identifier(b), PAGE_HERE);
         if (![take(f->get_url(f)) hasPrefix:@"data:"]) fail_forget(b->get_identifier(b));
         ext_hook(b);
@@ -374,6 +376,7 @@ static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b)
     asks_drop(ident.intValue);
     sheet_forget(ident.intValue);
     fail_forget(ident.intValue);
+    local_forget(ident.intValue);
     serve_forget(b);
     if (p && p == g_pages[tab]) { [g_pages removeObjectForKey:tab]; push(EV_GONE, tab.unsignedLongLongValue, 0, nil); }
     [g_dying removeObjectForKey:ident];
@@ -392,7 +395,7 @@ static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), 
 static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return &g_display; }
 static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
-static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_before_browse = on_browse, .on_open_urlfrom_tab = on_link, .on_render_process_terminated = on_crash, .get_auth_credentials = on_sign_in, .get_resource_request_handler = on_request};
+static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_before_browse = on_browse, .on_open_urlfrom_tab = on_link, .on_render_process_terminated = on_crash, .get_auth_credentials = on_sign_in, .on_certificate_error = on_certificate, .get_resource_request_handler = on_request};
 static cef_request_handler_t *CEF_CALLBACK get_request(cef_client_t *s) { return &g_request; }
 /// A site that opens in the page beside the active one must not take the keyboard. A click does not come here.
 static int CEF_CALLBACK on_set_focus(cef_focus_handler_t *s, cef_browser_t *b, cef_focus_source_t from) { bool no = from == FOCUS_SOURCE_NAVIGATION && g_beside && tab_of(b) == g_beside; REL(b); return no; }
@@ -566,6 +569,7 @@ void page_unused(int ident) {
     discard(p);
     if (tab) push(EV_GONE, tab, 0, nil);
 }
+void page_again(int ident) { uint64_t tab = tab_with(ident); if (tab) vein_nav(tab, 2); }
 void page_done(int ident) { Page *p = g_dying[@(ident)]; if (p && !downloads_run(ident)) shut(p); }
 
 /// 0 = back, 1 = forward, 2 = reload, 3 = reload without the cache, 4 = stop.
