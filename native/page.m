@@ -478,11 +478,13 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n, uint64_t home) {
     stir();
     if (!ensure(tab, url, n, home)) tab = 0; // The page of the tab before must not stay on the screen.
     if (tab != g_shown && g_full && tab_of(g_full)) leave_full();
+    uint64_t was = g_shown;
     g_shown = tab;
     if (!tab || g_beside == tab) g_beside = 0;
     place_pages();
     g_host.hidden = tab == 0;
-    vein_focus(tab != 0);
+    // An extension can close other tabs from its small page. That page stays then.
+    if (tab != was || !popup_open()) vein_focus(tab != 0);
     if (tab) sheet_shown(g_pages[@(tab)].ident);
     if (g_beside) sheet_shown(g_pages[@(g_beside)].ident);
 }

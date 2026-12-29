@@ -423,7 +423,15 @@ void vein_background(void) {
     // The user's clipboard stays as it is.
     NSPasteboard *own = [NSPasteboard pasteboardWithUniqueName];
     swap(object_getClass(NSPasteboard.class), @selector(generalPasteboard), ^NSPasteboard *(id c) { return own; });
-    swap(NSPrintPanel.class, @selector(runModalWithPrintInfo:), ^NSInteger(id p, id info) { printf("print panel\n"); fflush(stdout); return NSModalResponseCancel; });
+    swap(NSPrintPanel.class, @selector(runModalWithPrintInfo:), ^NSInteger(id p, id info) {
+        // The real panel runs its own loop, so the keys must arrive in the mode of that loop.
+        int keys = 0;
+        for (int i = 0; i < 20; i++) [NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"1" charactersIgnoringModifiers:@"1" isARepeat:NO keyCode:18] atStart:NO];
+        while ([NSApp nextEventMatchingMask:NSEventMaskKeyDown untilDate:NSDate.distantPast inMode:NSModalPanelRunLoopMode dequeue:YES]) keys++;
+        printf("print panel, %d keys\n", keys);
+        fflush(stdout);
+        return NSModalResponseCancel;
+    });
     swap(NSMenu.class, @selector(popUpMenuPositioningItem:atLocation:inView:), ^BOOL(NSMenu *m, id first, NSPoint at, id v) {
         print_menu(g_menu = m, @"");
         return take_item(item_at(m, g_choice ?: @""));
