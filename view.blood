@@ -50,6 +50,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         if peek < 0.004 { held(s, l, mut v) }
         over_page(s, l, EDGE + (SIDE_W - EDGE) * open, mut v)
         if peek > 0.004 { above(s, l, peek, mut v) }
+        panels(s, l, EDGE + (SIDE_W - EDGE) * open, mut v)
         if s.bar is .Some(bar) { command_bar(s, bar, l, mut v) }
     }
 }

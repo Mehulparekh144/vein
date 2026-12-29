@@ -103,7 +103,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .Put { tab, place } => s.b.put(tab, place)
         .NewGroup { tab } => s.ask(.Group { tab }, "", mut c)
         .Send { tab, space } => { s.b.send(tab, space); s.sync() }
-        .Copy { tab } => if s.b.tab_ix(tab) is .Some(i) { Web.copy(s.b.tabs[i].url) }
+        .Copy { tab } => if s.b.tab_ix(tab) is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
         .Double { tab } => if s.b.tab_ix(tab) is .Some(i) {
             let (place, url, title) = (s.b.tabs[i].place, s.b.tabs[i].url.clone(), s.b.tabs[i].title.clone())
             let new = s.b.open(url, title)
