@@ -10,6 +10,17 @@ extern __typeof__(&cef_window_create_top_level) p_window;
 
 static NSString *ext_dir(NSString *ident) { return [[g_root stringByDeletingLastPathComponent] stringByAppendingPathComponent:[@"Extensions" stringByAppendingPathComponent:ident]]; }
 
+NSImage *ext_icon(NSString *ident) {
+    NSData *px = [NSData dataWithContentsOfFile:[ext_dir(ident) stringByAppendingPathComponent:@"vein.rgba"]];
+    if (px.length != 64 * 64 * 4) return [NSImage imageWithSystemSymbolName:@"puzzlepiece.extension" accessibilityDescription:nil];
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:64 pixelsHigh:64 bitsPerSample:8 samplesPerPixel:4
+        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bitmapFormat:NSBitmapFormatAlphaNonpremultiplied bytesPerRow:256 bitsPerPixel:32];
+    memcpy(rep.bitmapData, px.bytes, px.length);
+    NSImage *icon = [[NSImage alloc] initWithSize:NSMakeSize(16, 16)];
+    [icon addRepresentation:rep];
+    return icon;
+}
+
 // ---- Chromium's page for extensions. Only a window of Chrome has it, so this window never shows. One job at a time.
 
 @interface Job : NSObject

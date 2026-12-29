@@ -103,6 +103,7 @@ NSArray<NSString *> *ext_powers(NSDictionary *m);
 // ext.m
 void ext_hook(cef_browser_t *b);
 void ext_end(void);
+NSImage *ext_icon(NSString *ident); // 16 points, for a menu
 void ext_start(void);
 int CEF_CALLBACK on_console(cef_display_handler_t *s, cef_browser_t *b, cef_log_severity_t level, const cef_string_t *text, const cef_string_t *source, int line);
 

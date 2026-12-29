@@ -12,7 +12,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Private space**, ad and tracker blocker with a counter, settings, start screen.
 - **Tabs:** switcher (`ctrl+tab`), split view (`ctrl+shift+=`, or drag a tab to a half of the page), a color for each group.
 - **Profiles:** each space can have its own cookies, sign-ins and history. Right click on a space → Profile.
-- **Extensions** of the Chrome Web Store: install, buttons, popups, menu, new versions each day.
+- **Extensions** of the Chrome Web Store: install, one menu in the address row, popups, new versions each day.
 - **Local development:** `native/local.m` finds the servers of the user, waits for one that does not run, and accepts the certificates of this Mac.
 - **Google Chrome:** import of bookmarks and history, export of the tabs as a bookmarks file.
 - **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.

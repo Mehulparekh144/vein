@@ -49,6 +49,8 @@ const web = createServer(async (q, r) => {
   r.end(`<!doctype html><title>T ${path}</title>${page[path] ?? `<p>${path} ${body}`}`);
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
+/// The button of the extensions in the address row.
+const MENU = "click 222 68";
 const site = `http://127.0.0.1:${web.address().port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f, ms = 10000) {
@@ -608,17 +610,19 @@ const checks = {
     await app.send("button Add Extension");
     await until("the extension", () => app.state().extensions[0]);
     const open = () => until("the popup", async () => (await app.paths()).includes(small) && /glass 1/.test(await app.send("views"))), closed = (glass = 0) => until("no popup", async () => !(await app.paths()).includes(small) && (await app.send("views")).includes(`glass ${glass}`));
-    // The button is below the address. The popup is as large as its page.
-    await app.send("click 22 106"); await open();
+    // One button in the address row has a menu with all extensions. The popup is as large as its page.
+    const tap = async () => { await app.send("choose Probe"); await app.send(MENU); };
+    await tap(); await open();
+    assert.match(app.out, /^item Probe\|\|image\nitem -\|\|.*\nitem Manage\|\|image\nitem Manage\/Probe\|\|image\nitem Manage\/Probe\/Options\|\|image\nitem Manage\/Probe\/Turn Off\|\|image\n.*\nitem Manage\/Probe\/Remove “Probe”…\|\|image\nitem Get Extensions…\|\|image$/m);
     await until("its size", async () => (await app.js(small, "innerWidth + 'x' + innerHeight")) === "260x140");
     assert.equal(await app.js(small, "chrome.runtime.sendMessage('hi')"), "worker hi");
     if (process.env.SHOTS) { await sleep(400); await app.send(`shot ${process.env.SHOTS}-popup.png`); }
     // It closes with a second click, with Escape, with a click at another place, with another tab, and when it wants to.
-    await app.send("click 22 106"); await closed();
+    await app.send(MENU); await closed();
     await sleep(700);
-    for (const c of ["key escape", "click 150 600", "key cmd+t"]) { await app.send("click 22 106"); await open(); await app.send(c); await closed(+(c === "key cmd+t")); if (c === "key cmd+t") await app.send("key escape"); await sleep(700); }
-    await app.send("click 22 106"); await open(); await app.js(small, "setTimeout(close, 50), 1"); await closed();
-    const pick = async (item) => { await app.send(`choose ${item}`); await app.send("rclick 22 106"); }, runs = (path) => app.js(path, "document.documentElement.dataset.probe");
+    for (const c of ["key escape", "click 150 600", "key cmd+t"]) { await tap(); await open(); await app.send(c); await closed(+(c === "key cmd+t")); if (c === "key cmd+t") await app.send("key escape"); await sleep(700); }
+    await tap(); await open(); await app.js(small, "setTimeout(close, 50), 1"); await closed();
+    const pick = async (item) => { await app.send(`choose Manage/Probe/${item}`); await app.send(MENU); }, runs = (path) => app.js(path, "document.documentElement.dataset.probe");
     await pick("Options");
     await until("the options page", () => app.state().tabs.some((t) => t.url === page("options.html") && t.title === "options"));
     // Off: it does not run in a new page. Then on again.
@@ -627,7 +631,9 @@ const checks = {
     await sleep(1500);
     await app.open("/type"); await sleep(400);
     assert.equal(await runs("/type"), undefined);
-    if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-off.png`);
+    // Its line in the menu stays, but does nothing.
+    await tap(); assert.match(app.out, /^item Probe\|\|disabled image$/m);
+    if (process.env.SHOTS) await app.send(`menushot ${process.env.SHOTS}-off.png`);
     await pick("Turn On");
     await until("on", () => !app.state().extensions[0].off);
     await sleep(1500);
@@ -661,7 +667,7 @@ const checks = {
     await app.quit();
     const next = await start(app.home);
     await sleep(1500);
-    await next.send("choose Turn Off"); await next.send("rclick 22 106");
+    await next.send("choose Manage/Probe/Turn Off"); await next.send(MENU);
     await until("off", () => next.state().extensions[0].off);
     await sleep(1500);
     assert.doesNotMatch(next.out, /not ready/);
@@ -683,7 +689,7 @@ const checks = {
     await until("the extension", () => app.state().extensions[0]);
     // The popup and the worker know the tab on the screen.
     const links = await app.open("/links"), home = app.state().space;
-    await app.send("click 22 106");
+    await app.send("choose Probe"); await app.send(MENU);
     await loaded(page("popup.html"));
     assert.deepEqual(await ask("chrome.tabs.query({ active: true, currentWindow: true }).then((l) => l.map(x))", page("popup.html")), [{ url: "/links", active: true, index: 1, pinned: false, window: home }]);
     assert.equal(await app.js(page("popup.html"), `chrome.runtime.sendMessage("active")`), `${site}/links`);
@@ -698,7 +704,7 @@ const checks = {
     await app.open("/new");
     await app.send("menu File/New Private Space"); await app.open("/child");
     await app.send("menu Spaces/Next Space"); await until("the first space", () => app.state().space === home);
-    await app.send("click 22 106");
+    await app.send("choose Probe"); await app.send(MENU);
     await loaded(page("popup.html"));
     await app.js(page("popup.html"), "chrome.runtime.openOptionsPage(), 1");
     await loaded(options);
@@ -727,7 +733,7 @@ const checks = {
     // It closes tabs in the background. Its popup stays for that, and so do the keys in the command bar.
     const shows = async (path) => (await app.paths()).includes(path);
     for (const path of ["/a", "/b", "/c", "/type"]) await app.open(path);
-    await app.send("click 22 106");
+    await app.send("choose Probe"); await app.send(MENU);
     await loaded(page("popup.html"));
     // Without an answer, because the popup can close.
     await app.js(page("popup.html"), `chrome.tabs.query({ url: ["*://*/a", "*://*/b"] }).then(async (l) => { for (const t of l) await chrome.tabs.remove(t.id) }), 1`);
@@ -745,7 +751,7 @@ const checks = {
 
   async "extension events"() {
     const app = await start(), plain = { ...probe, "manifest.json": probe["manifest.json"].replace('{ "default_popup": "popup.html" }', "{}") }, still = crx(plain);
-    const good = crx({ ...plain, "sw.js": `
+    const good = crx({ ...plain, "_locales/en/messages.json": `{ "Name": { "message": "Events" } }`, "sw.js": `
       const log = [], note = (...x) => { log.push(x.join(" ").replaceAll("${site}", "")); chrome.storage.local.set({ log }); };
       chrome.tabs.onCreated.addListener((t) => note("created", t.id));
       chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => note("active", tabId, windowId, (await chrome.tabs.get(tabId)).url));
@@ -756,15 +762,17 @@ const checks = {
     const add = async (x) => {
       shop[x.id] = x.file;
       await app.js("/store/item", `add("${x.id}"); 1`);
-      await app.sheet(/Add “Probe”/);
+      await app.sheet(/Add “(Probe|Events)”/);
       await app.send("button Add Extension");
       await until("the extension", () => app.state().extensions.some((e) => e.id === x.id));
     };
     await app.open("/store/item"); await add(still); await add(good);
     // A click on an extension that does not wait for it shows its menu.
-    await app.send("choose Options"); await app.send("click 22 106");
-    await until("the menu", () => app.state().tabs.some((t) => t.url === `chrome-extension://${still.id}/options.html`));
-    await app.send("choose Options"); await app.send("rclick 51 106");
+    await app.send("choose Probe"); await app.send(MENU);
+    await until("the menu", () => /^item Options\|\|image$/m.test(app.out));
+    await app.send("choose Manage/Probe/Options"); await app.send(MENU);
+    await until("the options page", () => app.state().tabs.some((t) => t.url === `chrome-extension://${still.id}/options.html`));
+    await app.send("choose Manage/Events/Options"); await app.send(MENU);
     const options = `chrome-extension://${good.id}/options.html`, home = app.state().space;
     await until("the options page", () => app.js(options, "document.readyState === 'complete' && chrome.tabs.vein"));
     const log = async (from = app) => JSON.parse(await from.js(options, `chrome.storage.local.get("log").then((x) => JSON.stringify(x.log ?? []))`)), said = (re, from) => until(`event ${re}`, async () => (await log(from)).map((x) => re.exec(x)).find(Boolean));
@@ -773,7 +781,7 @@ const checks = {
     for (const x of [`^created ${id}$`, `^updated ${id} {"status":"loading","url":"/links"} loading$`, `^updated ${id} {"status":"complete"} complete$`]) await said(new RegExp(x));
     await app.js("/links", `document.title = "new", history.pushState(0, "", "/later"), 1`);
     await said(new RegExp(`^updated ${id} {"title":"new"}`)); await said(new RegExp(`^updated ${id} {"url":"/later"}`));
-    await app.send("click 51 106"); await said(new RegExp(`^click ${id} /later$`));
+    await app.send("choose Events"); await app.send(MENU); await said(new RegExp(`^click ${id} /later$`));
     await app.send("key cmd+w"); await said(new RegExp(`^removed ${id} ${home}$`)); await said(/^active \d+ \d+ chrome-extension:.*options\.html$/);
     // A space is a window.
     for (const c of ["menu Spaces/New Space…", "text Two", "key return"]) await app.send(c);
