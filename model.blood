@@ -142,6 +142,13 @@ pub fn Browser.normal_space(b: Browser) -> u64 {
     b.space
 }
 
+/// A space with this profile: the one on the screen, or the first one.
+pub fn Browser.space_with(b: Browser, profile: u64) -> u64 {
+    if !b.is_private(b.space) && b.profile(b.space) == profile { return b.space }
+    for s in b.spaces { if !s.private && s.profile == profile { return s.id } }
+    b.normal_space()
+}
+
 /// The copy for the disk: all but the private space and what is in it.
 pub fn Browser.saved(b: Browser) -> Browser {
     let c = b.clone()

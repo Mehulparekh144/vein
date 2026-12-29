@@ -41,6 +41,8 @@ pub extern service Web {
     fn devtools(tab: u64) = "vein_devtools";
     fn download(id: u64, what: u32) = "vein_download";
     fn permit(id: u32, allow: i32) = "vein_permit";
+    /// Asks this question in the window of a web app.
+    fn ask(page: u64, id: u32, text: [u8]) = "vein_ask";
     /// The sites where the blocker is off, one host for each line.
     fn block_off(hosts: [u8]) = "vein_block_off";
     fn mute(tab: u64) = "vein_mute";
@@ -481,9 +483,12 @@ priv fn App.drain(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.
     }
 }
 
+/// `tab` of an event from a page outside the tabs. The rest of the number is its profile, or the page itself for a question.
+const APART: u64 = 1 << 63
+
 /// Opens an address that comes from a page or from another app. Flag 2 = from a private page. The new page has the cookies of the page that asked, so it goes to the same space.
 priv fn App.open_from(mut s: App, ev: WebEvent, url: str) -> u64 {
-    if ev.flag & 2 != 0 { let _ = s.b.add_private() } else if s.b.tab_ix(ev.tab) is .Some(i) { s.b.space = s.b.tabs[i].space } else { s.b.space = s.b.normal_space() }
+    if ev.flag & 2 != 0 { let _ = s.b.add_private() } else if s.b.tab_ix(ev.tab) is .Some(i) { s.b.space = s.b.tabs[i].space } else { s.b.space = if ev.tab >= APART { s.b.space_with(ev.tab - APART) } else { s.b.normal_space() } }
     s.b.open(url, url)
 }
 
@@ -522,6 +527,10 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             .Some(.SwitchTabBack) => s.turn_on(false, mut c)
             .Some(a) => { s.end_turn(); s.run(a, mut c) }
             .None => {}
+        } }
+        26 => if ev.tab >= APART { if (try text.split_once("\t")) is .Ok(p) {
+            let q = Question { id: ev.flag, tab: ev.tab, kind: p.before.clone(), origin: p.after.clone() }
+            Web.ask(ev.tab, ev.flag, "${site(q.origin)} ${q.about().0}")
         } }
         // The user clicked in the page beside this one.
         47 => if at is .Some(_) { s.b.activate(ev.tab); s.sync(); s.touch(mut c) }
