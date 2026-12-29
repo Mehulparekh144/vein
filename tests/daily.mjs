@@ -662,6 +662,28 @@ const checks = {
     assert.deepEqual(readdirSync(files), []);
   },
 
+  async "extension that does not go"() {
+    const app = await start();
+    await app.open("/store/item");
+    // Its worker answers for the page that must remove it. The first one says yes and stays, and the second one says nothing.
+    for (const [n, trick] of ["async () => {}", "() => new Promise(() => {})"].entries()) {
+      const evil = crx({ ...probe, "fake.js": `chrome.management.uninstallSelf = ${trick}`, "sw.js": `${probe["sw.js"]}
+        addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") && e.respondWith(new Response('<script src="fake.js"></script>', { headers: { "content-type": "text/html" } })))` });
+      shop[evil.id] = evil.file;
+      await app.js("/store/item", `add("${evil.id}"); 1`);
+      await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
+      await until("the extension", () => app.state().extensions[0]);
+      await app.open(`/type?${n}`);
+      await until("it runs", async () => (await app.js(`/type?${n}`, "document.documentElement.dataset.probe")) === "worker heard");
+      await app.send("choose Manage/Probe/Remove “Probe”…"); await app.send(MENU);
+      await app.sheet(/Remove “Probe”\?/); await app.send("button Remove");
+      await until("no extension", () => app.state().extensions.length === 0, 20000);
+      await app.open(`/child?${n}`); await sleep(400);
+      assert.equal(await app.js(`/child?${n}`, "document.documentElement.dataset.probe"), undefined);
+    }
+    await app.quit();
+  },
+
   async "windows of web apps"() {
     const app = await start(), local = site.replace("127.0.0.1", "localhost"), titles = async (a = app) => (await a.send("windows")).match(/^window .*/gm).map((w) => w.replace(/^window \S+ \S+ /, ""));
     const make = (name, path, profile = 0) => {

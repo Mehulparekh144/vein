@@ -99,8 +99,14 @@ NSArray<NSString *> *ext_powers(NSDictionary *m) {
     else if (hosts.count) [out addObject:[@"Read and change your data on " stringByAppendingString:[hosts.array componentsJoinedByString:@", "]]];
     NSDictionary *words = @{@"history": @"Read and change your history", @"tabs": @"See your tabs", @"webNavigation": @"See your tabs", @"downloads": @"Manage your downloads", @"nativeMessaging": @"Talk to other apps on this Mac",
         @"management": @"Manage your extensions", @"privacy": @"Change your privacy settings", @"proxy": @"Read and change all your network data", @"debugger": @"Read and change everything in the browser", @"clipboardRead": @"Read what you copy", @"geolocation": @"Know where you are",
-        @"declarativeNetRequest": @"Block content on pages", @"contentSettings": @"Change what sites may do", @"desktopCapture": @"Record your screen", @"tabCapture": @"Record your tabs", @"webAuthenticationProxy": @"Answer for your passkeys", @"bookmarks": @"See your bookmarks", @"notifications": @"Show notifications"};
-    for (NSString *p in texts(m[@"permissions"])) if (words[p]) [out addObject:words[p]];
+        @"declarativeNetRequest": @"Block content on pages", @"contentSettings": @"Change what sites may do", @"desktopCapture": @"Record your screen", @"tabCapture": @"Record your tabs", @"webAuthenticationProxy": @"Answer for your passkeys", @"bookmarks": @"See your bookmarks", @"notifications": @"Show notifications",
+        @"pageCapture": @"Read all your pages", @"topSites": @"See the sites that you visit most", @"identity.email": @"Know your email address", @"clipboardWrite": @"Change what you copy", @"system.storage": @"See your disks", @"browsingData": @"Delete your browsing data"};
+    // Chrome shows no warning for these. Vein tells the user about all others, also the ones that it does not know.
+    NSArray *quiet = @[@"activeTab", @"alarms", @"background", @"contextMenus", @"cookies", @"declarativeContent", @"declarativeNetRequestWithHostAccess", @"fontSettings", @"gcm", @"identity", @"idle", @"offscreen", @"power",
+        @"scripting", @"search", @"sidePanel", @"storage", @"system.cpu", @"system.display", @"system.memory", @"tts", @"unlimitedStorage", @"webRequest", @"webRequestAuthProvider"];
+    // Chromium knows no permission with other characters, and the question must not show a text of the extension.
+    NSPredicate *known = [NSPredicate predicateWithFormat:@"SELF MATCHES '[A-Za-z0-9.]{1,40}'"];
+    for (NSString *p in texts(m[@"permissions"])) if (![quiet containsObject:p] && [known evaluateWithObject:p]) [out addObject:words[p] ?: [NSString stringWithFormat:@"Use the function “%@”", p]];
     return out.array;
 }
 

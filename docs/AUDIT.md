@@ -32,19 +32,17 @@ One reader found each of these in the code. Confirm it before the fix.
 6. `assets/vein-tabs.js:60`: an error in the callback form does not set `chrome.runtime.lastError`.
 7. `assets/vein-tabs.js:46-54`: an extension cannot find or focus a window that it opened, and gets no `windows.onRemoved`.
 8. `extensions.blood:12-41`: the wrong space is "now" when the user is in another profile; a background tab becomes the active tab of a hidden space.
-9. `native/crx.m:93-103`: `file:///*` gives an empty site name, `pageCapture` has no words, fewer sites look like new rights.
+9. `native/crx.m:93-103`: `file:///*` gives an empty site name, fewer sites look like new rights.
 10. `native/serve.m:78`: the bridge checks the browser of the helper, not the address of its page.
-11. `native/ext.m:22-129`: a job for the extension page has no time limit.
-12. `native/serve.m:62`: the helper gets 60 tries for all profiles together, and the count never starts again.
-13. `native/page.m:104`: `on_home` does not release its context.
-14. `app.blood:355`: "Open Beside" for a tab of another space changes the space and makes no split.
-15. `context.blood:155`: "Close All Tabs" can load sleeping tabs only to close them.
-16. `sidebar.blood:135`: `http://127.0.0.1.evil.example` gets no warning sign.
-17. `binds.blood:290, 312`, `menus.blood:49`: the menu and the settings can show different shortcuts; the bar lights up for a word that does not work.
-18. `binds.blood:113`: an unknown key name (`enter`, `esc`, `f5`) gives no error.
-19. `chrome.blood:70`: two Chrome profiles with one name become one at the import.
-20. `tests/daily.mjs:855`: a killed run keeps all its test profiles; `tests/update.mjs` and `tools/icon.swift` leave folders.
-21. `native/drive.m:476`: a test app stays alive when only node dies.
-22. `tests/e2e.mjs:146`, `tests/shell.mjs:169`: the restart check can read the old file.
-23. `tests/settings.mjs:86`, `tests/start.mjs:67`: steps without a check of the result.
-24. `tests/pages.mjs:359`: the pattern also accepts a page without the explanation.
+11. `native/serve.m:62`: the helper gets 60 tries for all profiles together, and the count never starts again.
+12. `native/page.m:104`: `on_home` does not release its context.
+13. `app.blood:355`: "Open Beside" for a tab of another space changes the space and makes no split.
+14. `context.blood:155`: "Close All Tabs" can load sleeping tabs only to close them.
+15. `binds.blood:290, 312`, `menus.blood:49`: the menu and the settings can show different shortcuts; the bar lights up for a word that does not work.
+16. `binds.blood:113`: an unknown key name (`enter`, `esc`, `f5`) gives no error.
+17. `chrome.blood:70`: two Chrome profiles with one name become one at the import.
+18. `tests/daily.mjs:855`: a killed run keeps all its test profiles; `tests/update.mjs` and `tools/icon.swift` leave folders.
+19. `native/drive.m:476`: a test app stays alive when only node dies.
+20. `tests/e2e.mjs:146`, `tests/shell.mjs:169`: the restart check can read the old file.
+21. `tests/settings.mjs:86`, `tests/start.mjs:67`: steps without a check of the result.
+22. `tests/pages.mjs:359`: the pattern also accepts a page without the explanation.

@@ -35,14 +35,21 @@ static cef_browser_t *g_manager;
 static cef_browser_view_t *g_view;
 static void next_job(void), close_window(void);
 
+/// The answer of a job. Only the first one counts.
+static void finish(Job *j, NSString *bad) {
+    void (^done)(NSString *) = j.done;
+    j.done = nil;
+    if (done) { done(bad); close_window(); }
+}
+
 static void CEF_CALLBACK on_result(cef_dev_tools_message_observer_t *s, cef_browser_t *b, int ident, int ok, const void *p, size_t n) {
     NSData *d = [NSData dataWithBytes:p length:n];
     REL(b);
     if (ident != 7 || !g_jobs.count) return;
     NSDictionary *r = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
     NSString *bad = r[@"exceptionDetails"] ? [r[@"result"][@"description"] description] ?: @"error" : [r[@"result"][@"value"] description] ?: @"";
-    void (^done)(NSString *) = g_jobs[0].done;
-    dispatch_async(dispatch_get_main_queue(), ^{ done(bad); close_window(); });
+    Job *j = g_jobs[0];
+    dispatch_async(dispatch_get_main_queue(), ^{ finish(j, bad); });
 }
 static cef_dev_tools_message_observer_t g_observer = {.base = BASE(cef_dev_tools_message_observer_t), .on_dev_tools_method_result = on_result};
 static void CEF_CALLBACK on_loaded(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
@@ -79,6 +86,7 @@ static void CEF_CALLBACK on_end(cef_life_span_handler_t *s, cef_browser_t *b) {
     g_seen = NULL;
     g_manager = NULL;
     g_live--;
+    g_jobs.firstObject.done = nil;
     if (g_jobs.count) [g_jobs removeObjectAtIndex:0];
     dispatch_async(dispatch_get_main_queue(), ^{ next_job(); });
 }
@@ -118,6 +126,9 @@ static void next_job(void) {
     g_view = p_view(&g_client, &url, &bs, NULL, context, &g_page_rules);
     cef_window_t *w = p_window(&g_window_rules);
     if (w) REL(&w->base.base);
+    // The page of an extension can keep its answer back, and the next jobs wait for it.
+    Job *j = g_jobs[0];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (testing() ? 5 : 30) * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ finish(j, @"The extension did not answer"); });
 }
 
 /// Closes the window of the job.
@@ -257,8 +268,14 @@ void vein_extension(uint64_t home, const uint8_t *p, size_t n, uint32_t what) {
     void (^turn)(void) = ^{ run(nil, [NSString stringWithFormat:@"chrome.management.setEnabled('%@', %@).then(() => '')", f[0], what ? @"true" : @"false"]); };
     if (what < 2) { turn(); return; }
     // Chromium's page would ask again, in this window that nobody sees. Only the extension itself can go without a question, and it must be on for that.
-    void (^go)(void) = ^{ turn(); run([NSString stringWithFormat:@"chrome-extension://%@/manifest.json", f[0]], @"chrome.management.uninstallSelf({showConfirmDialog: false}).then(() => '')"); };
-    sure([NSString stringWithFormat:@"Remove “%@”?\tVein removes the extension and its data.\tRemove", f[1]], ^{ go(); push(EV_EXT, home, 2, f[0]); });
+    void (^go)(void) = ^{
+        turn();
+        manage(home, [NSString stringWithFormat:@"chrome-extension://%@/manifest.json", f[0]], @"chrome.management.uninstallSelf({showConfirmDialog: false}).then(() => '')", nil, ^(NSString *bad) {});
+        // The extension can change that page and stay. So Chromium's own page looks, and turns it off. Its files go when Vein quits.
+        manage(home, nil, [NSString stringWithFormat:@"chrome.management.get('%@').then(() => chrome.management.setEnabled('%@', false).then(() => ''), () => '')", f[0], f[0]], nil,
+            ^(NSString *bad) { if (bad.length) push(EV_EXT, 0, 0, bad); else push(EV_EXT, home, 2, f[0]); });
+    };
+    sure([NSString stringWithFormat:@"Remove “%@”?\tVein removes the extension and its data.\tRemove", f[1]], go);
 }
 
 /// The page tells its wish here. A script can tell it too, so the user must agree.
