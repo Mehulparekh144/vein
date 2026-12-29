@@ -264,7 +264,7 @@ void vein_background(void) {
     });
     swap(NSWindow.class, @selector(makeKeyWindow), ^(NSWindow *w) {});
     swap(NSWindow.class, @selector(isKeyWindow), ^BOOL(NSWindow *w) { return w.isVisible; });
-    swap(NSApplication.class, @selector(keyWindow), ^NSWindow *(id a) { return g_win; });
+    swap(NSApplication.class, @selector(keyWindow), ^NSWindow *(id a) { return g_win.attachedSheet ?: g_win; });
 }
 
 /// A picture below the window, so that the glass has something to show.
