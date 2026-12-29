@@ -1,5 +1,5 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | shot FILE.png | bar | quit
+//   key cmd+t | text gh xyz | click X Y | move X Y | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
 //   popup ID ROWS | choose A/B | menushot FILE.png
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
@@ -11,6 +11,7 @@
 #include <sys/sysctl.h>
 #include <unistd.h>
 
+void vein_find(uint64_t tab, const uint8_t *text, size_t n, int32_t forward, int32_t next);
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 
 static NSWindow *g_win;
@@ -107,7 +108,8 @@ static void run(NSString *line) {
     NSString *rest = line.length > w[0].length ? [line substringFromIndex:w[0].length + 1] : @"";
     if ([w[0] isEqualToString:@"key"]) {
         NSDictionary *codes = @{@"return": @36, @"tab": @48, @"escape": @53, @"delete": @51, @"left": @123, @"right": @124, @"down": @125, @"up": @126,
-            @"t": @17, @"w": @13, @"l": @37, @"d": @2, @"g": @5, @"n": @45, @"s": @1, @"r": @15, @"[": @33, @"]": @30};
+            @"t": @17, @"w": @13, @"l": @37, @"d": @2, @"g": @5, @"n": @45, @"s": @1, @"r": @15, @"[": @33, @"]": @30,
+            @"f": @3, @"=": @24, @"-": @27, @"0": @29, @"p": @35, @".": @47, @"u": @32, @"i": @34};
         NSArray<NSString *> *p = [rest componentsSeparatedByString:@"+"];
         NSEventModifierFlags m = 0;
         if ([p containsObject:@"cmd"]) m |= NSEventModifierFlagCommand;
@@ -120,13 +122,13 @@ static void run(NSString *line) {
         key(chars[p.lastObject] ?: p.lastObject, code.unsignedShortValue, m);
     } else if ([w[0] isEqualToString:@"text"]) {
         for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0);
-    } else if ([w[0] isEqualToString:@"click"] && w.count == 3) {
+    } else if ([w[0] isEqualToString:@"click"] || [w[0] isEqualToString:@"move"]) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
         // A window without the keyboard uses the first click to activate. The page must get it here.
         NSView *hit = [g_win.contentView hitTest:at];
         if (hit) class_replaceMethod(hit.class, @selector(acceptsFirstMouse:), imp_implementationWithBlock(^BOOL(id v, id e) { return YES; }), "c@:@");
         NSEventType types[] = {NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp};
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < ([w[0] isEqualToString:@"click"] ? 3 : 1); i++)
             [NSApp postEvent:[NSEvent mouseEventWithType:types[i] location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                 windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:i > 0 pressure:i == 1] atStart:NO];
     } else if ([w[0] isEqualToString:@"shot"]) {
@@ -137,6 +139,11 @@ static void run(NSString *line) {
             [[[[NSBitmapImageRep alloc] initWithCGImage:img] representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:rest atomically:YES];
             CGImageRelease(img);
         }
+    } else if ([w[0] isEqualToString:@"find"]) {
+        const char *t = [[w subarrayWithRange:NSMakeRange(4, w.count - 4)] componentsJoinedByString:@" "].UTF8String;
+        vein_find(w[1].integerValue, (const uint8_t *)t, strlen(t), w[2].intValue, w[3].intValue);
+    } else if ([w[0] isEqualToString:@"windows"]) {
+        for (NSWindow *x in NSApp.windows) if (x.visible) printf("window %ld %s %s\n", x.level, x.className.UTF8String, x.title.UTF8String);
     } else if ([w[0] isEqualToString:@"popup"]) {
         rest = [[[rest substringFromIndex:w[1].length + 1] stringByReplacingOccurrencesOfString:@"\\n" withString:@"\n"] stringByReplacingOccurrencesOfString:@"\\t" withString:@"\t"];
         vein_menu(w[1].longLongValue, (const uint8_t *)rest.UTF8String, strlen(rest.UTF8String), 100, 100);
@@ -174,6 +181,13 @@ void vein_background(void) {
     swap(NSWindow.class, @selector(makeKeyAndOrderFront:), show);
     swap(NSWindow.class, @selector(orderFront:), show);
     swap(NSWindow.class, @selector(orderFrontRegardless), ^(NSWindow *w) { show(w, nil); });
+    // Sheets, menus and tool windows come this way.
+    void (*order)(id, SEL, NSInteger, NSInteger) = (void *)class_getMethodImplementation(NSWindow.class, @selector(orderWindow:relativeTo:));
+    swap(NSWindow.class, @selector(orderWindow:relativeTo:), ^(NSWindow *w, NSInteger how, NSInteger to) {
+        if (how != NSWindowOut) w.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
+        order(w, @selector(orderWindow:relativeTo:), how, to);
+    });
+    swap(NSPrintPanel.class, @selector(runModalWithPrintInfo:), ^NSInteger(id p, id info) { printf("print panel\n"); fflush(stdout); return NSModalResponseCancel; });
     swap(NSMenu.class, @selector(popUpMenuPositioningItem:atLocation:inView:), ^BOOL(NSMenu *m, id first, NSPoint at, id v) {
         print_menu(g_menu = m, @"");
         return take_item(item_at(m, g_choice ?: @""));

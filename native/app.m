@@ -23,6 +23,7 @@ static __typeof__(&cef_initialize) p_initialize;
 static __typeof__(&cef_shutdown) p_shutdown;
 static __typeof__(&cef_do_message_loop_work) p_work;
 __typeof__(&cef_browser_host_create_browser_sync) p_create;
+__typeof__(&cef_string_userfree_utf16_free) p_free;
 
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text) {
     static int test = -1;
@@ -113,7 +114,8 @@ int32_t vein_init(void) {
     p_shutdown = dlsym(lib, "cef_shutdown");
     p_work = dlsym(lib, "cef_do_message_loop_work");
     p_create = dlsym(lib, "cef_browser_host_create_browser_sync");
-    if (!hash || !p_initialize || !p_shutdown || !p_work || !p_create) return -1;
+    p_free = dlsym(lib, "cef_string_userfree_utf16_free");
+    if (!hash || !p_initialize || !p_shutdown || !p_work || !p_create || !p_free) return -1;
     if (strcmp(hash(CEF_API_VERSION, 0), CEF_API_HASH_PLATFORM) != 0) { fprintf(stderr, "vein: wrong CEF version\n"); return -1; }
 
     [VeinApp sharedApplication];

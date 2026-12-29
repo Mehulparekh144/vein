@@ -67,14 +67,14 @@ try {
   await app.send("key cmd+shift+d");
   await until("pin", () => tab("/cookie").place === "Pinned");
 
-  // Group: ctrl+tab moves to the other tab, cmd+g names a group for it.
-  await app.send("key ctrl+tab", "key cmd+g", "text work", "key return");
+  // Group: ctrl+tab moves to the other tab, cmd+alt+g names a group for it.
+  await app.send("key ctrl+tab", "key cmd+alt+g", "text work", "key return");
   await until("group", () => state().groups[0]?.name === "work" && tab("/a/b").place.Group?.id === state().groups[0].id);
 
   // A link with a new-tab target opens in the same group.
   await app.open("loc link");
   await until("link page", () => tab("/link")?.title.startsWith("T /link"));
-  await app.send("key cmd+g", "key return");
+  await app.send("key cmd+alt+g", "key return");
   await until("join group", () => tab("/link").place.Group);
   await app.send("click 700 400");
   await until("click on link", () => tab("/from-link"));

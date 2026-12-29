@@ -38,6 +38,18 @@ test "the first start writes the binds file, the next start reads the user's edi
     }
 }
 
+test "the old new-group line of the default file moves to cmd+alt+g" {
+    provide { std.sys.MemFs } {
+        let p = Paths.of_home("/u")
+        std.sys.Fs.make_dir_all("/u/.config/vein")?
+        std.sys.write_text(p.binds, "gh https://git.corp/{}\nkey cmd+g            new-group\n")?
+        let b = load_binds(p.binds)?
+        assert b.action(Chord.parse("cmd+g") ?? return) == .Some(Action.FindNext)
+        assert b.action(Chord.parse("cmd+alt+g") ?? return) == .Some(Action.NewGroup)
+        assert std.sys.Fs.read_text(p.binds)? == "gh https://git.corp/{}\nkey cmd+alt+g        new-group\n"
+    }
+}
+
 @target(os: "macos")
 test "the real file system round trip" {
     provide { std.sys.Host } {

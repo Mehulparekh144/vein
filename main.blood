@@ -8,7 +8,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
     provide { Web, ui.WindowHost } {
         let wake = Web.init()
         if wake < 0 { std.sys.Stdio.eprintln("vein: Chromium did not load"); return 1 }
-        let s = App { b: load_browser(paths.session)?, past: load_history(paths.history)?, binds: Binds.load(""), paths: move paths, busy: Set.new<u64>() }
+        let s = App { b: load_browser(paths.session)?, past: load_history(paths.history)?, binds: Binds.load(""), paths: move paths, busy: Set.new<u64>(), live: Live.new() }
         s.use_binds()
         let r = ui.app.Runner.open<ui.app.Main, Msg>()
         defer r.close()
