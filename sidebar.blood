@@ -76,14 +76,32 @@ priv fn navigation(s: App, l: Look, mut v: ui.View<Msg>) {
 priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {
     let url = match s.b.active() { .Some(id) => s.b.tabs[s.b.tab_ix(id) ?? 0].url.clone(), .None => "" }
     let over = v.hover_within(v.scope_id().child("address"))
+    let off = url.starts_with("http") && !s.b.blocks(site(url)) && s.b.blocks("*")
+    let n = if s.live.page_ix(s.b.active() ?? 0) is .Some(p) { s.live.pages[p].blocked } else { 0 }
     let st = v.style(ui.Style { bg: .Some(l.field(false)), hover_bg: .Some(l.field(true)), radius: 11.0, squircle: true })
     v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 7.0, align: .Center, style: st, pad: ui.Insets { left: 11.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Do { action: .EditAddress })
         let icon = if url.is_empty() { "magnifyingglass" } else if url.starts_with("https://") { "lock.fill" } else { "globe" }
         symbol(mut v, "lock", icon, 14.0, if url.is_empty() { 12.0 } else { 10.0 }, l.ink(DIM))
         let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if url.is_empty() { DIM } else { MAIN })) })
-        v.text_box("t", fit(mut v, if url.is_empty() { "Search or enter address" } else { site(url) }, font(13.0), IN - 74.0), .Fill, .Hug, text)
+        v.text_box("t", fit(mut v, if url.is_empty() { "Search or enter address" } else { site(url) }, font(13.0), IN - 74.0 - (if off || n > 0 { 40.0 } else { 0.0 })), .Fill, .Hug, text)
         if over && !url.is_empty() { icon_button(mut v, l, "copy", "link", "Copy the address", true, .Do { action: .CopyAddress }) }
+        // Last, so it stays in its place below the mouse.
+        if off || n > 0 { shield(mut v, l, off, n) }
+    }
+}
+
+/// How many ads and trackers the page tried to load. A click lets them load on this site, or stops them again.
+priv fn shield(mut v: ui.View<Msg>, l: Look, off: bool, n: u32) {
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.09)), pressed_bg: .Some(l.fill(0.16)), radius: 8.0, squircle: true, fade_enter: true })
+    v.row("shield", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 3.0, align: .Center, style: st, pad: ui.Insets.xy(6.0, 0.0) }) { mut v =>
+        v.on_click(.Do { action: .ToggleBlocker })
+        v.describe_click_label(if off { "Block ads on this site" } else { "$n ads and trackers blocked. Allow them on this site" })
+        symbol(mut v, "i", if off { "shield.slash" } else { "shield.fill" }, 14.0, 10.5, l.ink(DIM))
+        if !off {
+            let t = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)) })
+            v.text("n", if n > 99 { "99+" } else { "$n" }, t)
+        }
     }
 }
 

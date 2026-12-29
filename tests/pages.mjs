@@ -485,11 +485,12 @@ const checks = {
     await until("a normal host", () => got("fine.example"));
     assert.ok(!hits.some((h) => h.headers.host.includes("adnxs")), "an ad host got a request");
 
-    await send("menu View/Block or Allow Ads on This Site");
+    // The number in the address row is a button. It stays in its place below the mouse.
+    await send("click 223 68");
     await event(29, id, 0);
     await until("ads", () => got("cdn.adnxs.com") && got("adnxs.com") && got("a.b.adnxs.com"));
     await until("saved", () => session().unblocked[0] === site.slice(7));
-    await send("menu View/Block or Allow Ads on This Site");
+    await send("click 223 68");
     await event(29, id, 3);
     await send("menu View/Block or Allow Ads on All Sites");
     await event(29, id, 0);
