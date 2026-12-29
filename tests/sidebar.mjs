@@ -54,9 +54,9 @@ try {
   await drag(100, row(3, 1), 60, 90);
   await saved("*c *a G .d .b");
   // The first tile goes behind the second one, and then down into the list.
-  await drag(36, 146, 100, 146);
+  await drag(36, 116, 100, 116);
   await saved("*a *c G .d .b");
-  await drag(36, 146, 60, 420);
+  await drag(36, 116, 60, 420);
   await saved("*c G .d .b a");
   // A press without a move folds the group and shows a tab.
   await send(`press 100 ${row(0, 1)}`, `release 100 ${row(0, 1)}`);
