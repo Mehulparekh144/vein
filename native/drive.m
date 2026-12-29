@@ -2,6 +2,7 @@
 //   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   download ID WHAT | permit ID ALLOW
+//   close | dockclick | frame | frame X Y W H
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menu` and `dock` print the menu, or do one item. `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
 // `bar` presses cmd+t and prints the milliseconds until the command bar is on the screen.
@@ -198,7 +199,16 @@ static void run(NSString *line) {
         run(@"key cmd+t");
         wait_bar(NSProcessInfo.processInfo.systemUptime);
     } else if ([w[0] isEqualToString:@"quit"]) {
+        [NSApp terminate:nil];
+    } else if ([w[0] isEqualToString:@"close"]) {
         [g_win performClose:nil];
+        printf("visible %d\n", g_win.visible);
+    } else if ([w[0] isEqualToString:@"dockclick"]) {
+        [NSApp.delegate applicationShouldHandleReopen:NSApp hasVisibleWindows:g_win.visible];
+        printf("visible %d\n", g_win.visible);
+    } else if ([w[0] isEqualToString:@"frame"]) {
+        if (w.count == 5) [g_win setFrame:NSMakeRect(w[1].doubleValue, w[2].doubleValue, w[3].doubleValue, w[4].doubleValue) display:YES];
+        printf("frame %s\n", NSStringFromRect(g_win.frame).UTF8String);
     }
     printf("ok %s\n", line.UTF8String);
     fflush(stdout);

@@ -1,5 +1,6 @@
-// The parts of a Mac app around the window: context menus, the menu bar and the Dock menu.
+// The parts of a Mac app around the window: context menus, the menu bar, the Dock menu and the place of the window.
 #import "vein.h"
+#include <objc/runtime.h>
 
 @interface MenuPick : NSObject
 @end
@@ -130,4 +131,42 @@ void vein_menubar(const uint8_t *p, size_t n) {
     g_rows = rows;
     // The Blood UI makes its own menu bar with the first window, so `vein_start` calls this again.
     if (g_ready) menu_bar();
+}
+
+// ---- The window
+
+static void save_frame(NSWindow *win, NSString *file) {
+    if (win.styleMask & NSWindowStyleMaskFullScreen) return;
+    NSRect r = win.frame;
+    [[NSString stringWithFormat:@"{\"x\":%.0f,\"y\":%.0f,\"w\":%.0f,\"h\":%.0f}", r.origin.x, r.origin.y, r.size.width, r.size.height]
+        writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
+
+/// Saves the place of the window. A closed window is only hidden: its pages go on, and a click on the Dock icon shows it again.
+void window_rules(NSWindow *win, NSString *file) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (NSString *name in @[NSWindowDidResignKeyNotification, NSWindowWillCloseNotification])
+        [center addObserverForName:name object:win queue:nil usingBlock:^(NSNotification *n) { save_frame(win, file); }];
+
+    // A window without its space would leave an empty full screen space.
+    __block bool leave;
+    [center addObserverForName:NSWindowDidExitFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) {
+        if (leave) [win orderOut:nil];
+        leave = false;
+    }];
+    // The Blood UI reads a close request as the end of the app. That is right for Quit only.
+    class_replaceMethod(object_getClass(win.delegate), @selector(windowShouldClose:), imp_implementationWithBlock(^BOOL(id me, NSWindow *w) {
+        leave = (win.styleMask & NSWindowStyleMaskFullScreen) != 0;
+        if (leave) [win toggleFullScreen:nil]; else [win orderOut:nil];
+        return NO;
+    }), "c@:@");
+    class_replaceMethod(object_getClass(NSApp.delegate), @selector(applicationShouldHandleReopen:hasVisibleWindows:), imp_implementationWithBlock(^BOOL(id me, NSApplication *a, BOOL any) {
+        if (!win.visible && !win.miniaturized) [win makeKeyAndOrderFront:nil];
+        return YES;
+    }), "c@:@c");
+
+    // The place can come from a larger screen.
+    NSRect room = win.screen.visibleFrame, r = win.frame;
+    if (win.screen && (r.size.width > room.size.width || r.size.height > room.size.height))
+        [win setFrame:(NSRect){room.origin, {MIN(r.size.width, room.size.width), MIN(r.size.height, room.size.height)}} display:YES];
 }
