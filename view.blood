@@ -1,9 +1,7 @@
 /// The sidebar and the command bar.
 namespace vein
 
-priv const TINTS: [u32; 6] = [0x5B7CFA, 0xE0607E, 0x2FA98C, 0xD98A2B, 0x9A6BE0, 0x3F9BD1]
 priv fn ink(a: f32) -> ui.Color { ui.Color.srgb(255u8, 255u8, 255u8, a) }
-priv fn font(pt: f32) -> ui.Font { ui.Font.sized(pt, ui.FACE_MEDIUM) }
 priv const EMPTY: ui.Mods = ui.Mods {}
 
 /// Cuts text to one line of `max` points.
@@ -28,12 +26,11 @@ pub fn site(url: str) -> str {
 
 pub fn draw(s: App, mut v: ui.View<Msg>) {
     let ix = s.b.space_ix(s.b.space) ?? 0
-    let tint = ui.Color.from_rgb(TINTS[ix % TINTS.len()], 1.0)
-    let base = ui.Color.from_rgb(0x17181C, 1.0)
-    let back = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(base, tint, 0.16)) })
+    let l = Look.of(5, ix)
+    let back = v.style(ui.Style { bg: .Some(l.wash) })
     v.stack("app", ui.Box { w: .Fill, h: .Fill, style: back }) { mut v =>
         v.row("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            if s.side { sidebar(s, tint, mut v) }
+            if s.side { sidebar(s, l, mut v) }
             if s.b.active() is .None {
                 let st = v.style(ui.Style { font: font(15.0), color: .Some(ink(0.45)) })
                 v.col("empty", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
@@ -41,21 +38,21 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
                 }
             }
         }
-        if s.bar is .Some(bar) { command_bar(bar, tint, mut v) }
+        if s.bar is .Some(bar) { command_bar(bar, l.accent, mut v) }
     }
 }
 
-priv fn sidebar(s: App, tint: ui.Color, mut v: ui.View<Msg>) {
+priv fn sidebar(s: App, l: Look, mut v: ui.View<Msg>) {
     let small = v.style(ui.Style { font: font(11.0), color: .Some(ink(0.5)), pad: ui.Insets.xy(10.0, 6.0) })
     // The top 44 points hold the window buttons.
     v.col("side", ui.Box { w: .Fixed { pt: SIDE_W }, h: .Fill, gap: 6.0, pad: ui.Insets { left: 8.0, top: 44.0, right: 8.0, bottom: 10.0 } }) { mut v =>
-        let pill = v.style(ui.Style { bg: .Some(ink(0.09)), hover_bg: .Some(ink(0.14)), radius: 9.0, pad: ui.Insets.xy(12.0, 8.0), font: font(12.5), color: .Some(ink(0.8)) })
+        let pill = v.style(ui.Style { bg: .Some(l.fill(0.09)), hover_bg: .Some(l.fill(0.14)), radius: 9.0, pad: ui.Insets.xy(12.0, 8.0), font: font(12.5), color: .Some(ink(0.8)) })
         let url = match s.b.active() { .Some(id) => site(s.b.tabs[s.b.tab_ix(id) ?? 0].url), .None => "Search or enter an address" }
         v.button_box("address", fit(mut v, url, font(12.5), SIDE_W - 44.0), .Fill, .Fixed { pt: 34.0 }, pill, .Do { action: .EditAddress })
         v.scroll("tabs", ui.Box { w: .Fill, h: .Fill, gap: 2.0 }) { mut v =>
             for r in s.b.rows() {
                 match r {
-                    .Tab { id } => tab_row(s, id, tint, mut v)
+                    .Tab { id } => tab_row(s, id, l.accent, mut v)
                     .Group { id } => group_row(s, id, mut v)
                 }
             }
@@ -67,7 +64,7 @@ priv fn sidebar(s: App, tint: ui.Color, mut v: ui.View<Msg>) {
         v.row("spaces", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
             for i in 0..s.b.spaces.len() {
                 let on = s.b.spaces[i].id == s.b.space
-                let c = ui.Color.from_rgb(TINTS[i % TINTS.len()], 1.0)
+                let c = Look.of(5, i).accent
                 let st = v.style(ui.Style { bg: .Some(if on { c.with_alpha(0.55) } else { ink(0.06) }), hover_bg: .Some(c.with_alpha(0.35)), radius: 7.0
                     pad: ui.Insets.xy(9.0, 5.0), font: font(11.5), color: .Some(ink(if on { 0.95 } else { 0.6 })) })
                 v.button_box("s${s.b.spaces[i].id}", fit(mut v, s.b.spaces[i].name, font(11.5), 70.0), .Hug, .Fixed { pt: 26.0 }, st, .Space { id: s.b.spaces[i].id })
