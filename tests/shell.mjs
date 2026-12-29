@@ -147,6 +147,25 @@ try {
   const [, x] = (await app.send("frame")).match(/frame \{\{(\d+), \d+\}, \{800, 500\}\}/);
   assert.ok(x < 9000);
   await app.quit();
+
+  // A link from another app starts Vein: the address waits until Chromium runs.
+  process.env.VEIN_TEST_URL = `http://${site}/early?a=1&b=%20x`;
+  app = start();
+  await app.line(/early 1/);
+  await app.line(/ready/);
+  await until("early link", () => hits.includes("/early?a=1&b=%20x") && state().tabs.at(-1).url.endsWith("/early?a=1&b=%20x"));
+  // A link while Vein runs with a closed window: the window comes back with one new tab.
+  await app.send("close");
+  const had = state().tabs.length;
+  await app.send(`openurl http://${site}/late`);
+  await until("late link", () => state().tabs.length === had + 1 && hits.includes("/late"));
+  assert.match(await app.send("dockclick"), /visible 1/);
+  // An address with a script does nothing.
+  assert.doesNotMatch(await app.send("openurl javascript:alert(1)"), /event 42/);
+  assert.equal(count(app.out(), /event 42 /g), 2);
+  // A test copy never asks to be the default browser.
+  assert.match(await app.send("menu Vein/Set as Default Browser…"), /^not enabled$/m);
+  await app.quit();
   console.log("shell: ok");
 } catch (e) {
   console.error(app.err());

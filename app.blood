@@ -304,6 +304,8 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         }
         41 => if ev.flag != 0xFFFF_FFFF { s.choose(ev.flag.to_u64(), mut c) }
         40 => if Action.from_name(text) is .Some(a) { s.run(a, mut c) }
+        // A link from another app. A long address arrives empty.
+        42 => if !text.is_empty() { s.bar = .None; let _ = s.b.open(text, text); s.sync(); s.touch(mut c) }
         _ => {}
     }
 }
