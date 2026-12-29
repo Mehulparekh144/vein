@@ -1,0 +1,126 @@
+namespace vein
+
+priv fn three() -> Browser {
+    let b = Browser.new()
+    for u in ["a", "b", "c"] { let _ = b.open(u, u) }
+    move b
+}
+
+test "open shows the new tab, close shows a neighbor" {
+    let b = three()
+    let ids = b.visible()
+    assert b.active() == .Some(ids[2])
+    b.activate(ids[1])
+    b.close(ids[1])
+    assert b.active() == .Some(ids[2])
+    b.close(ids[2])
+    assert b.active() == .Some(ids[0])
+    b.close(ids[0])
+    assert b.active() is .None
+    assert b.visible().is_empty()
+}
+
+test "a pinned tab goes first and stays after close" {
+    let b = three()
+    let c = b.visible()[2]
+    b.put(c, .Pinned)
+    assert b.visible()[0] == c
+    b.close(c)
+    assert b.visible().len() == 3
+    assert b.active() != .Some(c)
+    assert b.closed.is_empty()
+}
+
+test "a collapsed group shows only its active tab" {
+    let b = three()
+    let ids = b.visible()
+    let g = b.add_group("work")
+    b.put(ids[0], .Group { id: g })
+    b.put(ids[1], .Group { id: g })
+    assert b.rows()[0] == (Row.Group { id: g })
+    assert b.visible() == [ids[0], ids[1], ids[2]]
+    b.activate(ids[1])
+    b.toggle_group(g)
+    assert b.visible() == [ids[1], ids[2]]
+    b.ungroup(g)
+    assert b.rows().len() == 3
+}
+
+test "each space keeps its own tabs and active tab" {
+    let b = three()
+    let home = b.space
+    let last = b.active()
+    let work = b.add_space("Work")
+    assert b.visible().is_empty()
+    let w = b.open("w", "w")
+    b.step_space(true)
+    assert b.space == home && b.active() == last
+    b.activate(w)
+    assert b.space == work
+    b.remove_space(work)
+    assert b.space == home && b.tabs.len() == 3
+    b.remove_space(home)
+    assert b.spaces.len() == 1
+    // The space is gone, so its tab comes back here.
+    assert b.reopen() == .Some(w)
+    assert b.space == home && b.active() == .Some(w)
+}
+
+test "reopen after its group is gone" {
+    let b = three()
+    let id = b.visible()[0]
+    let g = b.add_group("g")
+    b.put(id, .Group { id: g })
+    b.close(id)
+    b.ungroup(g)
+    assert b.reopen() == .Some(id)
+    assert b.visible().contains(id)
+}
+
+test "a group in a different space is refused" {
+    let b = three()
+    let id = b.visible()[0]
+    let _ = b.add_space("Work")
+    let g = b.add_group("g")
+    b.put(id, .Group { id: g })
+    b.step_space(true)
+    assert b.visible().contains(id)
+}
+
+test "step wraps in both directions" {
+    let b = three()
+    let ids = b.visible()
+    b.step(true)
+    assert b.active() == .Some(ids[0])
+    b.step(false)
+    assert b.active() == .Some(ids[2])
+}
+
+/// Random operations must never lose a tab or select a tab that does not exist.
+test "state stays valid" (seed: u64, mut t: std.Tape) {
+    let b = Browser.new()
+    for _ in 0..40 {
+        let any = if b.tabs.is_empty() { 0 } else { b.tabs[t.pick(b.tabs.len())].id }
+        let grp = if b.groups.is_empty() { 0 } else { b.groups[t.pick(b.groups.len())].id }
+        match t.pick(11) {
+            0 | 1 | 2 => { let _ = b.open("u", "u") }
+            3 => b.close(any)
+            4 => b.put(any, .Pinned)
+            5 => { let _ = b.add_group("g") }
+            6 => b.put(any, .Group { id: grp })
+            7 => b.ungroup(grp)
+            8 => { let _ = b.add_space("s") }
+            9 => b.remove_space(b.space)
+            _ => { let _ = b.reopen() }
+        }
+        assert b.space_ix(b.space) is .Some(_)
+        for s in b.spaces { if s.active is .Some(id) {
+            let .Some(i) = b.tab_ix(id) else { assert false; return }
+            assert b.tabs[i].space == s.id
+        } }
+        for x in b.tabs {
+            assert b.space_ix(x.space) is .Some(_)
+            if x.place is .Group { id } { assert b.group_ix(id) is .Some(_) }
+        }
+    }
+}
