@@ -469,6 +469,27 @@ const checks = {
     assert.equal(await ask(`prompt("Name?", "old")`, /Name\?/, "text new", "key return"), "new");
     assert.equal(await ask(`prompt("Name?")`, /Name\?/, "key escape"), null);
 
+    // From the second question on, the user can block the next ones, also when the page loads again and again.
+    const more = await open("/words2");
+    await js("/words2", `setTimeout(() => { alert("first"); alert("second"); }, 50); 0`);
+    await sheet(/first/);
+    await send("key return");
+    await sheet(/second/);
+    await send("button Block more questions from this site", "key return");
+    await sheet(/^$/);
+    const answers = js("/words2", `confirm("Go on?") + " " + prompt("Name?", "old")`);
+    await sleep(300);
+    await sheet(/^$/);
+    assert.equal(await answers, "false null");
+    await send("key cmd+r");
+    await event(5, more, 0);
+    assert.equal(await js("/words2", `confirm("Go on?")`), false);
+    // A page that never stops closes too.
+    js("/words2", `for (;;) alert("again")`).catch(() => {});
+    await sleep(300);
+    await send("key cmd+w");
+    await until("the tab closed", async () => !(await targets()).some((t) => t.url.endsWith("/words2")));
+
     // A page with changes asks before it goes away.
     await js("/words", `window.kept = 1; addEventListener("beforeunload", (e) => e.preventDefault()); 0`);
     await send("key cmd+r");
