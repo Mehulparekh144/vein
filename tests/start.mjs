@@ -48,18 +48,18 @@ try {
   await sleep(500);
   await settle();
   await shot("fresh");
-  // A quick word gives the bar the colors of its site: a line from blue to red below the text.
+  // A quick word gives the bar the colors of its site: a line below the text. It fades at both ends.
   const line_of = async (word) => {
     await send("key cmd+t", `text ${word}`);
     for (let i = 0; i < 3; i++) await settle();
     await shot(`word-${word}`);
     const strong = async (x) => (await pixels(x, 184, 4, 8)).sort((a, b) => Math.max(...b) - Math.min(...b) - Math.max(...a) + Math.min(...a))[0];
-    const ends = [await strong(310), await strong(966)];
+    const parts = [await strong(524), await strong(751)];
     await send("key escape");
     await settle();
-    return ends.map(([r, g, b]) => (b - r > 90 ? "blue" : r - b > 90 ? "red" : "none")).join();
+    return parts.map((c) => (Math.max(...c) - Math.min(...c) > 50 ? "color" : "none")).join();
   };
-  assert.equal(await line_of("google"), "blue,red");
+  assert.equal(await line_of("google"), "color,color");
   assert.equal(await line_of("googled"), "none,none");
   // The first row opens the command bar.
   await send("click 760 440", `text http://127.0.0.1:${web.address().port}/`, "key return");

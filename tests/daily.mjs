@@ -8,7 +8,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { crx } from "./crx.mjs";
 
-const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
+const APP = process.env.APP ?? new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
 const page = {
   "/full": `<div id="d" style="position:fixed;inset:0">video</div><input id="i"><script>keys = []; onkeydown = (e) => keys.push(e.key)</script>`,
   "/type": `<input id="i" autofocus>`,

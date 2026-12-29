@@ -2,7 +2,7 @@
 namespace vein
 
 @derive(Copy, Eq)
-pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 }, Profile { id: u64 }, Extension { ix: u64 } }
+pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 }, Profile { id: u64 }, Extension { ix: u64 }, Blocker }
 
 /// What a menu line does.
 pub enum Choice {
@@ -11,7 +11,7 @@ pub enum Choice {
     Fill { group: u64 }, Ungroup { group: u64 }
     Tint { group: u64, hue: Option<u64> }, Hue { space: u64, hue: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
     Profile { space: u64, profile: u64 }, NewProfile { space: u64 }, DeleteProfile { profile: u64 }
-    Options { ix: u64 }, Power { ix: u64 }, Uninstall { ix: u64 }
+    Options { ix: u64 }, Power { ix: u64 }, Uninstall { ix: u64 }, Blocker
 }
 
 /// Menu title, SF Symbol and the space names that get this icon at once.
@@ -112,6 +112,15 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
             out.push(("-", .None))
             out.push(("Remove “${s.b.extensions[ix].name}”…\ttrash", .Uninstall { ix }))
         }
+        .Blocker => {
+            let id = s.b.active() ?? 0
+            let .Some(i) = s.b.tab_ix(id) else { return move out }
+            let host = site(s.b.tabs[i].url)
+            let on = s.b.blocks(host)
+            let n = if s.live.page_ix(id) is .Some(p) { s.live.pages[p].blocked } else { 0 }
+            out.push(("${if !on { "Ads can load on this site" } else if n == 1 { "1 ad or tracker blocked on this page" } else { "$n ads and trackers blocked on this page" }}\t\td", .None))
+            out.push((if on { "Allow Ads on $host\tshield.slash" } else { "Block Ads on $host\tshield.fill" }, .Blocker))
+        }
         .Profile { .. } => {}
     }
     move out
@@ -166,6 +175,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
             s.b.extensions[at].off = !s.b.extensions[at].off
             Web.extension(s.b.extensions[at].profile, "${s.b.extensions[at].id}\t", if s.b.extensions[at].off { 0 } else { 1 })
         }
+        .Blocker => { s.run(.ToggleBlocker, mut c); return }
         .Uninstall { ix: at } => Web.extension(s.b.extensions[at].profile, "${s.b.extensions[at].id}\t${s.b.extensions[at].name}", 2)
         .DeleteProfile { profile } => Web.sure(profile, "Delete the profile “${s.b.profile_name(profile)}”?\tVein removes its history, cookies and saved page data. Sites sign you out.\n\nIts spaces and tabs stay, and use the profile “Personal”.\tDelete")
     }
@@ -177,7 +187,7 @@ priv fn App.name(s: App, of: Of) -> str {
         .Group { id } => if s.b.group_ix(id) is .Some(i) { s.b.groups[i].name.clone() } else { "" }
         .Space { id } => if s.b.space_ix(id) is .Some(i) { s.b.spaces[i].name.clone() } else { "" }
         .Profile { id } => s.b.profile_name(id)
-        .Tab { .. } | .Extension { .. } => ""
+        .Tab { .. } | .Extension { .. } | .Blocker => ""
     }
 }
 
@@ -186,6 +196,6 @@ pub fn App.rename(mut s: App, of: Of, name: str) {
         .Group { id } => if s.b.group_ix(id) is .Some(i) { s.b.groups[i].name = name.clone() }
         .Space { id } => if s.b.space_ix(id) is .Some(i) { s.b.spaces[i].name = name.clone() }
         .Profile { id } => for p in mut s.b.profiles { if p.id == id { p.name = name.clone() } }
-        .Tab { .. } | .Extension { .. } => {}
+        .Tab { .. } | .Extension { .. } | .Blocker => {}
     }
 }

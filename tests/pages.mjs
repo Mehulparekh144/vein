@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 
-const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
+const APP = process.env.APP ?? new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
 const home = mkdtempSync(join(tmpdir(), "vein-pages-"));
 const hits = [];
 let broken = true;
@@ -595,13 +595,13 @@ const checks = {
     await until("a normal host", () => got("fine.example"));
     assert.ok(!hits.some((h) => h.headers.host.includes("adnxs")), "an ad host got a request");
 
-    // The number in the address row is a button. The hidden window draws it only when an event comes.
-    const shield = async () => { for (let i = 0; i < 8; i++) await send(`move 223 ${66 + (i % 2)}`); await send("click 223 68"); };
-    await shield();
+    // The number in the address row opens a menu that says what it is. The hidden window draws it only when an event comes.
+    const shield = async (item, menu) => { for (let i = 0; i < 8; i++) await send(`move 223 ${66 + (i % 2)}`); await send(`choose ${item} on ${site.slice(7)}`, "click 223 68"); await line(menu); };
+    await shield("Allow Ads", /^item 3 ads and trackers blocked on this page\|\|disabled/m);
     await event(29, id, 0);
     await until("ads", () => got("cdn.adnxs.com") && got("adnxs.com") && got("a.b.adnxs.com"));
     await until("saved", () => session().unblocked[0] === site.slice(7));
-    await shield();
+    await shield("Block Ads", /^item Ads can load on this site\|\|disabled/m);
     await event(29, id, 3);
     await send("menu View/Block or Allow Ads on All Sites");
     await event(29, id, 0);
