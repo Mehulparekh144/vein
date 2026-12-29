@@ -6,7 +6,8 @@
 @property cef_browser_t *browser;
 @property int ident;
 @property (weak) NSView *view;
-@property uint32_t blocked;
+@property uint32_t blocked, early;
+@property bool opens;
 @end
 @implementation Page
 @end
@@ -43,15 +44,18 @@ static void end_private(void) {
     g_private = NULL;
 }
 
-static void set_blocked(int ident, bool more) {
+void page_blocked(int ident, int what) {
     for (NSNumber *k in g_pages) {
         Page *p = g_pages[k];
-        if (p.ident != ident || (!more && !p.blocked)) continue;
-        p.blocked = more ? p.blocked + 1 : 0;
-        push(EV_BLOCKED, k.unsignedLongLongValue, p.blocked, nil);
+        if (p.ident != ident) continue;
+        if (what == PAGE_ASKED) { p.opens = true; p.early = 0; return; }
+        // The first requests of a page can come before the news that it is here.
+        uint32_t n = what == STOPPED ? p.blocked + 1 : p.opens ? p.early : 0;
+        if (what == STOPPED) p.early++; else p.opens = false;
+        if (n != p.blocked) push(EV_BLOCKED, k.unsignedLongLongValue, p.blocked = n, nil);
+        return;
     }
 }
-void page_blocked(int ident) { set_blocked(ident, true); }
 
 /// Gives the page on screen the size of its container.
 static void fill(void) { g_pages[@(g_shown)].view.frame = g_host.bounds; }
@@ -126,10 +130,15 @@ static void CEF_CALLBACK on_status(cef_display_handler_t *s, cef_browser_t *b, c
 static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_transition_type_t how) {
     if (f->is_main(f)) { // a new page is in the tab
         asks_drop(b->get_identifier(b));
-        set_blocked(b->get_identifier(b), false);
+        page_blocked(b->get_identifier(b), PAGE_HERE);
         if (![take(f->get_url(f)) hasPrefix:@"data:"]) fail_forget(b->get_identifier(b));
     }
     REL(f); REL(b);
+}
+static int CEF_CALLBACK on_browse(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_request_t *r, int gesture, int redirect) {
+    if (f->is_main(f)) page_blocked(b->get_identifier(b), PAGE_ASKED);
+    REL(r); REL(f); REL(b);
+    return 0;
 }
 static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, cef_frame_t *f, int popup_id, const cef_string_t *url,
                                  const cef_string_t *name, cef_window_open_disposition_t how, int gesture, const cef_popup_features_t *pf,
@@ -169,7 +178,7 @@ static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), 
 static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return &g_display; }
 static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
-static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_render_process_terminated = on_crash, .get_auth_credentials = on_sign_in, .get_resource_request_handler = on_request};
+static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_before_browse = on_browse, .on_render_process_terminated = on_crash, .get_auth_credentials = on_sign_in, .get_resource_request_handler = on_request};
 static cef_request_handler_t *CEF_CALLBACK get_request(cef_client_t *s) { return &g_request; }
 static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask, .get_request_handler = get_request, .get_jsdialog_handler = get_dialog};
 
@@ -210,6 +219,7 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
         Page *p = [Page new];
         p.browser = b;
         p.ident = b->get_identifier(b);
+        p.opens = true;
         g_pages[@(tab)] = p;
         cef_browser_host_t *h = host_of(tab);
         p.view = (__bridge NSView *)h->get_window_handle(h);
