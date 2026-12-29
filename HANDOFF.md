@@ -1,6 +1,6 @@
 # Handoff: Vein
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## State
 
@@ -13,6 +13,8 @@ All tests pass. Nothing is committed. There is no GitHub repository.
 export PATH="$HOME/.blood/bin:$PATH"
 tools/bundle.sh             # builds build/Vein.app, downloads Chromium the first time
 open build/Vein.app
+tools/bundle.sh release     # the same, and macOS can use this copy for web links
+tools/dmg.sh                # builds the release app and build/Vein.dmg. It opens no window.
 ```
 
 Tests. They run in the background: no window in front, no focus change, no mouse use.
@@ -20,6 +22,7 @@ Tests. They run in the background: no window in front, no focus change, no mouse
 ```bash
 blood test                  # logic, 19 tests
 node tests/e2e.mjs          # the real app against a local web server, about 26 s
+node tests/shell.mjs        # menus, window, links from other apps, About
 ```
 
 ## Files
@@ -39,6 +42,17 @@ node tests/e2e.mjs          # the real app against a local web server, about 26 
 | `tools/` | Pinned Chromium download, app bundle |
 
 User files: `~/.config/vein/binds` and `~/Library/Application Support/Vein/`.
+
+## Mac app parts
+
+`native/shell.m` has the menus, the window rules, links from other apps and the About panel.
+
+- To add a menu item, add one row to `menus.blood`. The row starts an action by its name.
+- `tools/icon.swift` draws the icon and the mark. `assets/` has the results.
+- `package.blood` has the one version number.
+- Only a release build claims web links. macOS remembers each copy of Vein that it has seen, so a test copy must not claim them.
+- `tools/dmg.m` writes the window layout of the disk image itself. A Finder script would open windows.
+- The app has an ad hoc signature and is not notarized. Another Mac blocks the first start until the user allows it.
 
 ## Decisions
 
