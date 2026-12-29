@@ -103,6 +103,17 @@ Springs with no bounce, except where a hand lets go. Every motion can be interru
 
 Reduce Motion: no movement, only fades. Reduce Transparency: a solid wash.
 
+## Website
+
+`site/` is one short, quiet page. It says one thing: a better browser, and it is open source.
+
+- **Color:** one flat blood red and a warm white. No dark version: the red is the look.
+- **Type:** Anybody, wide, for the headlines. Mona Sans for text. The files are in `site/fonts` with new names, as their license asks.
+- **Pictures:** one window, on light. `tests/showcase.mjs` takes it again after a change of the UI.
+- **One thing to try:** the command bar works, with the words and the rules of the app.
+- **Not there:** motion, shadows, gradients, cards, a picture for each feature. Each new part must replace an old one.
+- **Values:** the table comes from `tests/compare.mjs`. Change the page and the README when the values change.
+
 ## Do and do not
 
 - Do let the page be the brightest thing in the window.
