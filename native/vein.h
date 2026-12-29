@@ -144,6 +144,7 @@ int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const ce
                             const cef_string_t *realm, const cef_string_t *scheme, cef_auth_callback_t *cb);
 cef_jsdialog_handler_t *CEF_CALLBACK get_dialog(cef_client_t *s);
 void sheet_drop(int page);
+void sheet_forget(int page);
 void sheet_shown(int page); // its tab is on the screen now
 bool sheet_waits(int page); // its dialog waits until its tab is on the screen
 bool ask_app(cef_browser_t *b, NSString *address, bool click); // true = the address is for another app

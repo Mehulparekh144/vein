@@ -60,6 +60,35 @@ static void show(cef_browser_t *b, NSAlert *a, NSView *first, bool now, void (^d
 /// The page went away: its sheet closes.
 void sheet_drop(int page) { [g_tried removeObject:@(page)]; end(page); }
 
+// A site can ask without an end, also with a new page each time. By CEF identifier: the site that asked last, and the site that may not ask again.
+static NSMutableDictionary<NSNumber *, NSString *> *g_asked, *g_quiet;
+
+static NSString *site_of(cef_browser_t *b) {
+    cef_frame_t *f = b->get_main_frame(b);
+    NSString *host = f ? [NSURL URLWithString:take(f->get_url(f))].host : nil;
+    REL(f);
+    return host ?: @"";
+}
+
+static bool is_quiet(cef_browser_t *b) { return [g_quiet[@(b->get_identifier(b))] isEqualToString:site_of(b)]; }
+
+/// Shows a question of the page. From the second one on, the user can block the next ones.
+static void show_page(cef_browser_t *b, NSAlert *a, NSView *first, void (^done)(bool ok)) {
+    if (!g_asked) { g_asked = [NSMutableDictionary new]; g_quiet = [NSMutableDictionary new]; }
+    NSNumber *page = @(b->get_identifier(b));
+    NSString *site = site_of(b);
+    a.showsSuppressionButton = [g_asked[page] isEqualToString:site];
+    a.suppressionButton.title = @"Block more questions from this site";
+    g_asked[page] = site;
+    show(b, a, first, false, ^(bool ok) {
+        if (a.suppressionButton.state == NSControlStateValueOn) g_quiet[page] = site;
+        done(ok);
+    });
+}
+
+/// The tab is gone.
+void sheet_forget(int page) { [g_asked removeObjectForKey:@(page)]; [g_quiet removeObjectForKey:@(page)]; }
+
 static NSString *cut(NSString *s, NSUInteger n) { return s.length > n ? [[s substringToIndex:n] stringByAppendingString:@"…"] : s; }
 
 /// Asks to open a link for another app, for example mailto:. A page can send it without a click. False = Chromium opens the address.
@@ -68,7 +97,7 @@ bool ask_app(cef_browser_t *b, NSString *address, bool click) {
     if (!url.scheme || [url.scheme hasPrefix:@"chrome"]
         || [@[@"http", @"https", @"file", @"about", @"data", @"blob", @"javascript", @"view-source", @"devtools", @"filesystem"] containsObject:url.scheme]) return false;
     NSURL *app = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url];
-    if (!app || is_gone(b) || is_hidden(b) || g_sheets[@(b->get_identifier(b))]) return true;
+    if (!app || is_gone(b) || (!click && is_quiet(b)) || is_hidden(b) || g_sheets[@(b->get_identifier(b))]) return true;
     NSAlert *a = [NSAlert new];
     a.messageText = [NSString stringWithFormat:@"Open this link in %@?", app.URLByDeletingPathExtension.lastPathComponent];
     a.informativeText = [NSString stringWithFormat:@"%@ asks for this.\n%@", who(b, nil), cut(address, 200)];
@@ -76,7 +105,7 @@ bool ask_app(cef_browser_t *b, NSString *address, bool click) {
     // The user can type at the moment when the question comes.
     if (!click) a.buttons[0].keyEquivalent = @"";
     [a addButtonWithTitle:@"Cancel"];
-    show(b, a, nil, false, ^(bool ok) { if (ok) [NSWorkspace.sharedWorkspace openURL:url]; });
+    show_page(b, a, nil, ^(bool ok) { if (ok) [NSWorkspace.sharedWorkspace openURL:url]; });
     return true;
 }
 
@@ -134,7 +163,7 @@ int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const ce
 
 static int CEF_CALLBACK on_dialog(cef_jsdialog_handler_t *s, cef_browser_t *b, const cef_string_t *origin, cef_jsdialog_type_t type,
                                   const cef_string_t *text, const cef_string_t *preset, cef_jsdialog_callback_t *cb, int *quiet) {
-    if ((*quiet = is_gone(b))) { REL(cb); REL(b); return 0; }
+    if ((*quiet = is_gone(b) || is_quiet(b))) { REL(cb); REL(b); return 0; }
     NSAlert *a = [NSAlert new];
     a.messageText = [who(b, str(origin)) stringByAppendingString:@" says"];
     a.informativeText = cut(str(text), 1000);
@@ -143,7 +172,7 @@ static int CEF_CALLBACK on_dialog(cef_jsdialog_handler_t *s, cef_browser_t *b, c
     a.accessoryView = field;
     [a addButtonWithTitle:@"OK"];
     if (type != JSDIALOGTYPE_ALERT) [a addButtonWithTitle:@"Cancel"];
-    show(b, a, field, false, ^(bool ok) {
+    show_page(b, a, field, ^(bool ok) {
         NSData *d = utf16(field.stringValue ?: @"");
         cef_string_t answer = cstr(d);
         cb->cont(cb, ok, &answer);
