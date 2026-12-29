@@ -44,10 +44,11 @@ function start(...args) {
     p, done, err: () => err, out: () => out,
     line: (re) => until(re, () => out.match(re)),
     // Sends one command and returns what the app printed for it.
-    async send(cmd) {
+    /// `more` = what the app prints a moment after the command.
+    async send(cmd, more = /^/) {
       const from = out.length;
       p.stdin.write(cmd + "\n");
-      await until(cmd, () => out.slice(from).includes(`ok ${cmd}\n`));
+      await until(cmd, () => out.slice(from).includes(`ok ${cmd}\n`) && more.test(out.slice(from)));
       await sleep(60);
       return out.slice(from);
     },
@@ -71,15 +72,15 @@ try {
 
   // Context menu: rows, pictures, disabled and checked rows, a submenu, and the answer.
   const rows = String.raw`Pin Tab\tpin\n-\nMove to Group\tfolder\n>Work\t\tc\n>New Group…\tplus\nClose Tab\txmark\td`;
-  let out = await app.send(`popup 7 ${rows}`);
+  let out = await app.send(`popup 7 ${rows}`, /event 41/);
   assert.match(out, /item Pin Tab\|\|image\nitem -\|\|.*\nitem Move to Group\|\|image\nitem Move to Group\/Work\|\|checked \nitem Move to Group\/New Group…\|\|image\nitem Close Tab\|\|disabled image\n/);
   assert.match(out, /event 41 7 4294967295 \n/);
   if (pics) await app.send(`menushot ${join(pics, "context-menu.png")}`);
   await app.send("choose Move to Group/New Group…");
-  out = await app.send(`popup 8 ${rows}`);
+  out = await app.send(`popup 8 ${rows}`, /event 41/);
   assert.deepEqual(out.match(/event 41 .*/g), ["event 41 8 4 "]);
   await app.send("choose Close Tab");
-  out = await app.send(`popup 9 ${rows}`);
+  out = await app.send(`popup 9 ${rows}`, /event 41/);
   assert.deepEqual(out.match(/event 41 .*/g), ["event 41 9 4294967295 "]);
 
   // Menu bar: the items, the user's shortcut, and no item for an action that does not exist.
@@ -194,8 +195,8 @@ try {
   out = await app.send(`panel ${join(pics ?? home, "about.png")}`);
   assert.match(out, /text Version 1\.0\.0$/m);
   assert.match(out, /text Chromium 158\.\d+\.\d+\.\d+$/m);
-  // A test copy never asks to be the default browser.
-  assert.match(await app.send("menu Vein/Set as Default Browser…"), /^not enabled$/m);
+  // Only a release build can become the default browser. The driver keeps the question away from macOS.
+  assert.match(await app.send("menu Vein/Set as Default Browser…"), readFileSync(join(res, "Info.plist"), "utf8").includes("CFBundleURLTypes") ? /^default http\ndefault https\ndone$/m : /^not enabled$/m);
   await app.quit();
   console.log("shell: ok");
 } catch (e) {
