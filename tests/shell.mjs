@@ -60,6 +60,8 @@ function start(...args) {
 const res = new URL("../build/Vein.app/Contents/", import.meta.url).pathname;
 const plist = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", `${res}Info.plist`]));
 assert.equal(readFileSync(`${res}Resources/${plist.CFBundleIconFile}.icns`).subarray(0, 4).toString(), "icns");
+assert.equal(plist.CFBundleShortVersionString, "1.0.0");
+assert.ok(readFileSync(`${res}Resources/Licenses.html`).length > 1e6);
 assert.equal(readFileSync(`${res}Resources/mark.rgba`).length, 256 * 256 * 4);
 
 binds("key cmd+shift+y close-tab\n");
@@ -163,6 +165,11 @@ try {
   // An address with a script does nothing.
   assert.doesNotMatch(await app.send("openurl javascript:alert(1)"), /event 42/);
   assert.equal(count(app.out(), /event 42 /g), 2);
+  // The About panel has the version of the app and of Chromium.
+  assert.match(await app.send("menu Vein/About Vein"), /^done$/m);
+  out = await app.send(`panel ${join(pics ?? home, "about.png")}`);
+  assert.match(out, /text Version 1\.0\.0$/m);
+  assert.match(out, /text Chromium 158\.\d+\.\d+\.\d+$/m);
   // A test copy never asks to be the default browser.
   assert.match(await app.send("menu Vein/Set as Default Browser…"), /^not enabled$/m);
   await app.quit();
