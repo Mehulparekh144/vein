@@ -59,7 +59,7 @@ pub enum Action {
     CommandBar, EditAddress, CloseTab, ReopenTab, PinTab, NewGroup, Ungroup, NewSpace, NewPrivateSpace, DeleteSpace, NextTab, PreviousTab
     NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds, Settings
     Find, FindNext, FindPrevious, ZoomIn, ZoomOut, ZoomReset, Print, HardReload, Stop, ViewSource, DevTools
-    MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking, Update, ClearData, SwitchTab, SwitchTabBack, SplitView
+    MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking, Update, ClearData, SwitchTab, SwitchTabBack, SplitView, NewProfile
 }
 
 /// The name in the binds file, the action, and the title for people. The menus use the same titles.
@@ -67,7 +67,7 @@ pub fn actions() -> Vec<(str, Action, str)> {
     [
         ("command-bar", .CommandBar, "New Tab"), ("edit-address", .EditAddress, "Open Address"), ("close-tab", .CloseTab, "Close Tab")
         ("reopen-tab", .ReopenTab, "Reopen Closed Tab"), ("pin-tab", .PinTab, "Pin or Unpin Tab"), ("new-group", .NewGroup, "New Tab Group")
-        ("ungroup", .Ungroup, "Ungroup Tabs"), ("new-space", .NewSpace, "New Space"), ("new-private-space", .NewPrivateSpace, "New Private Space")
+        ("ungroup", .Ungroup, "Ungroup Tabs"), ("new-space", .NewSpace, "New Space"), ("new-profile", .NewProfile, "New Profile"), ("new-private-space", .NewPrivateSpace, "New Private Space")
         ("delete-space", .DeleteSpace, "Delete Space"), ("next-tab", .NextTab, "Next Tab"), ("previous-tab", .PreviousTab, "Previous Tab")
         ("switch-tab", .SwitchTab, "Switch to Recent Tab"), ("switch-tab-back", .SwitchTabBack, "Switch to Recent Tab, Backward"), ("split-view", .SplitView, "Split View")
         ("next-space", .NextSpace, "Next Space"), ("previous-space", .PreviousSpace, "Previous Space"), ("toggle-sidebar", .ToggleSidebar, "Toggle Sidebar")

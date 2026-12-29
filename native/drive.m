@@ -22,7 +22,7 @@ void vein_appearance(uint32_t mode);
 void vein_find(uint64_t tab, const uint8_t *text, size_t n, int32_t forward, int32_t next);
 void vein_download(uint64_t ident, uint32_t what);
 void vein_permit(uint32_t ident, int32_t allow);
-void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private);
+void vein_show(uint64_t tab, const uint8_t *url, size_t n, uint64_t home);
 void vein_record(int32_t on);
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 

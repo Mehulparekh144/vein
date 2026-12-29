@@ -21,6 +21,7 @@ NSView *g_host;
 - (void)resizeSubviewsWithOldSize:(NSSize)old { place_pages(); }
 @end
 CGFloat g_left;
+NSString *g_root;
 bool g_ready;
 static bool g_quit, g_hold, g_record, g_switching;
 static int g_keys;
@@ -160,8 +161,7 @@ static void CEF_CALLBACK on_arguments(cef_app_t *s, const cef_string_t *process,
 }
 
 /// Chromium keeps what the user types in forms, and asks Google about passwords. Vein has no window for either.
-static void quiet_forms(void) {
-    cef_request_context_t *c = p_global();
+void quiet_forms(cef_request_context_t *c) {
     for (NSString *what in @[@"autofill.profile_enabled", @"autofill.credit_card_enabled", @"credentials_enable_service", @"profile.password_manager_leak_detection"]) {
         cef_value_t *no = p_value();
         no->set_bool(no, 0);
@@ -170,7 +170,6 @@ static void quiet_forms(void) {
         if (!c->base.set_preference(&c->base, &name, no, &why)) fprintf(stderr, "vein: %s: %s\n", what.UTF8String, str(&why).UTF8String);
         if (why.dtor) why.dtor(why.str);
     }
-    REL(&c->base);
 }
 static cef_browser_process_handler_t *CEF_CALLBACK get_proc(cef_app_t *s) { return &g_proc; }
 static cef_app_t g_app = {.base = BASE(cef_app_t), .get_browser_process_handler = get_proc, .on_before_command_line_processing = on_arguments};
@@ -218,7 +217,12 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     if (!win) return 0;
 
     icon_dir([[utf8(dir, n) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"Icons"]);
-    NSData *data = utf16(utf8(dir, n)), *name = utf16(@"Vein Safe Storage"), *who = utf16(@"Vein");
+    // Chromium makes a profile only in this folder, and it compares paths without links.
+    [NSFileManager.defaultManager createDirectoryAtPath:utf8(dir, n) withIntermediateDirectories:YES attributes:nil error:nil];
+    char *real = realpath(utf8(dir, n).fileSystemRepresentation, NULL);
+    g_root = real ? @(real) : utf8(dir, n);
+    free(real);
+    NSData *data = utf16(g_root), *name = utf16(@"Vein Safe Storage"), *who = utf16(@"Vein");
     cef_settings_t s = {.size = sizeof s, .external_message_pump = 1, .persist_session_cookies = 1, .log_severity = LOGSEVERITY_ERROR};
     // An argument can open the pages of the user to other programs, for example `--remote-debugging-port`.
     s.command_line_args_disabled = !testing();
@@ -227,7 +231,9 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     s.keychain_account_name = cstr(who);
     cef_main_args_t args = {*_NSGetArgc(), *_NSGetArgv()};
     if (!p_initialize(&args, &s, &g_app, NULL)) return 0;
-    quiet_forms();
+    cef_request_context_t *first = p_global();
+    quiet_forms(first);
+    REL(&first->base);
 
     g_host = [[Pages alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
     g_host.wantsLayer = YES;
@@ -277,21 +283,21 @@ void vein_edit(const uint8_t *p, size_t n) {
                                      configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
 }
 
-/// Asks, then quits: the files of the pages can go only when Chromium does not use them. `vein_stop` tells the answer.
-static bool g_clear;
-void vein_clear(void) {
+void vein_sure(uint64_t ident, const uint8_t *p, size_t n) {
     POOL;
+    NSArray<NSString *> *f = [utf8(p, n) componentsSeparatedByString:@"\t"];
     NSAlert *a = [NSAlert new];
-    a.messageText = @"Clear all browsing data?";
-    a.informativeText = @"Vein removes the history, cookies, saved page data and permission answers. Sites sign you out.\n\nYour tabs, spaces, Quick Words and settings stay.";
-    [a addButtonWithTitle:@"Clear and Quit"].hasDestructiveAction = YES;
+    a.messageText = f[0];
+    a.informativeText = f[1];
+    [a addButtonWithTitle:f[2]].hasDestructiveAction = YES;
     a.buttons[0].keyEquivalent = @""; // Return must not start this.
     [a addButtonWithTitle:@"Cancel"].keyEquivalent = @"\e";
-    [a beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) {
-        if (!(g_clear = r == NSAlertFirstButtonReturn)) return;
-        dispatch_async(dispatch_get_main_queue(), ^{ [NSApp terminate:nil]; });
-    }];
+    [a beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) { if (r == NSAlertFirstButtonReturn) push(EV_SURE, ident, 0, nil); }];
 }
+
+/// Quits: the files of the pages can go only when Chromium does not use them. `vein_stop` tells that they must go.
+static bool g_clear;
+void vein_clear(void) { g_clear = true; dispatch_async(dispatch_get_main_queue(), ^{ [NSApp terminate:nil]; }); }
 
 /// Closes all pages, then Chromium. Cookies reach the disk only when this finishes. 1 = the user wants to clear the data.
 int32_t vein_stop(void) {
@@ -304,6 +310,7 @@ int32_t vein_stop(void) {
     }
     g_quit = true;
     if (g_live > 0) { fprintf(stderr, "vein: %d pages did not close\n", g_live); return g_clear; }
+    drop_homes();
     p_shutdown();
     return g_clear;
 }

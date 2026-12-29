@@ -10,11 +10,12 @@ pub extern service Web {
     fn start(dir: [u8], left: f32) -> i32 = "vein_start";
     fn turn() = "vein_turn";
     fn poll(mut ev: WebEvent, mut buf: [u8]) -> i32 = "vein_poll";
-    fn show(tab: u64, url: [u8], private: i32) = "vein_show";
+    /// `home` comes from `Browser.home`. Event 48 comes when a new profile is ready.
+    fn show(tab: u64, url: [u8], home: u64) = "vein_show";
     /// Moves the line between the two pages.
     fn part(part: f32) = "vein_part";
     /// The tab that the next `show` puts beside its own. 0 = none. `part` = the width of the left page.
-    fn beside(tab: u64, url: [u8], private: i32, right: i32, part: f32) = "vein_beside";
+    fn beside(tab: u64, url: [u8], home: u64, right: i32, part: f32) = "vein_beside";
     /// 1 = the page that a script opened still waits for its tab.
     fn waits(page: u32) -> i32 = "vein_waits";
     fn adopt(tab: u64, page: u32) = "vein_adopt";
@@ -60,7 +61,9 @@ pub extern service Web {
     fn menubar(rows: [u8]) = "vein_menubar";
     /// 1 = the Terminal runs the update.
     fn update() -> i32 = "vein_update";
-    /// Asks the user. The answer comes from `stop`.
+    /// Asks before something that nobody can undo: "question, text, button" with tab characters between them. A yes is event 49 with this id.
+    fn sure(ident: u64, text: [u8]) = "vein_sure";
+    /// Quits. Then `stop` tells to clear the browsing data.
     fn clear() = "vein_clear";
     fn end_private() = "vein_end_private";
     /// 1 = the user wants to clear the browsing data.
@@ -68,7 +71,7 @@ pub extern service Web {
 }
 
 @derive(Copy, Eq)
-pub enum Ask { Open, Edit, Group { tab: u64 }, Space, Rename { of: Of }, In { group: u64 }, Beside }
+pub enum Ask { Open, Edit, Group { tab: u64 }, Space, Rename { of: Of }, In { group: u64 }, Beside, Profile { space: u64 } }
 
 /// `word` = the address of the last quick word in the field. `lit` = the word is still there, so the bar has the icon and the colors of that site.
 pub struct Bar { pub ask: Ask, pub field: ui.TextField, pub hits: Vec<Hit> = [], pub pick: u64 = 0, pub word: str = "", pub lit: bool = false }
@@ -158,12 +161,12 @@ pub fn field_id() -> ui.Id { ui.key("app").child("bar").child("mid").child("pane
 pub fn App.sync(s: App) needs { Web } {
     match s.b.active() {
         .Some(id) => {
-            let private: i32 = if s.b.is_private(s.b.space) { 1 } else { 0 }
+            let home = s.b.home(s.b.space)
             if s.b.split_of(id) is .Some(p) {
                 let o = p.other(id)
-                Web.beside(o, s.b.tabs[s.b.tab_ix(o) ?? 0].url, private, if p.right == o { 1 } else { 0 }, p.part)
+                Web.beside(o, s.b.tabs[s.b.tab_ix(o) ?? 0].url, home, if p.right == o { 1 } else { 0 }, p.part)
             } else { Web.beside(0, "", 0, 0, 0.0) }
-            Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url, private)
+            Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url, home)
         }
         .None => Web.show(0, "", 0)
     }
@@ -297,6 +300,8 @@ pub fn App.hits(s: App, bar: Bar) -> Vec<Hit> {
         .Open | .Edit | .In { .. } | .Beside => suggest(s.b, s.past, s.binds, text)
         .Space => [Hit { title: if text.is_empty() { "Type a name for the space" } else { "New space $text" }, detail: ""
             act: if text.is_empty() { .Nothing } else { .NewSpace { name: text.clone() } } }]
+        .Profile { .. } => [Hit { title: if text.is_empty() { "Type a name for the profile" } else { "New profile $text" }, detail: "Its own sign-ins, cookies and history"
+            act: if text.is_empty() { .Nothing } else { .NewProfile { name: text.clone() } } }]
         .Rename { .. } => [Hit { title: if text.is_empty() { "Type a new name" } else { "Rename to $text" }, detail: "", act: if text.is_empty() { .Nothing } else { .Rename { name: text.clone() } } }]
         .Group { .. } => {
             let low = std.text.lower(text)
@@ -339,6 +344,11 @@ priv fn App.enter(mut s: App, mut c: ui.Cmds<Msg>) needs { Web } {
             s.dismiss()
         }
         .NewSpace { name } => { let _ = s.b.add_space(name); s.sync() }
+        .NewProfile { name } => {
+            let p = s.b.add_profile(name)
+            // The command makes a new space for the profile. The menu of a space changes that space.
+            if bar.ask is .Profile { space } { s.use_profile(if space == 0 { s.b.add_space(name) } else { space }, p) }
+        }
     }
     s.touch(mut c)
 }
@@ -353,6 +363,16 @@ priv fn App.gone(mut s: App, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {
     s.sync()
     Web.drop(id)
     s.touch(mut c)
+}
+
+pub fn App.use_profile(mut s: App, space: u64, profile: u64) needs { Web } {
+    if s.b.set_profile(space, profile) { s.reload([t.id for t in s.b.tabs if t.space == space]) }
+}
+
+/// Loads tabs again, with the cookies of the profile that their space has now.
+pub fn App.reload(mut s: App, tabs: Vec<u64>) needs { Web } {
+    for t in tabs { s.live.forget(t); let _ = s.busy.remove(t); Web.drop(t) }
+    s.sync()
 }
 
 pub fn App.delete_space(mut s: App, id: u64) needs { Web } {
@@ -384,6 +404,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .NewGroup => s.ask(.Group { tab: id }, "", mut c)
         .Ungroup => if at is .Some(i) { if s.b.tabs[i].place is .Group { id: g } { s.b.ungroup(g) } }
         .NewSpace => s.ask(.Space, "", mut c)
+        .NewProfile => s.ask(.Profile { space: 0 }, "", mut c)
         .NewPrivateSpace => { let _ = s.b.add_private(); s.sync() }
         .DeleteSpace => s.delete_space(s.b.space)
         .NextTab => { s.b.step(true); s.sync() }
@@ -406,7 +427,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
         .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
-        .ClearData => Web.clear()
+        .ClearData => Web.sure(0, "Clear all browsing data?\tVein removes the history, cookies, saved page data and permission answers. Sites sign you out.\n\nYour tabs, spaces, Quick Words and settings stay.\tClear and Quit")
         .Update => {
             let on = Web.update() != 0
             s.say("arrow.down.circle", if on { "The update runs in the Terminal" } else { "Run tools/update.sh in the Vein folder" }, .None, mut c)
@@ -430,9 +451,9 @@ priv fn App.drain(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.
     }
 }
 
-/// Opens an address that comes from a page or from another app. Flag 2 = from a private page.
+/// Opens an address that comes from a page or from another app. Flag 2 = from a private page. The new page has the cookies of the page that asked, so it goes to the same space.
 priv fn App.open_from(mut s: App, ev: WebEvent, url: str) -> u64 {
-    if ev.flag & 2 != 0 { let _ = s.b.add_private() } else { s.b.space = s.b.normal_space() }
+    if ev.flag & 2 != 0 { let _ = s.b.add_private() } else if s.b.tab_ix(ev.tab) is .Some(i) { s.b.space = s.b.tabs[i].space } else { s.b.space = s.b.normal_space() }
     s.b.open(url, url)
 }
 
@@ -442,7 +463,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
     match ev.kind {
         1 => if at is .Some(i) {
             if !text.is_empty() { s.b.tabs[i].title = text.clone() }
-            if !s.b.is_private(s.b.tabs[i].space) && s.past.find_index({ v => v.url == s.b.tabs[i].url }) is .Some(p) { s.past[p].title = s.b.tabs[i].title.clone() }
+            if !s.b.is_private(s.b.tabs[i].space) && s.past.find_index({ v => v.url == s.b.tabs[i].url && v.profile == s.b.profile(s.b.tabs[i].space) }) is .Some(p) { s.past[p].title = s.b.tabs[i].title.clone() }
             s.touch(mut c)
         }
         2 => if at is .Some(i) {
@@ -450,7 +471,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
                 s.b.tabs[i].url = text.clone()
             }
             // Flag 1 = the site did not open.
-            if ev.flag & 1 == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.wall().ns.to_u64()) }
+            if ev.flag & 1 == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.wall().ns.to_u64(), s.b.profile(s.b.tabs[i].space)) }
             s.touch(mut c)
         }
         // From flag 4 on, the page is there already. Its script can also close it at once.
@@ -474,6 +495,14 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         } }
         // The user clicked in the page beside this one.
         47 => if at is .Some(_) { s.b.activate(ev.tab); s.sync(); s.touch(mut c) }
+        48 => s.sync()
+        49 => if ev.tab == 0 { Web.clear() } else {
+            let spaces = [x.id for x in s.b.spaces if x.profile == ev.tab]
+            s.b.remove_profile(ev.tab)
+            s.past.retain { v => v.profile != ev.tab }
+            s.reload([t.id for t in s.b.tabs if spaces.contains(t.space)])
+            s.touch(mut c)
+        }
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }

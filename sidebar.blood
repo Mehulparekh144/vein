@@ -202,7 +202,13 @@ priv fn space_name(s: App, l: Look, mut v: ui.View<Msg>) {
     v.row("space", ui.Box { w: .Fill, h: .Fixed { pt: STEP }, gap: 9.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
         symbol(mut v, "i", s.b.spaces[i].icon, 16.0, 11.0, l.accent)
         let st = v.style(ui.Style { font: bold(12.0), color: .Some(l.ink(DIM)) })
-        v.text("t", fit(mut v, s.b.spaces[i].name, bold(12.0), IN - 60.0), st)
+        let profile = if s.b.spaces[i].profile == 0 { "" } else { fit(mut v, s.b.profile_name(s.b.spaces[i].profile), font(11.0), 80.0) }
+        v.text_box("t", fit(mut v, s.b.spaces[i].name, bold(12.0), IN - 60.0 - (if profile.is_empty() { 0.0 } else { 90.0 })), .Fill, .Hug, st)
+        if !profile.is_empty() {
+            let own = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)) })
+            symbol(mut v, "p", "person.crop.circle", 13.0, 10.5, l.ink(DIM))
+            v.text("profile", profile, own)
+        }
     }
     more(mut v, .Space { id: s.b.space })
 }

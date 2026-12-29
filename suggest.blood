@@ -2,12 +2,12 @@
 namespace vein
 
 @derive(Eq, std.Json)
-pub struct Visit { pub url: str, pub title: str, pub count: u64, pub last: u64 }
+pub struct Visit { pub url: str, pub title: str, pub count: u64, pub last: u64, pub profile: u64 = 0 }
 
 @derive(Eq, Show)
 pub enum Act {
     Go { url: str }, Show { tab: u64 }, Run { action: Action }
-    Join { group: u64 }, NewGroup { name: str }, NewSpace { name: str }, Rename { name: str }, Nothing
+    Join { group: u64 }, NewGroup { name: str }, NewSpace { name: str }, NewProfile { name: str }, Rename { name: str }, Nothing
 }
 
 @derive(Eq, Show)
@@ -39,7 +39,9 @@ pub fn suggest(b: Browser, past: Vec<Visit>, binds: Binds, input: str) -> Vec<Hi
         // An open tab is better than the same page in the history.
         if s > 0 { top.insert_top_k(Ranked { ix: i, tab: true, score: s + 40, last: 0 }, MAX_HITS, better) }
     }
+    let profile = b.profile(b.space)
     for i in 0..past.len() {
+        if past[i].profile != profile { continue }
         let s = score(past[i].url, past[i].title, terms)
         if s > 0 && !b.tabs.any({ t => t.url == past[i].url && !b.hides(t) }) {
             let freq = std.num.min(past[i].count, 30)
@@ -143,16 +145,16 @@ priv fn is_ipv4(s: str) -> bool {
 pub const MAX_VISITS: u64 = 5000
 pub const MAX_SITE: u64 = 500
 
-pub fn visit(mut past: Vec<Visit>, url: str, title: str, now: u64) {
+pub fn visit(mut past: Vec<Visit>, url: str, title: str, now: u64, profile: u64 = 0) {
     // A page can make addresses without end.
     if site_at(url) is .None || url.len() > 2048 { return }
-    if past.find_index({ v => v.url == url }) is .Some(i) {
+    if past.find_index({ v => v.url == url && v.profile == profile }) is .Some(i) {
         past[i].count += 1
         past[i].last = now
         if !title.is_empty() { past[i].title = title.clone() }
         return
     }
-    past.push(Visit { url: url.clone(), title: if title.is_empty() { url.clone() } else { title.clone() }, count: 1, last: now })
+    past.push(Visit { url: url.clone(), title: if title.is_empty() { url.clone() } else { title.clone() }, count: 1, last: now, profile })
     if past.len() > MAX_VISITS {
         let from = site(url)
         let rows = [i for i in 0..past.len() if site(past[i].url) == from]

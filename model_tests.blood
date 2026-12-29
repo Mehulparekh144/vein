@@ -378,3 +378,23 @@ test "one swipe changes one space" {
     assert w.add(90.0, 1020 * ms) == 0
     assert w.add(-80.0, 1400 * ms) == -1
 }
+
+test "profiles" {
+    let b = Browser.new()
+    let work = b.add_profile("Work")
+    assert work > 1 && b.home(1) == 0 && b.profile_name(0) == "Personal" && b.profile_name(work) == "Work"
+    assert b.set_profile(1, work) && !b.set_profile(1, work) && b.home(1) == work
+    // A new space has the profile of the space that was on the screen. A private space has none.
+    let two = b.add_space("Two")
+    let hide = b.add_private()
+    assert b.profile(two) == work && b.home(hide) == 1 && !b.set_profile(hide, work)
+    assert b.profile(b.add_space("Three")) == b.profile(b.spaces[0].id)
+    b.remove_profile(work)
+    assert b.spaces.all({ s => s.profile == 0 }) && b.profiles.is_empty() && b.gone == [work]
+    // A wrong file: no space keeps a profile that is not there, and no new thing gets the id of a folder.
+    b.profiles = [Profile { id: 1, name: "a" }, Profile { id: work, name: "b" }, Profile { id: 90, name: "c" }, Profile { id: 90, name: "d" }]
+    b.spaces[0].profile = 77
+    b.spaces[1].profile = 90
+    b.repair()
+    assert b.profiles == [Profile { id: 90, name: "c" }] && b.spaces[0].profile == 0 && b.spaces[1].profile == 90 && b.next_id > 90
+}

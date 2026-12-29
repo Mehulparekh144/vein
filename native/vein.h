@@ -5,6 +5,7 @@
 #include "include/capi/cef_client_capi.h"
 #include "include/capi/cef_navigation_entry_capi.h"
 
+#define ADD(p) (p)->base.add_ref(&(p)->base)
 #define REL(p) do { if (p) (p)->base.release(&(p)->base); } while (0)
 
 // The Blood loop has no autorelease pool. Without one here, a closed page never dies.
@@ -19,11 +20,11 @@ static inline int CEF_CALLBACK ref_no(cef_base_ref_counted_t *s) { return 0; }
 static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 #define BASE(T) {sizeof(T), ref_add, ref_no, ref_no, ref_yes}
 
-enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_ACTION = 40, EV_PICK, EV_URL, EV_CHORD, EV_UPDATE, EV_FULL, EV_SWITCH, EV_FOCUS };
+enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_ACTION = 40, EV_PICK, EV_URL, EV_CHORD, EV_UPDATE, EV_FULL, EV_SWITCH, EV_FOCUS, EV_HOME, EV_SURE };
 enum { FROM_PRIVATE = 2 }; // EV_OPEN and EV_SEARCH. EV_OPEN also has 1 = in the background, and from bit 2 the CEF identifier of a page that waits for `vein_adopt`.
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent. EV_SEARCH: the selected text. EV_UPDATE: the version of a newer Chromium.
-// EV_ADDRESS: 1 = the site did not open, 2 = the certificate proves the site. EV_FULL: the page fills the screen. EV_SWITCH: the user let go of the keys, 1 = pressed Escape. EV_FOCUS: the user went to the page beside the active one.
+// EV_ADDRESS: 1 = the site did not open, 2 = the certificate proves the site. EV_FULL: the page fills the screen. EV_SWITCH: the user let go of the keys, 1 = pressed Escape. EV_FOCUS: the user went to the page beside the active one. EV_HOME: a profile is ready. EV_SURE: the user said yes to `vein_sure`.
 
 extern __typeof__(&cef_string_userfree_utf16_free) p_free;
 // Borrows the characters of `d`, which must live as long as the result.
@@ -44,6 +45,7 @@ static inline NSString *utf8(const uint8_t *p, size_t n) {
 
 // app.m
 extern NSView *g_host;   // holds the pages
+extern NSString *g_root; // the folder of all profiles
 extern CGFloat g_left;   // width of the sidebar
 extern bool g_ready;     // Chromium runs
 extern __typeof__(&cef_browser_host_create_browser_sync) p_create;
@@ -52,6 +54,8 @@ extern __typeof__(&cef_string_list_value) p_list_value;
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text);
 void copy_text(NSString *text);
 bool testing(void);
+void quiet_forms(cef_request_context_t *c);
+void drop_homes(void);
 
 // look.m
 /// The corner of the window minus the space around the page, so both corners have the same center. macOS 26 makes a window with a toolbar 26 pt round.
