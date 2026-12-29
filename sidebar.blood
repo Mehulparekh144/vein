@@ -10,6 +10,8 @@ pub const PIN_GAP: f32 = 6.0
 pub const PIN_W: f32 = (IN - 3.0 * PIN_GAP) / 4.0
 pub const PIN_H: f32 = 44.0
 pub const PIN_STEP: f32 = 50.0
+/// How far a new space comes from.
+priv const SHIFT: f32 = 28.0
 
 /// Right click opens the menu. Middle click closes a tab.
 priv fn more(mut v: ui.View<Msg>, of: Of) {
@@ -26,9 +28,7 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
         v.col("in", ui.Box { w: .Fixed { pt: SIDE_W }, h: .Fill, pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 8.0 } }) { mut v =>
             navigation(s, l, mut v)
             address(s, l, mut v)
-            pins(s, l, mut v)
-            space_name(s, l, mut v)
-            v.scroll("tabs", ui.Box { w: .Fill, h: .Fill, gap: 2.0 }) { mut v => list(s, l, mut v) }
+            space(s, l, mut v)
             let first = if !s.problem.is_empty() { s.problem.clone() } else if s.binds.errors.is_empty() { "" } else { "Binds, ${s.binds.errors[0]}" }
             if !first.is_empty() {
                 let st = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(BODY)) })
@@ -40,6 +40,24 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
             footer(s, l, mut v)
         }
     }
+}
+
+/// All that belongs to one space. After a switch it comes from the side of the new space.
+priv fn space(s: App, l: Look, mut v: ui.View<Msg>) {
+    let ix = (s.b.space_ix(s.b.space) ?? 0).to_f32()
+    let way = std.num.max(-1.0, std.num.min(1.0, ix - v.spring("ix", ix, motion.GLIDE)))
+    v.row("shift", ui.Box { w: .Fixed { pt: IN + SHIFT * way }, h: .Fill, justify: .End }) { mut v =>
+        let st = v.style(ui.Style { opacity: 1.0 - std.f32.abs(way) })
+        v.col("space", ui.Box { w: .Fixed { pt: IN }, h: .Fill, style: st }) { mut v =>
+            pins(s, l, mut v)
+            space_name(s, l, mut v)
+            v.scroll("tabs${s.b.space}", ui.Box { w: .Fill, h: .Fill, gap: 2.0 }) { mut v => list(s, l, mut v) }
+        }
+    }
+    v.on_input({ move e => match e.kind {
+        .Wheel { dx, dy, precise } => if precise && std.f32.abs(dx) > std.f32.abs(dy) { .Send(.Swipe { dx, at: e.time_ns }) } else { .Pass }
+        _ => .Pass
+    } })
 }
 
 priv fn navigation(s: App, l: Look, mut v: ui.View<Msg>) {
