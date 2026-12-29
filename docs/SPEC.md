@@ -43,7 +43,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 25 | Quick word look | The command bar takes the icon and the colors of the site when the user types a quick word. |
 | 26 | Profiles | A space can have its own cookies, sign-ins, site data and history. |
 | 27 | Google Chrome | Import of bookmarks and history. Export of the tabs as a bookmarks file. Vein changes nothing in the data of Chrome. |
-| 28 | Extensions | Install from the Chrome Web Store after a question that says what it can do. A button, a popup and a menu for each one. The usual functions and events for tabs. New versions each day. |
+| 28 | Extensions | Install from the Chrome Web Store after a question that says what it can do. One button in the address row with a menu for all of them, and a popup for each one. The usual functions and events for tabs. New versions each day. |
 | 29 | Update | A line in the sidebar when a newer Chromium is ready. One command gets it, tests it and installs it. |
 | 30 | Clear data | One command removes history, cookies, page data, permission answers and extensions. |
 | 31 | Local development | The command bar shows the servers that run in the folders of the user. `:3000` opens a port. A page of a server that does not run opens when the server starts. A local server may make its own certificate. |

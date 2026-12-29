@@ -10,9 +10,6 @@ pub const PIN_GAP: f32 = 6.0
 pub const PIN_W: f32 = (IN - 3.0 * PIN_GAP) / 4.0
 pub const PIN_H: f32 = 44.0
 pub const PIN_STEP: f32 = 50.0
-/// Extensions in one row, and the distance from one to the next.
-pub const EXTS: u64 = 8
-pub const EXT: f32 = 29.0
 /// How far a new space comes from.
 priv const SHIFT: f32 = 28.0
 
@@ -35,7 +32,7 @@ pub fn App.follow(mut s: App) {
     let rows = s.b.list()
     let pins = (s.b.pins().len() + PINS - 1) / PINS
     let line = !s.problem.is_empty() || !s.binds.errors.is_empty() || !s.newer.is_empty()
-    let room = s.list.tall - 174.0 - pins.to_f32() * PIN_STEP - s.b.extensions_h() - (if line { 40.0 } else { 0.0 })
+    let room = s.list.tall - 174.0 - pins.to_f32() * PIN_STEP - (if line { 40.0 } else { 0.0 })
     let was = s.list.y
     let tab = s.b.active() ?? 0
     // A row in the hand stays below the hand.
@@ -70,7 +67,6 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
         v.col("in", ui.Box { w: .Fixed { pt: SIDE_W }, h: .Fill, pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 8.0 } }) { mut v =>
             navigation(s, l, mut v)
             address(s, l, mut v)
-            extensions(s, l, mut v)
             space(s, l, mut v)
             // One line at a time. A problem comes before an update.
             let (first, act, icon): (str, Option<Action>, str) = if !s.problem.is_empty() { (s.problem.clone(), .None, "exclamationmark.triangle.fill") }
@@ -141,23 +137,28 @@ priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {
     let off = url.starts_with("http") && !s.b.blocks(site(url)) && s.b.blocks("*")
     let n = if s.live.page_ix(s.b.active() ?? 0) is .Some(p) { s.live.pages[p].blocked } else { 0 }
     let st = v.style(ui.Style { bg: .Some(l.field(false)), hover_bg: .Some(l.field(true)), radius: 12.0, squircle: true })
-    v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 10.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
+    v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center, style: st, pad: ui.Insets { left: 10.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Do { action: .EditAddress })
         let proven: Option<bool> = if s.live.page_ix(s.b.active() ?? 0) is .Some(p) { s.live.pages[p].proven } else { .None }
         let risk = at_risk(url, proven)
         let icon = if url.is_empty() { "magnifyingglass" } else if risk { "lock.slash.fill" } else if url.starts_with("https://") && proven == .Some(true) { "lock.fill" } else { "globe" }
         symbol(mut v, "lock", icon, 16.0, if url.is_empty() || risk { 12.0 } else { 10.0 }, if risk { l.warn() } else { l.ink(BODY) })
         if risk { v.describe_click_label("${site(url)}, not secure") }
-        let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if url.is_empty() { BODY } else { MAIN })) })
+        v.spacer("gap", .Fixed { pt: 3.0 }, .Hug)
+        let more = !s.b.own_extensions().is_empty()
         // The name of the site comes first. The number waits for the mouse when a long name needs its place.
         let count = if off { "" } else if n > 99 { "99+" } else { "$n" }
-        let guard = 38.0 + v.measure_text(count, font(11.0))
-        let room = IN - 39.0
-        let shows = off || n > 0 && (over || v.measure_text(site(url), font(13.0)) <= room - guard)
-        v.text_box("t", if url.is_empty() { "Search or enter address" } else { fit_site(mut v, url, font(13.0), room - (if over { 37.0 } else { 0.0 }) - (if shows { guard } else { 0.0 })) }, .Fill, .Hug, text)
+        let guard = 31.0 + v.measure_text(count, font(11.0))
+        let room = IN - 37.0 - (if more { 30.0 } else { 0.0 })
+        let long = v.measure_text(site(url), font(13.0))
+        let shows = off || n > 0 && (over || long <= room - guard)
+        let f = font(if long > room { 12.0 } else { 13.0 })
+        let text = v.style(ui.Style { font: f, color: .Some(l.ink(if url.is_empty() { BODY } else { MAIN })) })
+        v.text_box("t", if url.is_empty() { "Search or enter address" } else { fit_site(mut v, url, f, room - (if over { 30.0 } else { 0.0 }) - (if shows { guard } else { 0.0 })) }, .Fill, .Hug, text)
         if over && !url.is_empty() { icon_button(mut v, l, "copy", "link", "Copy the address", true, .Do { action: .CopyAddress }) }
-        // Last, so it stays in its place below the mouse.
+        // Last, so they stay in their places below the mouse.
         if shows { shield(mut v, l, off, count, n) }
+        if more { icon_button(mut v, l, "extensions", "puzzlepiece.extension", "Extensions", true, .Menu { of: .Extensions }) }
     }
 }
 
@@ -171,32 +172,6 @@ priv fn shield(mut v: ui.View<Msg>, l: Look, off: bool, count: str, n: u32) {
         if !off {
             let t = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(BODY)) })
             v.text("n", count, t)
-        }
-    }
-}
-
-/// The height of the extension buttons.
-priv fn Browser.extensions_h(b: Browser) -> f32 {
-    let n = b.own_extensions().len()
-    if n == 0 { 0.0 } else { 6.0 + ((n + EXTS - 1) / EXTS).to_f32() * EXT }
-}
-
-priv fn extensions(s: App, l: Look, mut v: ui.View<Msg>) {
-    let list = s.b.own_extensions()
-    if list.is_empty() { return }
-    v.stack("extensions", ui.Box { w: .Fill, h: .Fixed { pt: s.b.extensions_h() } }) { mut v =>
-        for i in 0..list.len() {
-            let ix = list[i]
-            let at = ui.Insets { left: (i % EXTS).to_f32() * EXT, top: 6.0 + (i / EXTS).to_f32() * EXT, right: 0.0, bottom: 0.0 }
-            v.col("x${s.b.extensions[ix].id}", ui.Box { w: .Hug, h: .Hug, pad: at }) { mut v =>
-                let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.09)), pressed_bg: .Some(l.fill(0.16)), radius: 8.0, squircle: true, fade_enter: true, fade_exit: true })
-                v.col("b", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
-                    v.on_click(.Pop { ix })
-                    v.describe_click_label("${s.b.extensions[ix].name}${if s.b.extensions[ix].off { ", off" } else { "" }}")
-                    site_icon(s, l, mut v, s.b.extensions[ix].page(""), false, 18.0, if s.b.extensions[ix].off { 0.35 } else { 1.0 })
-                }
-                more(mut v, .Extension { ix })
-            }
         }
     }
 }

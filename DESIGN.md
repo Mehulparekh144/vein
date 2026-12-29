@@ -46,7 +46,7 @@ SF Pro only, the system font. Body is 13 pt, as in every Mac sidebar. No capital
 - Rows 34 pt high, 2 pt apart. Icons 16 pt. All targets are 28 pt or more.
 - The corner of the page card has the same center as the window corner: 26 pt minus the inset of 8 pt = 18 pt on macOS 26, 12 pt before it.
 - Text in the sidebar starts at 35 pt: address, space name and rows. Text in the settings starts at 28 pt. A row surface starts 8 pt before its text.
-- Order in the sidebar: window buttons and navigation, address, extensions, pinned tiles, space name, groups, tabs, new tab, footer with downloads and spaces.
+- Order in the sidebar: window buttons and navigation, address with the extensions button, pinned tiles, space name, groups, tabs, new tab, footer with downloads and spaces.
 - Pinned tabs are icon tiles, four in a row. A pinned tab is a place, so its icon is enough.
 
 ## Elevation and depth
@@ -67,8 +67,8 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Text button | 28 pt, radius 8; 32 pt, radius 9 next to a field; round in a notice |
 | Address | rest shows the site only, in full when it fits; hover shows the copy button; click opens the full address in the command bar |
 | Command bar | field 58, rows 44, the picked surface glides between rows, one right-hand hint on the picked row |
-| Extension button | 28 pt with an 18 pt icon, eight in a row; rest without a surface, hover fill, pressed fill, off (icon at 35%). Without extensions there is no row and no empty space. |
-| Extension popup | below its button, radius 12, the size of its page, on glass with a native shadow |
+| Extensions button | a puzzle piece at the end of the address row, 28 pt; only when the profile has extensions. A click opens a menu below it: one line with the icon and name for each extension (gray when off), "Manage" with options, on or off and remove for each one, and "Get Extensions…" |
+| Extension popup | below the address row, radius 12, the size of its page, on glass with a native shadow |
 | Tab switcher | cards on one glass panel in the order of last use; the picked card is raised |
 | Split view | two page cards with a gap of 8 pt; the active one has a line in the color of the space |
 | Tab group | folder icon and a line beside its tabs in the color of the group |

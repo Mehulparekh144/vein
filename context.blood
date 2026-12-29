@@ -2,7 +2,7 @@
 namespace vein
 
 @derive(Copy, Eq)
-pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 }, Profile { id: u64 }, Extension { ix: u64 }, Blocker }
+pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 }, Profile { id: u64 }, Extension { ix: u64 }, Extensions, Blocker }
 
 /// What a menu line does.
 pub enum Choice {
@@ -11,7 +11,7 @@ pub enum Choice {
     Fill { group: u64 }, Ungroup { group: u64 }
     Tint { group: u64, hue: Option<u64> }, Hue { space: u64, hue: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
     Profile { space: u64, profile: u64 }, NewProfile { space: u64 }, DeleteProfile { profile: u64 }
-    Options { ix: u64 }, Power { ix: u64 }, Uninstall { ix: u64 }, Blocker
+    Pop { ix: u64 }, Options { ix: u64 }, Power { ix: u64 }, Uninstall { ix: u64 }, GetExtensions, Blocker
 }
 
 /// Menu title, SF Symbol and the space names that get this icon at once.
@@ -112,6 +112,17 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
             out.push(("-", .None))
             out.push(("Remove “${s.b.extensions[ix].name}”…\ttrash", .Uninstall { ix }))
         }
+        .Extensions => {
+            let own = s.b.own_extensions()
+            for ix in own { out.push(("${s.b.extensions[ix].name}\ticon:${s.b.extensions[ix].id}\t${if s.b.extensions[ix].off { "d" } else { "" }}", .Pop { ix })) }
+            out.push(("-", .None))
+            out.push(("Manage\tgearshape", .None))
+            for ix in own {
+                out.push((">${s.b.extensions[ix].name}\ticon:${s.b.extensions[ix].id}", .None))
+                for (row, choice) in move s.lines(.Extension { ix }) { out.push((">>$row", move choice)) }
+            }
+            out.push(("Get Extensions…\tplus", .GetExtensions))
+        }
         .Blocker => {
             let id = s.b.active() ?? 0
             let .Some(i) = s.b.tab_ix(id) else { return move out }
@@ -130,7 +141,9 @@ pub fn App.open_menu(mut s: App, of: Of) needs { Web } {
     let rows: Vec<str> = []
     s.menu = []
     for (row, choice) in move s.lines(of) { rows.push(move row); s.menu.push(move choice) }
-    Web.menu(1, std.text.join(rows, "\n"), -1.0, -1.0)
+    // The menu of a button is below it, the others are at the mouse.
+    let (x, y): (f32, f32) = if of is .Extensions { (SIDE_W - 40.0, 90.0) } else { (-1.0, -1.0) }
+    Web.menu(1, std.text.join(rows, "\n"), x, y)
 }
 
 /// Does line `ix` of the open menu.
@@ -170,6 +183,13 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .DeleteSpace { space } => s.delete_space(space)
         .Profile { space, profile } => s.use_profile(space, profile)
         .NewProfile { space } => s.ask(.Profile { space }, "", mut c)
+        .Pop { ix: at } => {
+            if !s.b.own_extensions().contains(at) { return }
+            if s.b.extensions[at].popup.is_empty() { Web.clicked(s.b.extensions[at].profile, s.b.extensions[at].id); return }
+            Web.popup(s.b.extensions[at].page(s.b.extensions[at].popup), s.b.home(s.b.space), 8.0, 92.0, s.bits & 1)
+            return
+        }
+        .GetExtensions => { s.run(.Extensions, mut c); return }
         .Options { ix: at } => { let _ = s.b.open(s.b.extensions[at].page(s.b.extensions[at].options), s.b.extensions[at].name); s.sync() }
         .Power { ix: at } => {
             s.b.extensions[at].off = !s.b.extensions[at].off
@@ -187,7 +207,7 @@ priv fn App.name(s: App, of: Of) -> str {
         .Group { id } => if s.b.group_ix(id) is .Some(i) { s.b.groups[i].name.clone() } else { "" }
         .Space { id } => if s.b.space_ix(id) is .Some(i) { s.b.spaces[i].name.clone() } else { "" }
         .Profile { id } => s.b.profile_name(id)
-        .Tab { .. } | .Extension { .. } | .Blocker => ""
+        .Tab { .. } | .Extension { .. } | .Extensions | .Blocker => ""
     }
 }
 
@@ -196,6 +216,6 @@ pub fn App.rename(mut s: App, of: Of, name: str) {
         .Group { id } => if s.b.group_ix(id) is .Some(i) { s.b.groups[i].name = name.clone() }
         .Space { id } => if s.b.space_ix(id) is .Some(i) { s.b.spaces[i].name = name.clone() }
         .Profile { id } => for p in mut s.b.profiles { if p.id == id { p.name = name.clone() } }
-        .Tab { .. } | .Extension { .. } | .Blocker => {}
+        .Tab { .. } | .Extension { .. } | .Extensions | .Blocker => {}
     }
 }
