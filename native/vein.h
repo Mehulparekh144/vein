@@ -60,6 +60,7 @@ void layout(void);
 void drop_all(void);
 uint64_t tab_of(cef_browser_t *b);
 void vein_drop(uint64_t tab);
+void load_page(cef_browser_t *b, NSString *url);
 void page_done(int ident); // closes a page that waited for its downloads
 cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The caller releases it.
 cef_browser_host_t *shown_host(void);      // The page on screen, same rules.
@@ -73,6 +74,13 @@ void inspect(cef_browser_host_t *h, const cef_point_t *at); // opens DevTools, `
 enum { EV_DOWNLOAD = 25 };
 cef_download_handler_t *CEF_CALLBACK get_down(cef_client_t *s);
 bool downloads_run(int page); // page 0 = any page
+
+// fail.m
+void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code, const cef_string_t *text, const cef_string_t *url);
+void CEF_CALLBACK on_crash(cef_request_handler_t *s, cef_browser_t *b, cef_termination_status_t status, int code, const cef_string_t *text);
+void fail_fill(cef_browser_t *b);
+NSString *crashed(int ident); // the address to load again, or nil
+void fail_forget(int ident);
 
 // ask.m
 // The number of the question is the flag. EV_ASK: "kind\torigin". EV_ASK_GONE: the page went away before the answer.

@@ -1,7 +1,8 @@
 // Integration test of the page features: drives the real Vein.app against a local web server, in the background. Run: node tests/pages.mjs
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer as createTls } from "node:https";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -18,6 +19,8 @@ const body = {
 };
 const web = createServer((q, r) => {
   hits.push(q);
+  // The first request gets no answer.
+  if (q.url.startsWith("/flaky") && hits.filter((h) => h.url === q.url).length === 1) return q.socket.destroy();
   r.setHeader("cache-control", "max-age=999");
   if (q.url === "/dot.svg") return r.setHeader("content-type", "image/svg+xml").end(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>`);
   if (/^\/file(\?|$)/.test(q.url)) {
@@ -66,15 +69,23 @@ const line = (re) => until(re, () => out.slice(mark).match(re));
 /// Waits for an event with this kind. `flag` and `text` are regular expressions.
 const event = (kind, tab, flag, text = "") => line(new RegExp(`^event ${kind} ${tab} ${flag} ${text}$`, "m"));
 const targets = async () => (await fetch(`http://127.0.0.1:${port}/json`)).json();
-/// Runs JavaScript in the page with this path, as if the user clicked there.
-async function js(path, expression) {
-  const t = (await targets()).find((t) => t.url === site + path);
+/// Sends commands of the DevTools protocol to the page with this path (or the newest page) and gives the last answer.
+async function devtools(path, ...commands) {
+  const t = (await targets()).find((t) => (path ? t.url === site + path : t.type === "page"));
   const ws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
-  ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, userGesture: true, awaitPromise: true, returnByValue: true } }));
-  const answer = JSON.parse((await new Promise((r) => (ws.onmessage = r))).data);
-  ws.close();
-  return answer.result.result.value;
+  let answer;
+  for (const [method, params] of commands) {
+    ws.send(JSON.stringify({ id: 1, method, params }));
+    answer = await new Promise((r) => (ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id === 1) r(d); }));
+  }
+  return { result: answer?.result, ws, close: () => ws.close() };
+}
+/// Runs JavaScript in the page with this path, as if the user clicked there.
+async function js(path, expression) {
+  const d = await devtools(path, ["Runtime.evaluate", { expression, userGesture: true, awaitPromise: true, returnByValue: true }]);
+  d.close();
+  return d.result.result.value;
 }
 async function open(path) {
   await send("key cmd+t", `text ${site}${path}`, "key return");
@@ -250,6 +261,61 @@ const checks = {
     await event(26, id, "\\d+", `microphone\t${site}/`);
     await js("/words", `location.href = "/words2"`);
     await event(27, id, "\\d+");
+    await send("key cmd+w");
+  },
+
+  async "pages that do not open"() {
+    const id = await open("/words");
+    const closed = "http://127.0.0.1:1/no?a='&b=\"<b>";
+    const go = (url) => js("/words", `location.href = ${JSON.stringify(url)}; 0`);
+    const read = (code) => js("", code);
+    await go(closed);
+    await event(2, id, 1, "http://127.0.0.1:1/no.*");
+    await event(1, id, 0, "Page did not open");
+    assert.match(await read("document.body.innerText"), /127\.0\.0\.1 does not answer[^]*Try Again[^]*CONNECTION_REFUSED|UNSAFE_PORT/);
+    assert.equal(await read("document.querySelector('a').href"), new URL(closed).href);
+    assert.equal(await read("document.querySelectorAll('b').length"), 0, "text of the address must not become HTML");
+    await send("key cmd+[");
+    await event(1, id, 0, "T /words");
+
+    // Try Again and Reload ask the site again.
+    await go("/flaky?1");
+    await event(1, id, 0, "Page did not open");
+    await read("document.querySelector('a').click()");
+    await event(1, id, 0, "T /flaky\\?1");
+    await send(`key cmd+w`);
+    const two = await open("/words");
+    await go("/flaky?2");
+    await event(1, two, 0, "Page did not open");
+    await send("key cmd+r");
+    await event(1, two, 0, "T /flaky\\?2");
+    await send(`key cmd+w`);
+
+    // A certificate that nobody trusts.
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-keyout", join(home, "key"), "-out", join(home, "cert")], { stdio: "ignore" });
+    const tls = createTls({ key: readFileSync(join(home, "key")), cert: readFileSync(join(home, "cert")) }, (q, r) => r.end("secret")).listen(0, "127.0.0.1");
+    await new Promise((r) => tls.once("listening", r));
+    const three = await open("/words");
+    await go(`https://127.0.0.1:${tls.address().port}/`);
+    await event(1, three, 0, "Connection is not private");
+    await send("key cmd+[");
+    await event(1, three, 0, "T /words");
+    tls.close();
+
+    const offline = await devtools("/words", ["Network.enable"], ["Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }]);
+    await go("/words3");
+    await event(1, three, 0, "No internet connection");
+    offline.close();
+    await send("key cmd+[");
+    await event(1, three, 0, "T /words");
+
+    // A crash keeps the address, and Reload opens the page again.
+    const crash = await devtools("/words");
+    crash.ws.send(JSON.stringify({ id: 1, method: "Page.crash" }));
+    await event(1, three, 0, "Page crashed");
+    crash.close();
+    await send("key cmd+r");
+    await event(1, three, 0, "T /words");
     await send("key cmd+w");
   },
 
