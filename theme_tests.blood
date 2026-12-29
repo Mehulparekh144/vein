@@ -5,12 +5,12 @@ priv fn contrast(a: ui.Color, b: ui.Color) -> f32 { (std.num.max(light(a), light
 /// What the GPU draws for a layer on an opaque color.
 priv fn layer(c: ui.Color, on: ui.Color) -> ui.Color { ui.Color { r: c.r * c.a + on.r * (1.0 - c.a), g: c.g * c.a + on.g * (1.0 - c.a), b: c.b * c.a + on.b * (1.0 - c.a), a: 1.0 } }
 
-test "text is readable on every space color" {
+test "text is readable on every space color, also where the light from above is strongest" {
     for bits in [4u32, 5u32] {
         for hue in 0..hues().len() {
             let l = Look.of(bits, hue)
-            for ink in [l.ink(DIM), l.ink(BODY), l.ink(MAIN)] { assert contrast(ink, l.base) >= 4.5 }
-            // The address lies on a field, and the field on the light from above.
+            for ink in [l.ink(DIM), l.ink(BODY), l.ink(MAIN)] { assert contrast(ink, layer(l.glow(), l.base)) >= 4.5 }
+            // The address lies on a field.
             assert contrast(l.ink(BODY), layer(l.field(false), layer(l.glow(), l.base))) >= 4.5
             // An icon needs 3:1.
             assert contrast(l.accent, l.base) >= 3.0

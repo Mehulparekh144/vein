@@ -21,7 +21,9 @@ pub fn App.open_settings(mut s: App, pane: Option<Pane>) needs { Web } {
 }
 
 priv const NAV_W: f32 = 184.0
+/// Text starts at `PAD`. A row of a list starts `HANG` before it, so its text is on the same line.
 priv const PAD: f32 = 28.0
+priv const HANG: f32 = 8.0
 
 pub fn settings(s: App, pane: Pane, l: Look, mut v: ui.View<Msg>) {
     let at = settings_panel(v.vp())
@@ -37,11 +39,11 @@ pub fn settings(s: App, pane: Pane, l: Look, mut v: ui.View<Msg>) {
                 v.describe_dialog()
                 nav(pane, l, at.h, mut v)
                 let w = at.w - NAV_W - PAD * 2.0
-                v.col("body", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: PAD, top: 0.0, right: PAD, bottom: 0.0 } }) { mut v =>
-                    v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 64.0 }, align: .Center }) { mut v =>
+                v.col("body", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(PAD - HANG, 0.0) }) { mut v =>
+                    v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 64.0 }, align: .Center, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
                         let t = v.style(ui.Style { font: bold(17.0), color: .Some(l.ink(MAIN)) })
                         v.text_box("t", match pane { .General => "General", .Words => "Quick Words", .Keys => "Shortcuts" }, .Fill, .Hug, t)
-                        if pane != Pane.General { text_button(mut v, l, "text", "Edit as Text", false, .Do { action: .EditBinds }); v.spacer("gap", .Fixed { pt: 6.0 }, .Hug) }
+                        if pane != Pane.General { text_button(mut v, l, "text", "Edit as Text", false, SMALL, .Do { action: .EditBinds }); v.spacer("gap", .Fixed { pt: 6.0 }, .Hug) }
                         icon_button(mut v, l, "close", "xmark", "Close the settings", true, .Set { pane: .None })
                     }
                     match pane {
@@ -61,7 +63,7 @@ priv fn nav(pane: Pane, l: Look, h: f32, mut v: ui.View<Msg>) {
     v.stack("nav", ui.Box { w: .Fixed { pt: NAV_W }, h: .Fixed { pt: h }, style: side, pad: ui.Insets { left: 10.0, top: 16.0, right: 10.0, bottom: 10.0 } }) { mut v =>
         let list = panes()
         let y = v.spring("pick", (list.find_index({ p => p.0 == pane }) ?? 0).to_f32() * (ROW + 2.0), motion.LEAD)
-        let st = v.style(ui.Style { bg: .Some(l.fill(if l.dark { 0.14 } else { 0.08 })), radius: 10.0, squircle: true })
+        let st = v.style(ui.Style { bg: .Some(l.fill(if l.dark { 0.14 } else { 0.08 })), radius: 12.0, squircle: true })
         v.col("pick", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 0.0, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
             v.rect("p", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, style: st })
             v.decorative()
@@ -69,7 +71,7 @@ priv fn nav(pane: Pane, l: Look, h: f32, mut v: ui.View<Msg>) {
         v.col("rows", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
             for i in 0..list.len() {
                 let on = list[i].0 == pane
-                let row = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if on { 0.0 } else { 0.05 })), radius: 10.0, squircle: true })
+                let row = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if on { 0.0 } else { 0.05 })), radius: 12.0, squircle: true })
                 v.row_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: row, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
                     v.on_click(.Set { pane: .Some(list[i].0) })
                     symbol(mut v, "i", list[i].2, 18.0, 13.5, if on { l.accent } else { l.ink(BODY) })
@@ -101,7 +103,7 @@ priv fn heading(mut v: ui.View<Msg>, l: Look, key: str, text: str, note: str) {
 
 priv fn general(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
     let soft = v.style(ui.Style { fade_enter: true })
-    v.col("general", ui.Box { w: .Fill, h: .Hug, gap: 28.0, style: soft }) { mut v =>
+    v.col("general", ui.Box { w: .Fill, h: .Hug, gap: 28.0, style: soft, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
         v.col("look", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
             heading(mut v, l, "h", "Appearance", "")
             v.row("tiles", ui.Box { w: .Fill, h: .Hug, gap: 14.0 }) { mut v =>
@@ -166,8 +168,8 @@ priv fn small_window(l: Look, key: str, mut v: ui.View<Msg>) {
 
 /// One choice of a row of choices.
 priv fn chip(mut v: ui.View<Msg>, l: Look, i: u64, text: str, on: bool, move msg: Msg) {
-    let st = v.style(ui.Style { bg: .Some(if on { l.accent } else { l.fill(0.08) }), hover_bg: .Some(if on { l.accent } else { l.fill(0.13) }), radius: 9.0, squircle: true })
-    v.row_ix(i, ui.Box { w: .Hug, h: .Fixed { pt: 30.0 }, align: .Center, style: st, pad: ui.Insets.xy(13.0, 0.0) }) { mut v =>
+    let st = v.style(ui.Style { bg: .Some(if on { l.accent } else { l.fill(0.08) }), hover_bg: .Some(if on { l.accent } else { l.fill(0.13) }), radius: 8.0, squircle: true })
+    v.row_ix(i, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, style: st, pad: ui.Insets.xy(13.0, 0.0) }) { mut v =>
         v.on_click(move msg)
         v.describe_radio(on)
         let t = v.style(ui.Style { font: font(12.5), color: .Some(if on { l.on_accent() } else { l.ink(BODY) }) })
@@ -266,11 +268,11 @@ priv const LINE: f32 = 40.0
 /// A line of help, a list that scrolls, and a line that says what is wrong.
 priv fn lines(mut v: ui.View<Msg>, l: Look, help: str, e: Edit, w: f32, body: |mut ui.View<Msg>|) {
     let t = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
-    v.text("help", help, t)
+    v.row("help", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(HANG, 0.0) }) { mut v => v.text("t", help, t) }
     v.scroll("list", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 12.0 } }) { mut v => body(mut v) }
     if !e.note.is_empty() {
         let soft = v.style(ui.Style { fade_enter: true, enter_dy: 4.0 })
-        v.row("note", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, style: soft }) { mut v =>
+        v.row("note", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, style: soft, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
             symbol(mut v, "i", if e.info { "info.circle.fill" } else { "exclamationmark.triangle.fill" }, 16.0, 12.5, if e.info { l.ink(BODY) } else { l.warn() })
             let n = v.style(ui.Style { font: font(12.5), color: .Some(l.ink(MAIN)) })
             v.text("t", fit(mut v, e.note, font(12.5), w - 24.0), n)
@@ -296,7 +298,7 @@ priv fn words(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
                 let on = s.edit.old == word
                 let over = v.hover_within(v.scope_id().child(word))
                 let st = v.style(ui.Style { bg: .Some(if on { l.fill(0.09) } else { ui.Color.clear() }), hover_bg: .Some(l.fill(0.06)), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
-                v.row(word, ui.Box { w: .Fill, h: .Fixed { pt: LINE }, gap: 12.0, align: .Center, style: st, pad: ui.Insets { left: 8.0, top: 0.0, right: 6.0, bottom: 0.0 } }) { mut v =>
+                v.row(word, ui.Box { w: .Fill, h: .Fixed { pt: LINE }, gap: 12.0, align: .Center, style: st, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
                     v.on_click(.Edit { msg: .Load { ix: i } })
                     v.row("k", ui.Box { w: .Fixed { pt: 64.0 }, h: .Hug }) { mut v => keycap(mut v, l, "key", word) }
                     let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(BODY)) })
@@ -305,10 +307,10 @@ priv fn words(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
                 }
             }
         }
-        v.row("form", ui.Box { w: .Fill, h: .Fixed { pt: 52.0 }, gap: 8.0, align: .Start }) { mut v =>
+        v.row("form", ui.Box { w: .Fill, h: .Fixed { pt: 52.0 }, gap: 8.0, align: .Start, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
             entry(mut v, l, "word", "Word", s.edit.word, .Fixed { pt: 84.0 }) { move change => .Word { change: move change } }
             entry(mut v, l, "url", "github.com/{}", s.edit.url, .Fill) { move change => .Url { change: move change } }
-            v.row("put", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, align: .Center }) { mut v => text_button(mut v, l, "b", if s.edit.old.is_empty() { "Add" } else { "Save" }, true, .Edit { msg: .Put }) }
+            v.row("put", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, align: .Center }) { mut v => text_button(mut v, l, "b", if s.edit.old.is_empty() { "Add" } else { "Save" }, true, FIELD_H, .Edit { msg: .Put }) }
         }
     }
 }
@@ -320,7 +322,7 @@ priv fn keys(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
             for x in actions() {
                 let over = v.hover_within(v.scope_id().child(x.0))
                 let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.05)), radius: 9.0, squircle: true })
-                v.row(x.0, ui.Box { w: .Fill, h: .Fixed { pt: LINE }, gap: 6.0, align: .Center, style: st, pad: ui.Insets { left: 8.0, top: 0.0, right: 6.0, bottom: 0.0 } }) { mut v =>
+                v.row(x.0, ui.Box { w: .Fill, h: .Fixed { pt: LINE }, gap: 6.0, align: .Center, style: st, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
                     symbol(mut v, "i", x.1.icon(), 18.0, 13.5, l.ink(DIM))
                     v.spacer("s", .Fixed { pt: 4.0 }, .Hug)
                     let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(MAIN)) })
