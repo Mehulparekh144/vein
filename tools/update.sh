@@ -1,0 +1,45 @@
+#!/bin/sh
+# Puts the newest stable Chromium in Vein, tests it, and installs Vein in /Applications.
+# After an error, the pinned Chromium and the installed Vein stay as they are. The old Vein goes to build/Vein.old.
+set -eu
+cd "$(dirname "$0")/.."
+APPS=${VEIN_APPS:-/Applications}
+export CEF_HOST="${CEF_HOST:-https://cef-builds.spotifycdn.com}"
+APP=$APPS/Vein.app; NEW=$APPS/.Vein.new
+mkdir -p build
+cp tools/cef.pin build/cef.pin.old
+done=
+trap '[ "$done" ] || { cp build/cef.pin.old tools/cef.pin; echo "The update stopped. The installed Vein did not change."; }' EXIT
+
+tools/fetch-cef.sh
+clang -fobjc-arc -Ivendor/cef -framework Foundation tools/newest.m -o build/newest
+curl -fsSL --compressed -o build/cef.json "$CEF_HOST/index.json"
+NAME=$(build/newest < build/cef.json)
+if [ "$NAME" ]; then
+    SHA=$(curl -fsSL "$CEF_HOST/$(printf %s "$NAME" | sed 's/+/%2B/g').tar.bz2.sha256")
+    echo "$NAME $SHA" > tools/cef.pin
+else
+    echo "Vein has the newest Chromium already. This installs the Vein of this folder."
+fi
+tools/bundle.sh
+echo "Testing"
+node tests/e2e.mjs
+tools/bundle.sh release
+
+# A page of a running Vein starts its helper from this folder, so the app must not change below it.
+running() { pgrep -f "^$APP/Contents/MacOS/Vein" >/dev/null; }
+was=
+if running; then
+    was=1
+    echo "Vein is ready. Quit the open Vein with cmd+q to install it. Your tabs stay."
+    while running; do sleep 1; done
+fi
+rm -rf "$NEW" build/Vein.old
+# macOS remembers each app that can open web links, so no second copy stays in build/.
+mv build/Vein.app "$NEW"
+if [ -d "$APP" ]; then mv "$APP" build/Vein.old; fi
+mv "$NEW" "$APP" || { mv build/Vein.old "$APP"; exit 1; }
+done=1
+if [ "$NAME" ]; then git commit -qm "Update to $NAME" -- tools/cef.pin; fi
+echo "Installed $APP. The old one is build/Vein.old."
+if [ "$was" ] && [ "$APPS" = /Applications ]; then open "$APP"; fi
