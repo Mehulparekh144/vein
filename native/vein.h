@@ -64,6 +64,8 @@ void slide(float seconds); // `layout` with motion
 void drop_all(void);
 uint64_t tab_of(cef_browser_t *b);
 bool is_private(cef_browser_t *b); // true for its popups too
+bool is_hidden(cef_browser_t *b);
+NSWindow *window_of(cef_browser_t *b); // nil when the page closes
 bool is_gone(cef_browser_t *b);    // The tab is closed. Its page can still wait for a download, and nobody answers its questions.
 void vein_drop(uint64_t tab);
 void load_page(cef_browser_t *b, NSString *url);
@@ -97,7 +99,9 @@ int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const ce
                             const cef_string_t *realm, const cef_string_t *scheme, cef_auth_callback_t *cb);
 cef_jsdialog_handler_t *CEF_CALLBACK get_dialog(cef_client_t *s);
 void sheet_drop(int page);
-bool ask_app(cef_browser_t *b, NSString *address); // true = the address is for another app
+void sheet_shown(int page); // its tab is on the screen now
+bool sheet_waits(int page); // its dialog waits until its tab is on the screen
+bool ask_app(cef_browser_t *b, NSString *address, bool click); // true = the address is for another app
 
 // block.m
 enum { EV_BLOCKED = 29 }; // how many requests of the page Vein stopped

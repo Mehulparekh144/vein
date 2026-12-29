@@ -278,7 +278,7 @@ const checks = {
     for (const path of ["/mail", "/call"]) {
       await app.open(path);
       await app.send("click 700 400");
-      await app.sheet(/^ \| Open this link in .*\?.* \| (mailto:|facetime:\/\/)a@b\.c/);
+      await app.sheet(/^ \| Open this link in .*\?.* \| 127\.0\.0\.1 asks for this\. (mailto:|facetime:\/\/)a@b\.c/);
       await app.send("key escape");
       await app.sheet(/^$/);
       assert.doesNotMatch(app.out, /^open /m);

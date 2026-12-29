@@ -8,7 +8,7 @@
 @property int ident;
 @property (weak) NSView *view;
 @property uint32_t blocked, early;
-@property bool opens;
+@property bool opens, closing;
 @end
 @implementation Page
 @end
@@ -24,13 +24,24 @@ static cef_request_context_t *g_private; // The private pages share it. It has n
 int g_live;
 
 void vein_focus(int32_t page);
+static uint64_t tab_with(int ident);
 
-static NSWindow *window_of(cef_browser_t *b) {
+static Page *page_with(cef_browser_t *b) {
+    NSNumber *ident = @(b->get_identifier(b));
+    return g_dying[ident] ?: g_popups[ident] ?: g_pages[@(tab_with(ident.intValue))];
+}
+
+/// nil when the page closes. Then its view can be gone, and Chromium still gives the old pointer.
+NSWindow *window_of(cef_browser_t *b) {
+    if (!b->is_valid(b) || page_with(b).closing) return nil;
     cef_browser_host_t *h = b->get_host(b);
     NSWindow *w = ((__bridge NSView *)h->get_window_handle(h)).window;
     REL(h);
     return w;
 }
+
+/// The tab of the page is not the one on the screen.
+bool is_hidden(cef_browser_t *b) { uint64_t tab = tab_of(b); return tab && tab != g_shown && tab != g_creating; }
 
 /// Asks the page to leave full screen. The answer is `on_full`.
 static void leave_full(void) {
@@ -209,7 +220,7 @@ static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_f
     REL(f); REL(b);
 }
 static int CEF_CALLBACK on_browse(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_request_t *r, int gesture, int redirect) {
-    bool outside = ask_app(b, take(r->get_url(r)));
+    bool outside = ask_app(b, take(r->get_url(r)), gesture);
     if (f->is_main(f) && !outside) page_blocked(b->get_identifier(b), PAGE_ASKED);
     REL(r); REL(f); REL(b);
     return outside;
@@ -226,7 +237,7 @@ static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, c
                                  const cef_string_t *name, cef_window_open_disposition_t how, int gesture, const cef_popup_features_t *pf,
                                  cef_window_info_t *wi, cef_client_t **c, cef_browser_settings_t *bs, cef_dictionary_value_t **x, int *no_js) {
     // A page can talk to the window or the tab that it opens: a sign-in page needs this. A tab in the background loads when the user opens it.
-    bool back = how == CEF_WOD_NEW_BACKGROUND_TAB, outside = gesture && ask_app(b, str(url));
+    bool back = how == CEF_WOD_NEW_BACKGROUND_TAB, outside = gesture && ask_app(b, str(url), true);
     if (gesture && back && !outside) open_link(b, str(url), true);
     if (how != CEF_WOD_NEW_POPUP) {
         wi->parent_view = (__bridge void *)g_host;
@@ -239,7 +250,7 @@ static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, c
 /// Middle click and cmd+click. Without this, the link opens in its own tab.
 static int CEF_CALLBACK on_link(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *url, cef_window_open_disposition_t how, int gesture) {
     bool other = how != CEF_WOD_CURRENT_TAB;
-    if (other && gesture && !ask_app(b, str(url))) open_link(b, str(url), how == CEF_WOD_NEW_BACKGROUND_TAB);
+    if (other && gesture && !ask_app(b, str(url), true)) open_link(b, str(url), how == CEF_WOD_NEW_BACKGROUND_TAB);
     REL(f); REL(b);
     return other;
 }
@@ -274,7 +285,8 @@ static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b
         [g_pages removeObjectForKey:@(tab)];
         push(EV_GONE, tab, 0, nil);
     }
-    Page *p = g_dying[@(b->get_identifier(b))] ?: g_popups[@(b->get_identifier(b))];
+    Page *p = page_with(b);
+    p.closing = true;
     NSView *v = p.view;
     if (p) dispatch_async(dispatch_get_main_queue(), ^{ [v removeFromSuperview]; });
     REL(b);
@@ -352,6 +364,7 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
     fill();
     g_host.hidden = tab == 0;
     vein_focus(tab != 0);
+    if (tab) sheet_shown(g_pages[@(tab)].ident);
 }
 
 /// 1 = the page that a script opened is there and has no tab.
@@ -409,7 +422,8 @@ int32_t vein_close(uint64_t tab) {
     POOL;
     Page *p = g_pages[@(tab)];
     // shortcut: a page with a running download closes without a question. `vein_drop` keeps it until the download ends.
-    if (!p || downloads_run(p.ident)) return 0;
+    // A page that waits for the answer to its dialog cannot answer here.
+    if (!p || downloads_run(p.ident) || sheet_waits(p.ident)) return 0;
     cef_browser_host_t *h = host_of(tab);
     h->close_browser(h, 0);
     REL(h);

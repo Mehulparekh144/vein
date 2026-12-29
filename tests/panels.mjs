@@ -67,7 +67,10 @@ try {
   await mouse(700, 300);
   await send("click 500 480");
   await line(/^event 26 11 \d+ camera\t/m);
+  // A click that comes at the same moment as the question was for the page.
+  await send("move 565 98", "click 565 98");
   await mouse(100, 600);
+  assert.doesNotMatch(out.slice(mark), /T (yes|no)/, "a stolen click is an answer");
   await shot("ask");
   await send("click 480 98");
   await line(/^event 1 11 0 T no/m);
