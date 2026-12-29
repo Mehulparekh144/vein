@@ -77,10 +77,11 @@ uint64_t tab_of(cef_browser_t *b) { return tab_with(b->get_identifier(b)) ?: (b-
 
 bool is_gone(cef_browser_t *b) { return g_dying[@(b->get_identifier(b))] != nil; }
 
+/// A profile has a folder, and a private page has none.
 bool is_private(cef_browser_t *b) {
     cef_browser_host_t *h = b->get_host(b);
     cef_request_context_t *x = h->get_request_context(h);
-    bool yes = !x->is_global(x);
+    bool yes = !take(x->get_cache_path(x)).length;
     REL(&x->base); REL(h);
     return yes;
 }
@@ -92,6 +93,38 @@ static void end_private(void) {
     REL(&g_private->base);
     g_private = NULL;
 }
+
+// ---- Profiles. Each one has a folder with its own cookies, sign-ins and site data.
+
+typedef struct { uint64_t home; cef_request_context_t *context; bool ready; } Home;
+static Home g_homes[64];
+static int g_homes_n;
+static void CEF_CALLBACK on_home(cef_request_context_handler_t *s, cef_request_context_t *c) {
+    for (int i = 0; i < g_homes_n; i++) if (g_homes[i].context->is_same(g_homes[i].context, (ADD(&c->base), c))) g_homes[i].ready = true;
+    quiet_forms(c);
+    push(EV_HOME, 0, 0, nil);
+}
+static cef_request_context_handler_t g_home_handler = {.base = BASE(cef_request_context_handler_t), .on_request_context_initialized = on_home};
+
+/// The place for the data of a page: NULL = the first profile. False = not ready. EV_HOME comes when it is.
+static bool context_of(uint64_t home, cef_request_context_t **out) {
+    cef_request_context_settings_t cs = {.size = sizeof cs, .persist_session_cookies = 1};
+    *out = NULL;
+    if (home == 1) return *out = g_private = g_private ?: p_context(&cs, NULL);
+    if (!home) return true;
+    for (int i = 0; i < g_homes_n; i++) if (g_homes[i].home == home) { *out = g_homes[i].context; return g_homes[i].ready; }
+    // shortcut: 64 profiles in one run, use a growing list when somebody needs more
+    if (g_homes_n == 64) return false;
+    NSData *dir = utf16([g_root stringByAppendingFormat:@"/Vein-%llu", home]);
+    cs.cache_path = cstr(dir);
+    cef_request_context_t *c = p_context(&cs, &g_home_handler);
+    if (!c) return false;
+    g_homes[g_homes_n++] = (Home){home, c, false};
+    return false;
+}
+
+/// Chromium cannot close while a profile is in use.
+void drop_homes(void) { while (g_homes_n) REL(&g_homes[--g_homes_n].context->base); }
 
 void page_blocked(int ident, int what) {
     for (NSNumber *k in g_pages) {
@@ -369,20 +402,20 @@ void vein_focus(int32_t page) {
     if (h) { h->set_focus(h, page); REL(h); }
 }
 
-/// Opens the page of a tab on first use. A private page keeps nothing on the disk.
-static bool ensure(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
+/// Opens the page of a tab on first use. False = its profile is not ready.
+static bool ensure(uint64_t tab, const uint8_t *url, size_t n, uint64_t home) {
     if (tab && !g_pages[@(tab)]) {
         NSData *u = utf16(utf8(url, n));
         cef_string_t cu = cstr(u);
         cef_window_info_t wi = {.size = sizeof wi, .parent_view = (__bridge void *)g_host, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
         wi.bounds = (cef_rect_t){0, 0, g_host.bounds.size.width, g_host.bounds.size.height};
         cef_browser_settings_t bs = {.size = sizeof bs};
-        cef_request_context_settings_t cs = {.size = sizeof cs};
-        if (private && !g_private && !(g_private = p_context(&cs, NULL))) return false;
+        cef_request_context_t *context;
+        if (!context_of(home, &context)) return false;
         // CEF takes one reference.
-        if (private) g_private->base.base.add_ref(&g_private->base.base);
+        if (context) ADD(&context->base);
         g_creating = tab;
-        cef_browser_t *b = p_create(&wi, &g_client, &cu, &bs, NULL, private ? g_private : NULL);
+        cef_browser_t *b = p_create(&wi, &g_client, &cu, &bs, NULL, context);
         g_creating = 0;
         if (!b) return false;
         g_pages[@(tab)] = page_new(b);
@@ -390,20 +423,21 @@ static bool ensure(uint64_t tab, const uint8_t *url, size_t n, int32_t private) 
     return true;
 }
 
-void vein_beside(uint64_t tab, const uint8_t *url, size_t n, int32_t private, int32_t right, float part) {
+void vein_beside(uint64_t tab, const uint8_t *url, size_t n, uint64_t home, int32_t right, float part) {
     POOL;
     g_right = right;
     g_part = part;
     g_beside = 0; // A page can take the keyboard while it opens. That is not a click of the user.
-    if (g_ready && tab && ensure(tab, url, n, private)) g_beside = tab;
+    if (g_ready && tab && ensure(tab, url, n, home)) g_beside = tab;
 }
 
 void vein_part(float part) { POOL; g_part = part; place_pages(); }
 
 /// Shows a tab, and the one of `vein_beside`. Tab 0 shows no page.
-void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
+void vein_show(uint64_t tab, const uint8_t *url, size_t n, uint64_t home) {
     POOL;
-    if (!g_ready || !ensure(tab, url, n, private)) return;
+    if (!g_ready) return;
+    if (!ensure(tab, url, n, home)) tab = 0; // The page of the tab before must not stay on the screen.
     if (tab != g_shown && g_full && tab_of(g_full)) leave_full();
     g_shown = tab;
     if (!tab || g_beside == tab) g_beside = 0;

@@ -19,8 +19,12 @@ pub struct Tab {
 pub struct Group { pub id: u64, pub space: u64, pub name: str, pub open: bool = true, pub hue: Option<u64> = .None }
 
 @derive(Eq, std.Json)
-/// Nothing of a private space goes to the disk.
-pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None, pub hue: u64 = 0, pub icon: str = "circle.fill", pub private: bool = false }
+/// Nothing of a private space goes to the disk. `profile` = 0 for the first profile.
+pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None, pub hue: u64 = 0, pub icon: str = "circle.fill", pub private: bool = false, pub profile: u64 = 0 }
+
+@derive(Eq, std.Json)
+/// Its spaces have their own cookies, sign-ins, site data and history. The first profile, "Personal", is not in the list.
+pub struct Profile { pub id: u64, pub name: str }
 
 @derive(Copy, Eq, Show, std.Json)
 /// Two tabs that show side by side. `part` = how much of the width the left one has.
@@ -46,6 +50,9 @@ pub struct Browser {
     /// The same for sites that the user chose in the private space.
     pub unblocked_private: Vec<str> = []
     pub splits: Vec<Split> = []
+    pub profiles: Vec<Profile> = []
+    /// Profiles that the user deleted. Their files go away after Chromium closed them.
+    pub gone: Vec<u64> = []
     /// 0 = as macOS, 1 = light, 2 = dark.
     pub look: u32 = 0
 }
@@ -78,6 +85,13 @@ pub fn Browser.repair(mut b: Browser) {
     ids.append_move([g.id for g in b.groups])
     ids.append_move([t.id for t in b.tabs])
     ids.append_move([t.id for t in b.closed])
+    // The id is also the name of a folder, so it never changes. 1 = the private space.
+    let own: Vec<u64> = b.gone.clone()
+    let seen = Set.new<u64>()
+    b.profiles.retain { p => p.id > 1 && p.id < MAX_ID && !own.contains(p.id) && seen.insert(p.id) }
+    ids.append_move([p.id for p in b.profiles])
+    ids.append_move(move own)
+    for i in 0..b.spaces.len() { if !b.profiles.any({ p => p.id == b.spaces[i].profile }) { b.spaces[i].profile = 0 } }
     if b.next_id == 0 || b.next_id > MAX_ID { b.next_id = 1 }
     for id in ids { if id < MAX_ID { b.next_id = std.num.max(b.next_id, id + 1) } }
     let used = Set.new<u64>()
@@ -397,9 +411,43 @@ pub fn Browser.add_space(mut b: Browser, name: str) -> u64 {
     // A color that no other space has, as long as there is one.
     let hue = b.spaces.len() * 3 % HUES
     for _ in 0..HUES { if b.spaces.find_index({ s => s.hue == hue }) is .Some(_) { hue = (hue + 3) % HUES } }
-    b.spaces.push(Space { id, name: name.clone(), hue, icon: icon_for(name) })
+    b.spaces.push(Space { id, name: name.clone(), hue, icon: icon_for(name), profile: b.profile(b.normal_space()) })
     b.space = id
     id
+}
+
+/// The profile of a space.
+pub fn Browser.profile(b: Browser, space: u64) -> u64 { if b.space_ix(space) is .Some(i) { b.spaces[i].profile } else { 0 } }
+
+/// Where Chromium keeps the data of a space: 0 = the first profile, 1 = nowhere, others = the profile with this id.
+pub fn Browser.home(b: Browser, space: u64) -> u64 { if b.is_private(space) { 1 } else { b.profile(space) } }
+
+pub fn Browser.profile_name(b: Browser, id: u64) -> str {
+    for p in b.profiles { if p.id == id { return p.name.clone() } }
+    "Personal"
+}
+
+pub fn Browser.add_profile(mut b: Browser, name: str) -> u64 {
+    // 0 and 1 have another meaning.
+    b.next_id = std.num.max(b.next_id, 2)
+    let id = b.take_id()
+    b.profiles.push(Profile { id, name: name.clone() })
+    id
+}
+
+/// Gives a space another profile. The answer is false when nothing changes.
+pub fn Browser.set_profile(mut b: Browser, space: u64, profile: u64) -> bool {
+    let i = b.space_ix(space) ?? return false
+    if b.spaces[i].private || b.spaces[i].profile == profile { return false }
+    b.spaces[i].profile = profile
+    true
+}
+
+/// Its spaces stay and get the first profile.
+pub fn Browser.remove_profile(mut b: Browser, id: u64) {
+    b.profiles.retain { p => p.id != id }
+    for s in mut b.spaces { if s.profile == id { s.profile = 0 } }
+    b.gone.push(id)
 }
 
 /// Shows the private space. There is only one.

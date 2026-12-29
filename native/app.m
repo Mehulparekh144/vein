@@ -21,6 +21,7 @@ NSView *g_host;
 - (void)resizeSubviewsWithOldSize:(NSSize)old { place_pages(); }
 @end
 CGFloat g_left;
+NSString *g_root;
 bool g_ready;
 static bool g_quit, g_hold, g_record, g_switching;
 static int g_keys;
@@ -160,8 +161,7 @@ static void CEF_CALLBACK on_arguments(cef_app_t *s, const cef_string_t *process,
 }
 
 /// Chromium keeps what the user types in forms, and asks Google about passwords. Vein has no window for either.
-static void quiet_forms(void) {
-    cef_request_context_t *c = p_global();
+void quiet_forms(cef_request_context_t *c) {
     for (NSString *what in @[@"autofill.profile_enabled", @"autofill.credit_card_enabled", @"credentials_enable_service", @"profile.password_manager_leak_detection"]) {
         cef_value_t *no = p_value();
         no->set_bool(no, 0);
@@ -170,7 +170,6 @@ static void quiet_forms(void) {
         if (!c->base.set_preference(&c->base, &name, no, &why)) fprintf(stderr, "vein: %s: %s\n", what.UTF8String, str(&why).UTF8String);
         if (why.dtor) why.dtor(why.str);
     }
-    REL(&c->base);
 }
 static cef_browser_process_handler_t *CEF_CALLBACK get_proc(cef_app_t *s) { return &g_proc; }
 static cef_app_t g_app = {.base = BASE(cef_app_t), .get_browser_process_handler = get_proc, .on_before_command_line_processing = on_arguments};
@@ -227,7 +226,10 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     s.keychain_account_name = cstr(who);
     cef_main_args_t args = {*_NSGetArgc(), *_NSGetArgv()};
     if (!p_initialize(&args, &s, &g_app, NULL)) return 0;
-    quiet_forms();
+    cef_request_context_t *first = p_global();
+    quiet_forms(first);
+    REL(&first->base);
+    g_root = utf8(dir, n);
 
     g_host = [[Pages alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
     g_host.wantsLayer = YES;
@@ -304,6 +306,7 @@ int32_t vein_stop(void) {
     }
     g_quit = true;
     if (g_live > 0) { fprintf(stderr, "vein: %d pages did not close\n", g_live); return g_clear; }
+    drop_homes();
     p_shutdown();
     return g_clear;
 }
