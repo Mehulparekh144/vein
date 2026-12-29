@@ -35,7 +35,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         v.rect("glow${s.b.space}", ui.Box { w: .Fill, h: .Fixed { pt: 420.0 }, style: glow })
         v.decorative()
         v.row("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            if s.side { sidebar(s, l, mut v) }
+            if open > 0.004 { sidebar(s, l, open, mut v) }
             v.col("page", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 8.0 * (1.0 - open), top: 8.0, right: 8.0, bottom: 8.0 } }) { mut v =>
                 let card = v.style(ui.Style { bg: .Some(l.card()), radius: 12.0, squircle: true, shadow_blur: 14.0, shadow_dy: 2.0, shadow_alpha: if l.dark { 0.38 } else { 0.16 } })
                 v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v => if s.b.active() is .None { empty(l, mut v) } }
@@ -126,62 +126,4 @@ priv fn command_bar(bar: Bar, tint: ui.Color, mut v: ui.View<Msg>) {
             }
         }
     }
-}
-
-priv fn sidebar(s: App, l: Look, mut v: ui.View<Msg>) {
-    let small = v.style(ui.Style { font: font(11.0), color: .Some(ink(0.5)), pad: ui.Insets.xy(10.0, 6.0) })
-    // The top 44 points hold the window buttons.
-    v.col("side", ui.Box { w: .Fixed { pt: SIDE_W }, h: .Fill, gap: 6.0, pad: ui.Insets { left: 8.0, top: 44.0, right: 8.0, bottom: 10.0 } }) { mut v =>
-        let pill = v.style(ui.Style { bg: .Some(l.fill(0.09)), hover_bg: .Some(l.fill(0.14)), radius: 9.0, pad: ui.Insets.xy(12.0, 8.0), font: font(12.5), color: .Some(ink(0.8)) })
-        let url = match s.b.active() { .Some(id) => site(s.b.tabs[s.b.tab_ix(id) ?? 0].url), .None => "Search or enter an address" }
-        v.button_box("address", fit(mut v, url, font(12.5), SIDE_W - 44.0), .Fill, .Fixed { pt: 34.0 }, pill, .Do { action: .EditAddress })
-        v.scroll("tabs", ui.Box { w: .Fill, h: .Fill, gap: 2.0 }) { mut v =>
-            for r in s.b.rows() {
-                match r {
-                    .Tab { id } => tab_row(s, id, mut v)
-                    .Group { id } => group_row(s, id, mut v)
-                }
-            }
-            let add = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ink(0.07)), radius: 8.0, pad: ui.Insets.xy(12.0, 7.0), font: font(12.5), color: .Some(ink(0.5)) })
-            v.button_box("new", "+  New tab", .Fill, .Fixed { pt: 32.0 }, add, .Do { action: .CommandBar })
-        }
-        let first = if !s.problem.is_empty() { s.problem.clone() } else if s.binds.errors.is_empty() { "" } else { "Binds, ${s.binds.errors[0]}" }
-        if !first.is_empty() { v.text("problem", fit(mut v, first, font(11.0), SIDE_W - 40.0), small) }
-        v.row("spaces", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
-            for i in 0..s.b.spaces.len() {
-                let on = s.b.spaces[i].id == s.b.space
-                let c = Look.of(5, i).accent
-                let st = v.style(ui.Style { bg: .Some(if on { c.with_alpha(0.55) } else { ink(0.06) }), hover_bg: .Some(c.with_alpha(0.35)), radius: 7.0
-                    pad: ui.Insets.xy(9.0, 5.0), font: font(11.5), color: .Some(ink(if on { 0.95 } else { 0.6 })) })
-                v.button_box("s${s.b.spaces[i].id}", fit(mut v, s.b.spaces[i].name, font(11.5), 70.0), .Hug, .Fixed { pt: 26.0 }, st, .Space { id: s.b.spaces[i].id })
-            }
-        }
-    }
-}
-
-priv fn tab_row(s: App, id: u64, mut v: ui.View<Msg>) {
-    let .Some(i) = s.b.tab_ix(id) else { return }
-    let on = s.b.active() == .Some(id)
-    let inset = if s.b.tabs[i].place is .Group { .. } { 14.0 } else { 0.0 }
-    let key = "t$id"
-    let over = v.hover_within(v.scope_id().child(key))
-    let st = v.style(ui.Style { bg: .Some(if on { ink(0.16) } else { ui.Color.clear() }), hover_bg: .Some(ink(if on { 0.18 } else { 0.07 })), radius: 8.0 })
-    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 34.0 }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 9.0 + inset, top: 0.0, right: 6.0, bottom: 0.0 } }) { mut v =>
-        v.on_click(.Show { id })
-        site_icon(s, Look.of(1, 0), mut v, s.b.tabs[i].url, s.busy.contains(id), 18.0, 1.0)
-        let text = v.style(ui.Style { font: font(12.5), color: .Some(ink(if on { 0.96 } else { 0.72 })) })
-        let room = SIDE_W - 16.0 - 9.0 - inset - 18.0 - 9.0 - 30.0
-        v.text_box("title", fit(mut v, s.b.tabs[i].title, font(12.5), room), .Fill, .Hug, text)
-        if over {
-            let x = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ink(0.16)), radius: 5.0, pad: ui.Insets.xy(5.0, 2.0), font: font(13.0), color: .Some(ink(0.6)) })
-            v.button_box("close", "×", .Hug, .Hug, x, .Close { id })
-        }
-    }
-}
-
-priv fn group_row(s: App, id: u64, mut v: ui.View<Msg>) {
-    let .Some(i) = s.b.group_ix(id) else { return }
-    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ink(0.07)), radius: 8.0, pad: ui.Insets.xy(9.0, 7.0), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), color: .Some(ink(0.62)) })
-    let mark = if s.b.groups[i].open { "▾" } else { "▸" }
-    v.button_box("g$id", "$mark  ${fit(mut v, s.b.groups[i].name, font(12.0), SIDE_W - 70.0)}", .Fill, .Fixed { pt: 30.0 }, st, .Fold { id })
 }
