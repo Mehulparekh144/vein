@@ -18,20 +18,20 @@ pub fn App.panel(s: App, size: ui.Size) -> Panel {
     Panel { x: (size.w - w) / 2.0, y: size.h * 0.16, w, h: FIELD + (if n == 0 { 0.0 } else { HIT * n.to_f32() + 8.0 }) }
 }
 
-/// Behind a panel in the middle of the window.
-pub fn Look.shade(l: Look) -> ui.Style { ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, if l.dark { 0.24 } else { 0.1 })), fade_enter: true, fade_exit: true } }
+/// Behind a panel in the middle of the window. Only the shade fades in. The panel is complete in its first frame, and both fade out together.
+pub fn Look.shade(l: Look) -> ui.Style { ui.Style { bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, if l.dark { 0.24 } else { 0.1 })), fade_enter: true } }
+pub fn over_all() -> ui.Style { ui.Style { overlay: true, fade_exit: true } }
 
-/// The panel itself. Native glass is below it.
+/// The panel itself. Native glass with the shadow is below it.
 pub fn Look.sheet(l: Look) -> ui.Style {
-    ui.Style { overlay: true, bg: .Some(l.panel()), border_w: 0.5, border: .Some(l.fill(if l.dark { 0.16 } else { 0.1 })), radius: BAR_RADIUS, squircle: true
-        shadow_blur: 44.0, shadow_dy: 16.0, shadow_alpha: if l.dark { 0.5 } else { 0.24 }, clip_children: true, fade_enter: true, fade_exit: true }
+    ui.Style { overlay: true, bg: .Some(l.panel()), border_w: if l.dark { 0.5 } else { 0.0 }, border: .Some(l.fill(0.16)), radius: BAR_RADIUS, clip_children: true }
 }
 
 pub fn command_bar(s: App, bar: Bar, l: Look, mut v: ui.View<Msg>) {
     let at = s.panel(v.vp())
-    let shade = v.style(l.shade())
-    v.stack("bar", ui.Box { style: shade, w: .Fill, h: .Fill }) { mut v =>
-        v.rect("back", ui.Box { w: .Fill, h: .Fill })
+    let (all, shade) = (v.style(over_all()), v.style(l.shade()))
+    v.stack("bar", ui.Box { style: all, w: .Fill, h: .Fill }) { mut v =>
+        v.rect("back", ui.Box { style: shade, w: .Fill, h: .Fill })
         v.on_click(.Dismiss)
         v.col("mid", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 24.0, top: at.y, right: 24.0, bottom: 0.0 } }) { mut v =>
             let panel = v.style(l.sheet())
@@ -80,7 +80,9 @@ priv fn hits(s: App, bar: Bar, l: Look, w: f32, mut v: ui.View<Msg>) {
             v.rect("p", ui.Box { w: .Fill, h: .Fixed { pt: HIT }, style: st })
             v.decorative()
         }
-        v.col("rows", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+        // Rows that are gone must not fade: the page would show their text.
+        let snap = v.style(ui.Style { transition: .Snap })
+        v.col("rows", ui.Box { style: snap, w: .Fill, h: .Hug }) { mut v =>
             for i in 0..bar.hits.len() { hit_row(s, bar, l, i, w - 16.0, mut v) }
         }
     }
@@ -106,7 +108,8 @@ priv fn hit_row(s: App, bar: Bar, l: Look, i: u64, w: f32, mut v: ui.View<Msg>) 
         let used = v.measure_text(title, font(14.0))
         let a = v.style(ui.Style { font: font(14.0), color: .Some(l.ink(MAIN)) })
         v.text("title", title, a)
-        let b = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
+        // The picked row has a fill, so its small text needs more ink.
+        let b = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(if on { BODY } else { DIM })) })
         v.text_box("detail", fit(mut v, short(bar.hits[i].detail), font(12.0), std.num.max(w - used - 190.0, 40.0)), .Fill, .Hug, b)
         if on && !hint.is_empty() {
             v.text("hint", hint, b)

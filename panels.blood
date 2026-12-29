@@ -44,15 +44,21 @@ pub fn panels(s: App, l: Look, left: f32, mut v: ui.View<Msg>) {
     if s.shelf { shelf(s, l, mut v) }
 }
 
-priv fn Look.card_style(l: Look, dy: f32) -> ui.Style {
-    ui.Style { overlay: true, bg: .Some(l.float()), border_w: 0.5, border: .Some(l.fill(0.12)), radius: 14.0, squircle: true, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: if l.dark { 0.42 } else { 0.2 }, fade_enter: true, fade_exit: true, enter_dy: dy }
+/// `dy` = how far it moves when it comes.
+pub fn Look.card_style(l: Look, dy: f32) -> ui.Style {
+    ui.Style { overlay: true, bg: .Some(l.float()), border_w: if l.dark { 0.5 } else { 0.0 }, border: .Some(l.fill(0.12)), radius: 14.0, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: if l.dark { 0.42 } else { 0.2 }, fade_enter: true, fade_exit: true, enter_dy: dy }
 }
 
+/// Height and radius of a button with text: in a panel, next to a field, and in a round notice.
+pub const SMALL: (f32, f32) = (28.0, 8.0)
+pub const FIELD_H: (f32, f32) = (32.0, 9.0)
+priv const PILL: (f32, f32) = (28.0, 14.0)
+
 /// A button with text. `strong` = the action that the panel is for.
-pub fn text_button(mut v: ui.View<Msg>, l: Look, key: str, text: str, strong: bool, move msg: Msg) {
+pub fn text_button(mut v: ui.View<Msg>, l: Look, key: str, text: str, strong: bool, form: (f32, f32), move msg: Msg) {
     let a = l.accent
-    let st = v.style(ui.Style { bg: .Some(if strong { a } else { l.fill(0.09) }), hover_bg: .Some(if strong { a.with_alpha(0.88) } else { l.fill(0.14) }), pressed_bg: .Some(if strong { a.with_alpha(0.76) } else { l.fill(0.2) }), radius: 8.0, squircle: true })
-    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, style: st, pad: ui.Insets.xy(13.0, 0.0) }) { mut v =>
+    let st = v.style(ui.Style { bg: .Some(if strong { a } else { l.fill(0.09) }), hover_bg: .Some(if strong { a.with_alpha(0.88) } else { l.fill(0.14) }), pressed_bg: .Some(if strong { a.with_alpha(0.76) } else { l.fill(0.2) }), radius: form.1, squircle: true })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: form.0 }, align: .Center, style: st, pad: ui.Insets.xy(13.0, 0.0) }) { mut v =>
         v.on_click(move msg)
         let t = v.style(ui.Style { font: bold(12.5), color: .Some(if strong { l.on_accent() } else { l.ink(MAIN) }) })
         v.text("t", text, t)
@@ -78,7 +84,7 @@ priv fn question(q: Question, l: Look, mut v: ui.View<Msg>) {
     v.col("q${q.id}", ui.Box { w: .Fixed { pt: 340.0 }, h: .Hug, gap: 14.0, style: st, pad: ui.Insets.xy(14.0, 14.0) }) { mut v =>
         v.describe_dialog()
         v.row("top", ui.Box { w: .Fill, h: .Hug, gap: 11.0, align: .Center }) { mut v =>
-            let round = v.style(ui.Style { bg: .Some(l.accent.with_alpha(0.18)), radius: 10.0, squircle: true })
+            let round = v.style(ui.Style { bg: .Some(l.tint()), radius: 10.0, squircle: true })
             v.col("icon", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 36.0 }, align: .Center, justify: .Center, style: round }) { mut v => symbol(mut v, "i", icon, 22.0, 16.0, l.accent) }
             v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
                 let a = v.style(ui.Style { font: bold(13.0), color: .Some(l.ink(MAIN)) })
@@ -88,8 +94,8 @@ priv fn question(q: Question, l: Look, mut v: ui.View<Msg>) {
             }
         }
         v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, justify: .End }) { mut v =>
-            text_button(mut v, l, "no", "Don’t Allow", false, .Live { msg: .Answer { id: q.id, allow: false } })
-            text_button(mut v, l, "yes", "Allow", true, .Live { msg: .Answer { id: q.id, allow: true } })
+            text_button(mut v, l, "no", "Don’t Allow", false, SMALL, .Live { msg: .Answer { id: q.id, allow: false } })
+            text_button(mut v, l, "yes", "Allow", true, SMALL, .Live { msg: .Answer { id: q.id, allow: true } })
         }
     }
 }
@@ -99,13 +105,13 @@ priv fn question(q: Question, l: Look, mut v: ui.View<Msg>) {
 priv fn notice(n: Note, l: Look, mut v: ui.View<Msg>) {
     let st = v.style(ui.Style { radius: 18.0, ..l.card_style(8.0) })
     v.row("n${n.n}", ui.Box { w: .Hug, h: .Fixed { pt: 38.0 }, gap: 8.0, align: .Center, style: st, pad: ui.Insets { left: 14.0, top: 0.0, right: if n.file is .Some(_) { 5.0 } else { 16.0 }, bottom: 0.0 } }) { mut v =>
-        symbol(mut v, "i", n.icon, 16.0, 13.0, l.accent)
+        symbol(mut v, "i", n.icon, 16.0, 13.0, if n.icon.starts_with("exclamationmark") { l.warn() } else { l.ink(BODY) })
         let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(MAIN)) })
         v.text("t", fit(mut v, n.text, font(13.0), 340.0), t)
         v.describe_live_polite()
         if n.file is .Some(id) {
             v.spacer("gap", .Fixed { pt: 2.0 }, .Hug)
-            text_button(mut v, l, "open", "Open", false, .Live { msg: .Download { id, act: .Open } })
+            text_button(mut v, l, "open", "Open", false, PILL, .Live { msg: .Download { id, act: .Open } })
         }
     }
 }
@@ -173,7 +179,7 @@ priv fn shelf(s: App, l: Look, mut v: ui.View<Msg>) {
                 v.row("top", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, align: .Center, pad: ui.Insets { left: 10.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
                     let t = v.style(ui.Style { font: bold(13.0), color: .Some(l.ink(MAIN)) })
                     v.text_box("t", "Downloads", .Fill, .Hug, t)
-                    text_button(mut v, l, "clear", "Clear", false, .Live { msg: .ClearDownloads })
+                    text_button(mut v, l, "clear", "Clear", false, SMALL, .Live { msg: .ClearDownloads })
                 }
                 let n = s.live.downloads.len()
                 v.scroll("files", ui.Box { w: .Fill, h: .Fixed { pt: std.num.min(n.to_f32(), 6.5) * FILE } }) { mut v => for i in 0..n { file_row(s.live.downloads[n - 1 - i], l, mut v) } }
@@ -187,11 +193,11 @@ priv fn file_row(d: Download, l: Look, mut v: ui.View<Msg>) {
     let over = v.hover_within(v.scope_id().child(key))
     let done = d.state == DownloadState.Done
     let live = d.state == DownloadState.Running || d.state == DownloadState.Paused
-    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if done { 0.07 } else { 0.0 })), pressed_bg: .Some(l.fill(if done { 0.12 } else { 0.0 })), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if done { 0.07 } else { 0.0 })), pressed_bg: .Some(l.fill(if done { 0.12 } else { 0.0 })), radius: 8.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
     v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: FILE }, gap: 10.0, align: .Center, style: st, pad: ui.Insets { left: 10.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
         if done { v.on_click(.Live { msg: .Download { id, act: .Open } }) }
         symbol(mut v, "i", file_icon(d.name), 24.0, 18.0, l.ink(if done { BODY } else { DIM }))
-        let room = SHELF_W - 60.0 - (if live { 60.0 } else if done { 30.0 } else { 0.0 })
+        let room = SHELF_W - 60.0 - (if live { 76.0 } else if done { 38.0 } else { 0.0 })
         v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 3.0 }) { mut v =>
             let a = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if done || live { MAIN } else { DIM })) })
             v.text("name", fit(mut v, d.name, font(13.0), room), a)

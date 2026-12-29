@@ -42,8 +42,11 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         v.row("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             if open > 0.004 { sidebar(s, l, open, mut v) }
             v.col("page", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: EDGE * (1.0 - open), top: EDGE, right: EDGE, bottom: EDGE } }) { mut v =>
-                let card = v.style(ui.Style { bg: .Some(l.card()), radius: 12.0, squircle: true, shadow_blur: 14.0, shadow_dy: 2.0, shadow_alpha: if l.dark { 0.38 } else { 0.16 } })
-                v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v => if s.b.active() is .None { start(s, l, mut v) } }
+                // Without a page, the color of the space fills the window.
+                let none = s.b.active() is .None
+                let bare = if l.dark { l.fill(0.05) } else { l.field(false) }
+                let card = v.style(ui.Style { bg: .Some(if none { bare } else { l.card() }), radius: 12.0, squircle: true, shadow_blur: 14.0, shadow_dy: 2.0, shadow_alpha: if none { 0.0 } else if l.dark { 0.38 } else { 0.16 } })
+                v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v => if none { start(s, l, mut v) } }
             }
         }
         if !s.side { edge(mut v) }
@@ -58,8 +61,8 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
 
 /// Light falls on the glass from above.
 priv fn glow(s: App, l: Look, mut v: ui.View<Msg>) {
-    let st = v.style(ui.Style { gradient: .Some(ui.Gradient { from: l.accent.with_alpha(if l.dark { 0.1 } else { 0.16 }), to: l.accent.with_alpha(0.0), vertical: true }), fade_enter: true, fade_exit: true })
-    v.rect("glow${s.b.space}", ui.Box { w: .Fill, h: .Fixed { pt: 420.0 }, style: st })
+    let st = v.style(ui.Style { gradient: .Some(ui.Gradient { from: l.glow(), to: l.accent.with_alpha(0.0), vertical: true }), fade_enter: true, fade_exit: true })
+    v.rect("glow${s.b.space}", ui.Box { w: .Fill, h: .Fill, style: st })
     v.decorative()
 }
 
@@ -85,9 +88,9 @@ priv fn above(s: App, l: Look, peek: f32, mut v: ui.View<Msg>) {
 }
 
 pub fn keycap(mut v: ui.View<Msg>, l: Look, key: str, text: str) {
-    let st = v.style(ui.Style { bg: .Some(l.fill(0.08)), radius: 6.0, squircle: true, pad: ui.Insets.xy(7.0, 3.0), font: font(11.0), color: .Some(l.ink(DIM)) })
+    let st = v.style(ui.Style { bg: .Some(l.fill(0.08)), radius: 6.0, squircle: true, pad: ui.Insets.xy(7.0, 3.0), font: font(11.0) })
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 21.0 }, align: .Center, style: st }) { mut v =>
-        let t = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)) })
+        let t = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(BODY)) })
         v.text("t", text, t)
     }
 }

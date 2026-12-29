@@ -53,16 +53,14 @@ pub fn suggest(b: Browser, past: Vec<Visit>, binds: Binds, input: str) -> Vec<Hi
         if r.tab { out.push(tab_hit(b, b.tabs[r.ix].id)) } else { out.push(go(past[r.ix].title, past[r.ix].url)) }
     }
     for x in actions() {
-        let name = x.0.replace("-", " ")
-        if out.len() < MAX_HITS && terms.all({ t => has(name, t) }) { out.push(Hit { title: title_case(name), detail: "", act: .Run { action: x.1 } }) }
+        // `x.0` has other words for the same action, for example "hard reload".
+        let name = "${x.2} ${x.0.replace("-", " ")}"
+        if out.len() < MAX_HITS && terms.all({ t => has(name, t) }) { out.push(Hit { title: x.2.clone(), detail: "", act: .Run { action: x.1 } }) }
     }
     if !sure && known { std.Vec.insert(mut out, 1, go("Search for $text", binds.search(text))) ?? () }
     out.truncate(MAX_HITS)
     move out
 }
-
-/// `copy address` -> `Copy Address`.
-pub fn title_case(name: str) -> str { std.text.join(["${std.text.upper(w[0..1].clone())}${w[1..]}" for w in name.split(" ")], " ") }
 
 priv fn go(title: str, url: str) -> Hit { Hit { title: title.clone(), detail: url.clone(), act: .Go { url: url.clone() } } }
 

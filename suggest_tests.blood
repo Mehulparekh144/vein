@@ -30,6 +30,7 @@ test "ranking" {
     assert suggest(b, past, binds, "x.dev")[0].act == (Act.Go { url: "https://x.dev" })
     assert suggest(b, past, binds, "delete sp")[1].title == "Delete Space"
     assert suggest(b, past, binds, "delete sp")[1].act == (Act.Run { action: .DeleteSpace })
+    assert suggest(b, past, binds, "hard reload")[1].title == "Reload Page Without Cache"
     // "News" is only in a title, so Enter searches.
     assert suggest(b, past, binds, "news hacker")[0].title == "Search for news hacker"
     // Empty text lists the other tabs.

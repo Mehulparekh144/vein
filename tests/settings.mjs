@@ -67,12 +67,12 @@ try {
   await send(at(250, 484), "text bad word", "key return");
   await shot("wrong");
   assert.doesNotMatch(file(), /bad/);
-  await send("move 900 264", at(664, 114));
+  await send("move 900 264", at(676, 114));
   await until("delete", () => /^gh off$/m.test(file()));
   // Shortcuts: record one, take one from another command, remove one.
   await send(at(90, 105));
   await settle();
-  await send(at(650, 114));
+  await send(at(674, 114));
   await shot("record");
   await send("key cmd+q");
   await sleep(200);
@@ -80,7 +80,7 @@ try {
   await send("key cmd+shift+y");
   await until("record", () => /^key cmd\+shift\+y command-bar$/m.test(file()));
   await settle();
-  await send(at(660, 154), "key cmd+w");
+  await send(at(674, 154), "key cmd+w");
   await until("take", () => /^key cmd\+w edit-address$/m.test(file()) && !/ close-tab$/m.test(file()));
   await shot("keys");
   // Escape and a click outside close the panel. The second command opens it again.
