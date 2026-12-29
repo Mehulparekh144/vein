@@ -11,6 +11,9 @@ pub extern service Web {
     fn turn() = "vein_turn";
     fn poll(mut ev: WebEvent, mut buf: [u8]) -> i32 = "vein_poll";
     fn show(tab: u64, url: [u8], private: i32) = "vein_show";
+    /// 1 = the page that a script opened still waits for its tab.
+    fn waits(page: u32) -> i32 = "vein_waits";
+    fn adopt(tab: u64, page: u32) = "vein_adopt";
     fn go(tab: u64, url: [u8]) = "vein_go";
     /// 1 = the page closes later, with event 6, or stays when the user wants that.
     fn close(tab: u64) -> i32 = "vein_close";
@@ -342,7 +345,8 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
 
 /// Takes all waiting Chromium events.
 priv fn App.drain(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
-    let buf = Vec.filled<u8>(16384, 0)
+    // shortcut: a longer text arrives empty, so its tab keeps the old address. Ask `vein_poll` for the length when a site needs more.
+    let buf = Vec.filled<u8>(1 << 18, 0)
     let ev = WebEvent {}
     while Web.poll(mut ev, mut buf) != 0 {
         let text = std.text.from_utf8_lossy(buf.view_of()[0..ev.len.to_u64()])
@@ -373,9 +377,11 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             if ev.flag == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.now()) }
             s.touch(mut c)
         }
-        3 => if !text.is_empty() {
+        // From flag 4 on, the page is there already. Its script can also close it at once.
+        3 => if !text.is_empty() && (ev.flag < 4 || Web.waits(ev.flag / 4) != 0) {
             let from = s.b.active()
             let id = s.open_from(ev, text)
+            if ev.flag >= 4 { Web.adopt(id, ev.flag / 4) }
             // A link from a grouped tab stays in the group.
             if at is .Some(i) { if s.b.tabs[i].place is .Group { id: g } { s.b.put(id, .Group { id: g }) } }
             // A background tab loads when the user opens it.
