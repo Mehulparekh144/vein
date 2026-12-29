@@ -1,7 +1,7 @@
 /// The tabs of Vein for the extensions of Chrome. `native/serve.m` and `assets/helper` bring the questions.
 namespace vein
 
-/// `what` = "list", "open", "show" or "close". `back` = the new tab stays in the background.
+/// `what` = "list", "open", "show", "close", or "menu" for the extension with the id in `url`. `back` = the new tab stays in the background.
 @derive(std.Json)
 priv struct Wish { what: str, tab: u64 = 0, url: str = "", back: bool = false }
 
@@ -41,6 +41,7 @@ pub fn App.serve(mut s: App, home: u64, n: u32, text: str, mut c: ui.Cmds<Msg>) 
         }
         "show" => if own { s.b.activate(w.tab) }
         "close" => if own { s.close(w.tab, mut c) }
+        "menu" => if s.b.extensions.find_index({ e => e.id == w.url && e.profile == home }) is .Some(ix) { s.open_menu(.Extension { ix }) }
         _ => {}
     }
     if w.what != "list" { s.sync(); s.touch(mut c) }

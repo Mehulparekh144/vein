@@ -33,13 +33,17 @@ if (process.argv[1] === import.meta.filename) {
     "manifest.json": `{ "manifest_version": 3, "name": "__MSG_name__", "version": "1.0", "default_locale": "en", /* a comment */
       "permissions": ["storage", "history"], "host_permissions": ["https://*.a.test/*", "https://a.test/x"], "content_scripts": [{ "matches": ["http://b.test/*"], "js": ["a.js"] }], "update_url": "https://a.test/" }`,
     "_locales/en/messages.json": `{ "Name": { "message": "Probe" } }`, "_metadata/verified_contents.json": "[]", "a.js": "1",
+    "one.html": "<!DOCTYPE html>\n<html><header></header>\xff", "in/two.HTML": `<html><Head lang="a">b`, "three.htm": "text",
   };
   for (const kind of ["rsa", "ec"]) {
     const x = crx(files, kind), { dir, out } = run(x.file, x.id), got = JSON.parse(out);
     assert.deepEqual([got.name, got.can], ["Probe", ["Read and change your data on a.test, b.test", "Read and change your history"]]);
     // The key gives the folder the id of the store. No link to a file of the user, no update address.
     assert.equal(createHash("sha256").update(Buffer.from(got.manifest.key, "base64")).digest("hex").slice(0, 32), [...x.id].map((c) => (c.charCodeAt(0) - 97).toString(16)).join(""));
-    assert.deepEqual([JSON.parse(readFileSync(join(dir, "manifest.json"))).update_url, existsSync(join(dir, "link.txt")), readdirSync(dir).sort()], [undefined, false, ["_locales", "a.js", "manifest.json"]]);
+    assert.deepEqual([JSON.parse(readFileSync(join(dir, "manifest.json"))).update_url, existsSync(join(dir, "link.txt")), readdirSync(dir).sort()], [undefined, false, ["_locales", "a.js", "in", "manifest.json", "one.html", "three.htm"]]);
+    // The tab functions come before the code of each page.
+    const tag = `<script src="/vein-tabs.js"></script>`;
+    assert.deepEqual(["one.html", "in/two.HTML", "three.htm"].map((f) => readFileSync(join(dir, f), "utf8")), [`<!DOCTYPE html>${tag}\n<html><header></header>\xff`, `<html><Head lang="a">${tag}b`, `${tag}text`]);
     assert.ok(!existsSync(`${dir}.zip`));
   }
   const x = crx(files), y = crx(files), bad = Buffer.from(x.file);
@@ -50,10 +54,16 @@ if (process.argv[1] === import.meta.filename) {
   for (const o of [old, broken]) assert.equal(run(o.file, o.id).out, "not usable");
   const all = crx({ "manifest.json": `{ "manifest_version": 3, "name": "All", "host_permissions": ["<all_urls>"] }` });
   assert.deepEqual(JSON.parse(run(all.file, all.id).out).can, ["Read and change all your data on all sites"]);
+  // The worker: an old one, a module in a folder, and one outside the extension.
+  for (const [back, file, code] of [[{ service_worker: "a.js" }, "vein-worker.js", `importScripts("/vein-tabs.js", "./a.js");\n`], [{ service_worker: "/in/b c.js", type: "module" }, "/in/vein-worker.js", `import "/vein-tabs.js";\nimport "./b%20c.js";\n`], [{ service_worker: "../a.js" }, "../a.js", null]]) {
+    const w = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "W", background: back, permissions: ["activeTab"] }), "a.js": "1", "in/b c.js": "2" }), { dir, out } = run(w.file, w.id), got = JSON.parse(out);
+    assert.deepEqual([got.manifest.background, code && readFileSync(join(dir, file), "utf8"), got.can], [{ ...back, service_worker: file }, code, ["Read and change all your data on all sites"]]);
+  }
   // A manifest with wrong kinds of values.
-  const odd = crx({ "manifest.json": `{ "manifest_version": 3, "name": "__MSG_x__", "default_locale": 1, "host_permissions": "x", "permissions": [1, { "a": 1 }, "tabs"], "content_scripts": [1, { "matches": 1 }] }` , "_locales/en/messages.json": `{ "x": 1 }` });
-  const { name, can } = JSON.parse(run(odd.file, odd.id).out);
-  assert.deepEqual([name, can], ["__MSG_x__", ["See your tabs"]]);
+  const odd = crx({ "manifest.json": `{ "manifest_version": 3, "name": "__MSG_x__", "default_locale": 1, "host_permissions": "x", "permissions": [1, { "a": 1 }, "tabs"], "content_scripts": [1, { "matches": 1 }], "externally_connectable": { "matches": ["https://a.test/*"] } }` , "_locales/en/messages.json": `{ "x": 1 }` });
+  const { name, can, manifest } = JSON.parse(run(odd.file, odd.id).out);
+  // Vein can send events to an extension that chooses who can send it messages.
+  assert.deepEqual([name, can, manifest.externally_connectable], ["__MSG_x__", ["See your tabs"], { matches: ["https://a.test/*"], ids: ["hdfkocfkpnncbooajhgojbklmmocjice"] }]);
   rmSync(home, { recursive: true });
   console.log("crx: ok");
 }

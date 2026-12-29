@@ -12,6 +12,13 @@ __attribute__((constructor)) static void start(void) { g_helpers = [NSMutableDic
 static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:name]; }
 NSString *helper_dir(void) { return resource(@"helper"); }
 
+/// Gives an extension the file with the tab functions of this Vein.
+void tabs_file(NSString *dir) {
+    NSString *to = [dir stringByAppendingPathComponent:@"vein-tabs.js"];
+    NSData *d = [NSData dataWithContentsOfFile:resource(@"vein-tabs.js")];
+    if (d && ![d isEqual:[NSData dataWithContentsOfFile:to]]) [d writeToFile:to atomically:YES];
+}
+
 /// Opens the page that answers the extensions of a profile.
 void vein_helper(uint64_t home) {
     POOL;
@@ -39,6 +46,17 @@ static void tell(cef_browser_t *b, NSString *js) {
     f->execute_java_script(f, &code, &none, 0);
     REL(f);
 }
+
+/// Something changed in the tabs. The helper finds what it was and tells the extensions.
+void stir(void) {
+    static bool soon;
+    if (soon || !g_helpers.count) return;
+    soon = true;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ soon = false; for (NSValue *b in g_helpers.allValues) tell(b.pointerValue, @"stir()"); });
+}
+
+/// The user clicked the button of this extension.
+void vein_clicked(uint64_t home, const uint8_t *p, size_t n) { POOL; tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"clicked('%@')", utf8(p, n)]); }
 
 /// The page did not open or it crashed. At its start, Chromium opens pages before it has read its extensions. True = it was the helper.
 bool serve_again(cef_browser_t *b) {

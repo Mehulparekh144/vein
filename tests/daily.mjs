@@ -643,38 +643,103 @@ const checks = {
     assert.deepEqual(readdirSync(files), []);
   },
 
-  async "extension questions"() {
-    const app = await start(), good = crx(probe), options = `chrome-extension://${good.id}/options.html`, helper = "chrome-extension://hdfkocfkpnncbooajhgojbklmmocjice/page.html";
-    /// The answer to an extension. It has the numbers of Chromium, and no address and no title.
-    const ask = async (wish) => JSON.parse(await app.js(options, `chrome.runtime.sendMessage("hdfkocfkpnncbooajhgojbklmmocjice", ${JSON.stringify(wish)}).then((x) => JSON.stringify(x))`));
-    const url = (id) => app.js(options, `chrome.tabs.get(${id}).then((t) => t.url.replace("${site}", ""))`), urls = async (x) => Promise.all(x.list.map((t) => url(t.id)));
+  async "extension tabs"() {
+    const app = await start(), good = crx(probe), page = (x) => `chrome-extension://${good.id}/${x}`, options = page("options.html"), active = () => { const b = app.state(); return b.spaces.find((x) => x.id === b.space).active; };
+    const run = (code, at = options) => app.js(at, `(async () => { const x = (t) => ({ url: t.url?.replace("${site}", ""), active: t.active, index: t.index, pinned: t.pinned, window: t.windowId }); return JSON.stringify(await (${code})) ?? "none"; })().catch((e) => "error " + e.message)`), ask = async (code, at) => JSON.parse(await run(code, at));
+    // The code of an extension runs after the first script of its page.
+    const loaded = (at) => until(`page ${at}`, () => app.js(at, "document.readyState === 'complete' && chrome.tabs.vein"));
     shop[good.id] = good.file;
-    await app.open("/store/item"); await app.js("/store/item", `add("${good.id}"); 1`);
-    await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
+    const store = await app.open("/store/item");
+    await app.js("/store/item", `add("${good.id}"); 1`);
+    await app.sheet(/Add “Probe”/);
+    await app.send("button Add Extension");
     await until("the extension", () => app.state().extensions[0]);
-    const home = app.state().space;
+    // The popup and the worker know the tab on the screen.
+    const links = await app.open("/links"), home = app.state().space;
+    await app.send("click 22 106");
+    await loaded(page("popup.html"));
+    assert.deepEqual(await ask("chrome.tabs.query({ active: true, currentWindow: true }).then((l) => l.map(x))", page("popup.html")), [{ url: "/links", active: true, index: 1, pinned: false, window: home }]);
+    assert.equal(await app.js(page("popup.html"), `chrome.runtime.sendMessage("active")`), `${site}/links`);
+    // It can run code there.
+    assert.equal(await ask("chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => chrome.scripting.executeScript({ target: { tabId: t.id }, func: () => location.pathname })).then((r) => r[0].result)", page("popup.html")), "/links");
+    await app.send("key escape");
     // A tab of another profile stays unknown, and so does a private tab.
     for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
     await until("the profile", () => app.state().profiles[0]);
     await app.open("/new");
     await app.send("menu File/New Private Space"); await app.open("/child");
     await app.send("menu Spaces/Next Space"); await until("the first space", () => app.state().space === home);
-    await app.send("choose Options"); await app.send("rclick 22 106");
-    await until("the options page", async () => (await app.paths()).includes(options));
-    const x = await until("the answer", async () => { const x = await ask({ what: "list" }); return x.list?.length === 2 && x; });
-    assert.deepEqual([x.now, await urls(x), x.list.map((t) => [t.window, t.index, t.active, t.pinned, Object.keys(t).length])], [home, ["/store/item", options], [[home, 0, false, false, 5], [home, 1, true, false, 5]]]);
+    await app.send("click 22 106");
+    await loaded(page("popup.html"));
+    await app.js(page("popup.html"), "chrome.runtime.openOptionsPage(), 1");
+    await loaded(options);
+    const urls = "chrome.tabs.query({}).then((l) => l.map((t) => x(t).url))";
+    assert.deepEqual(await ask(urls), ["/store/item", "/links", options]);
+    assert.deepEqual(await ask(`Promise.all([{ url: "http://127.0.0.1/li*" }, { url: ["*://*.0.0.1/*"], active: false }, { title: "*links" }, { pinned: true }, { windowId: -2, index: 0 }].map((q) => chrome.tabs.query(q).then((l) => l.map((t) => x(t).url))))`), [["/links"], ["/store/item", "/links"], ["/links"], [], ["/store/item"]]);
     // It opens, shows and closes tabs, but no file and no page of another extension.
-    const made = (await ask({ what: "open", url: `${site}/next` })).made;
-    await until("the new tab", async () => (await url(made)) === "/next");
-    assert.match((await ask({ what: "open", url: "file:///etc/hosts" })).error, /does not open file: pages/);
-    assert.match((await ask({ what: "open", url: `chrome-extension://${"a".repeat(32)}/x` })).error, /does not open/);
-    assert.equal((await ask({ what: "show", tab: x.list[0].id })).list.find((t) => t.active).id, x.list[0].id);
-    assert.deepEqual((await ask({ what: "close", tab: made })).list.map((t) => t.id), x.list.map((t) => t.id));
-    // The helper answers after a restart too. Another page cannot use it.
-    assert.equal(await app.js("/store/item", "typeof chrome.runtime?.sendMessage"), "undefined");
+    assert.equal((await ask(`chrome.tabs.create({ url: "${site}/next" }).then(x)`)).active, true);
+    await until("the new tab", async () => (await ask(urls)).includes("/next"));
+    assert.match(await run(`chrome.tabs.create({ url: "file:///etc/hosts" })`), /^error Vein does not open file: pages/);
+    assert.match(await run(`chrome.tabs.create({ url: "chrome-extension://${"a".repeat(32)}/x" })`), /^error/);
+    await run(`chrome.tabs.query({ url: "*://*/links" }).then(([t]) => chrome.tabs.update(t.id, { active: true }))`);
+    await until("the tab on the screen", () => active() === Number(links));
+    assert.equal((await ask(`chrome.tabs.query({ url: "*://*/store/*" }).then(([t]) => chrome.tabs.update(t.id, { url: "${site}/type" })).then(x)`)).active, false);
+    await until("another address", async () => (await app.paths()).includes("/type"));
+    await run(`chrome.tabs.query({ url: "*://*/type" }).then(([t]) => chrome.tabs.remove(t.id))`);
+    await until("no tab", () => !app.state().tabs.some((t) => t.id === Number(store)));
+    // A new window is a tab. The extension can close it, and the space stays.
+    const w = await ask(`chrome.windows.create({ url: "popup.html", type: "popup" })`);
+    await until("the window", async () => (await app.paths()).includes(page("popup.html")));
+    assert.deepEqual([w.type, (await ask("chrome.windows.getAll({ populate: true })")).map((x) => [x.id, x.focused, x.tabs.length])], ["popup", [[home, true, 4]]]);
+    await run(`chrome.windows.remove(${w.id})`);
+    await until("no window", async () => !(await app.paths()).includes(page("popup.html")));
+    await run(`chrome.windows.remove(${home})`); await sleep(300);
+    assert.equal(app.state().spaces.some((x) => x.id === home), true);
     await app.quit();
+  },
+
+  async "extension events"() {
+    const app = await start(), plain = { ...probe, "manifest.json": probe["manifest.json"].replace('{ "default_popup": "popup.html" }', "{}") }, still = crx(plain);
+    const good = crx({ ...plain, "sw.js": `
+      const log = [], note = (...x) => { log.push(x.join(" ").replaceAll("${site}", "")); chrome.storage.local.set({ log }); };
+      chrome.tabs.onCreated.addListener((t) => note("created", t.id));
+      chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => note("active", tabId, windowId, (await chrome.tabs.get(tabId)).url));
+      chrome.tabs.onUpdated.addListener((id, change, t) => note("updated", id, JSON.stringify(change), t.status));
+      chrome.tabs.onRemoved.addListener((id, { windowId }) => note("removed", id, windowId));
+      chrome.windows.onFocusChanged.addListener((id) => note("window", id));
+      chrome.action.onClicked.addListener((t) => note("click", t.id, t.url));` });
+    const add = async (x) => {
+      shop[x.id] = x.file;
+      await app.js("/store/item", `add("${x.id}"); 1`);
+      await app.sheet(/Add “Probe”/);
+      await app.send("button Add Extension");
+      await until("the extension", () => app.state().extensions.some((e) => e.id === x.id));
+    };
+    await app.open("/store/item"); await add(still); await add(good);
+    // A click on an extension that does not wait for it shows its menu.
+    await app.send("choose Options"); await app.send("click 22 106");
+    await until("the menu", () => app.state().tabs.some((t) => t.url === `chrome-extension://${still.id}/options.html`));
+    await app.send("choose Options"); await app.send("rclick 51 106");
+    const options = `chrome-extension://${good.id}/options.html`, home = app.state().space;
+    await until("the options page", () => app.js(options, "document.readyState === 'complete' && chrome.tabs.vein"));
+    const log = async (from = app) => JSON.parse(await from.js(options, `chrome.storage.local.get("log").then((x) => JSON.stringify(x.log ?? []))`)), said = (re, from) => until(`event ${re}`, async () => (await log(from)).map((x) => re.exec(x)).find(Boolean));
+    await app.open("/links");
+    const id = (await said(/^active (\d+) \d+ \/links$/))[1];
+    for (const x of [`^created ${id}$`, `^updated ${id} {"status":"loading","url":"/links"} loading$`, `^updated ${id} {"status":"complete"} complete$`]) await said(new RegExp(x));
+    await app.js("/links", `document.title = "new", history.pushState(0, "", "/later"), 1`);
+    await said(new RegExp(`^updated ${id} {"title":"new"}`)); await said(new RegExp(`^updated ${id} {"url":"/later"}`));
+    await app.send("click 51 106"); await said(new RegExp(`^click ${id} /later$`));
+    await app.send("key cmd+w"); await said(new RegExp(`^removed ${id} ${home}$`)); await said(/^active \d+ \d+ chrome-extension:.*options\.html$/);
+    // A space is a window.
+    for (const c of ["menu Spaces/New Space…", "text Two", "key return"]) await app.send(c);
+    await until("the space", () => app.state().space !== home);
+    await app.open("/type"); await said(new RegExp(`^window ${app.state().space}$`));
+    await app.quit();
+    // The worker sleeps after a restart, and an event starts it.
     const next = await start(app.home);
-    await until("the helper", async () => (await next.js(helper, "typeof heard")) === "function");
+    await next.send("menu Spaces/Next Space"); await until("the first space", () => next.state().space === home);
+    await until("the options page", () => next.js(options, "document.readyState === 'complete' && chrome.tabs.vein"));
+    await next.open("/child"); await said(/^active \d+ \d+ \/child$/, next);
     await next.quit();
   },
 

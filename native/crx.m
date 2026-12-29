@@ -104,6 +104,30 @@ NSArray<NSString *> *ext_powers(NSDictionary *m) {
     return out.array;
 }
 
+/// Puts `vein-tabs.js` before the code of the extension: in each page and in the service worker.
+static void add_tabs(NSString *dir, NSMutableDictionary *m) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    for (NSString *f in [fm enumeratorAtPath:dir].allObjects) {
+        if (![@[@"html", @"htm"] containsObject:f.pathExtension.lowercaseString]) continue;
+        NSString *p = [dir stringByAppendingPathComponent:f];
+        // This encoding keeps each byte as it is.
+        NSMutableString *s = [[NSMutableString alloc] initWithContentsOfFile:p encoding:NSISOLatin1StringEncoding error:nil];
+        NSRange at = [s rangeOfString:@"<head(\\s[^>]*)?>" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch];
+        if (!at.length) at = [s rangeOfString:@"^\\W*<!doctype[^>]*>" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch];
+        [s insertString:@"<script src=\"/vein-tabs.js\"></script>" atIndex:at.length ? NSMaxRange(at) : 0];
+        [s writeToFile:p atomically:YES encoding:NSISOLatin1StringEncoding error:nil];
+    }
+    NSMutableDictionary *back = [m[@"background"] isKindOfClass:NSDictionary.class] ? [m[@"background"] mutableCopy] : nil;
+    NSString *worker = [back[@"service_worker"] isKindOfClass:NSString.class] ? back[@"service_worker"] : nil, *file = [dir stringByAppendingPathComponent:worker ?: @""].stringByStandardizingPath;
+    if (!worker || ![file hasPrefix:[dir.stringByStandardizingPath stringByAppendingString:@"/"]] || ![fm fileExistsAtPath:file]) return;
+    // The new worker is in the same folder, because the old one finds its files from there.
+    NSString *name = [worker.lastPathComponent stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet];
+    NSString *code = [NSString stringWithFormat:[back[@"type"] isEqual:@"module"] ? @"import \"/vein-tabs.js\";\nimport \"./%@\";\n" : @"importScripts(\"/vein-tabs.js\", \"./%@\");\n", name];
+    [code writeToFile:[file.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"vein-worker.js"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    back[@"service_worker"] = [worker.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"vein-worker.js"];
+    m[@"background"] = back;
+}
+
 /// Unpacks the archive to `dir` and changes the manifest, so that Chromium loads the folder with the id of the store. nil = Vein cannot use this extension.
 NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir) {
     NSFileManager *fm = NSFileManager.defaultManager;
@@ -127,5 +151,10 @@ NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir) {
     if (![m isKindOfClass:NSDictionary.class] || ![m[@"manifest_version"] isEqual:@3]) return nil;
     m[@"key"] = [key base64EncodedStringWithOptions:0];
     [m removeObjectForKey:@"update_url"];
+    // Chrome gives such an extension one site at the moment of a click. Vein cannot do that, so it asks for all sites, and the user sees that before the yes.
+    if ([texts(m[@"permissions"]) containsObject:@"activeTab"]) m[@"host_permissions"] = [texts(m[@"host_permissions"]) arrayByAddingObject:@"<all_urls>"];
+    add_tabs(dir, m);
+    // The events for tabs come from the helper extension. Without this list, all extensions can send messages.
+    if ([m[@"externally_connectable"] isKindOfClass:NSDictionary.class]) { NSMutableDictionary *d = [m[@"externally_connectable"] mutableCopy]; d[@"ids"] = [texts(d[@"ids"]) arrayByAddingObject:HELPER]; m[@"externally_connectable"] = d; }
     return [[NSJSONSerialization dataWithJSONObject:m options:0 error:nil] writeToFile:at atomically:YES] ? m : nil;
 }

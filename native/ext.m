@@ -87,6 +87,9 @@ static int CEF_CALLBACK may_close(cef_window_delegate_t *s, cef_window_t *w) { R
 static cef_browser_view_delegate_t g_page_rules = {.base = {.base = BASE(cef_browser_view_delegate_t)}, .get_browser_runtime_style = page_style};
 static cef_window_delegate_t g_window_rules = {.base = {.base = {.base = BASE(cef_window_delegate_t)}}, .on_window_created = on_window, .can_close = may_close, .get_window_runtime_style = window_style};
 
+/// A new Vein can have new tab functions. Chromium reads the files at its start.
+void ext_files(void) { for (NSString *f in [NSFileManager.defaultManager contentsOfDirectoryAtPath:ext_dir(@"") error:nil]) tabs_file(ext_dir(f)); }
+
 static bool g_ended;
 static void next_job(void) {
     if (!g_jobs.count || g_manager || g_ended) return;
@@ -190,6 +193,7 @@ static void install(uint64_t tab, uint64_t home, NSString *ident) {
                 if (r != NSAlertFirstButtonReturn) { [fm removeItemAtPath:dir error:nil]; tell(@"user_cancelled", nil); return; }
                 [fm removeItemAtPath:ext_dir(ident) error:nil];
                 [fm moveItemAtPath:dir toPath:ext_dir(ident) error:nil];
+                tabs_file(ext_dir(ident));
                 save_icon([NSBitmapImageRep imageRepWithData:icon(ext_dir(ident), m) ?: NSData.data].CGImage, [ext_dir(ident) stringByAppendingPathComponent:@"vein.rgba"]);
                 // Chromium keeps an extension from a folder only in its developer mode.
                 NSString *js = @"(async () => { const d = chrome.developerPrivate; await d.updateProfileConfiguration({inDeveloperMode: true});"

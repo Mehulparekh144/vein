@@ -57,6 +57,7 @@ void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text) {
     if (testing()) { printf("event %u %llu %u %s\n", kind, tab, flag, [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String ?: ""); fflush(stdout); }
     [g_events addObject:@[@(kind), @(tab), @(flag), text ?: @""]];
     if (g_events.count == 1) (void)write(g_pipe[1], "x", 1);
+    if (kind == EV_TITLE) stir();
 }
 
 // ---- Shortcuts. This sees each key before the page or the Blood UI does.
@@ -248,6 +249,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     s.root_cache_path = s.cache_path = cstr(data);
     s.keychain_service_name = cstr(name);
     s.keychain_account_name = cstr(who);
+    ext_files();
     cef_main_args_t args = {*_NSGetArgc(), *_NSGetArgv()};
     if (!p_initialize(&args, &s, &g_app, NULL)) return 0;
     cef_request_context_t *first = p_global();
