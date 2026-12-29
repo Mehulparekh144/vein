@@ -41,8 +41,14 @@ mkdirSync(old, { recursive: true });
 writeFileSync(join(apps, "wait.c"), "#include <unistd.h>\nint main(void) { return sleep(900); }\n");
 execFileSync("clang", [join(apps, "wait.c"), "-o", join(old, "Vein")]);
 
+// A Mac with a certificate of Apple. The real signature stays without one, and the log tells which one the script wanted.
+const bin = join(apps, "bin"), log = join(apps, "signs"), key = "A1B2".repeat(10);
+mkdirSync(bin);
+writeFileSync(join(bin, "security"), `#!/bin/sh\necho '  1) ${"F".repeat(40)} "Apple Distribution: T (T1)"'\necho '  2) ${key} "Apple Development: T (T1)"'\necho '     2 valid identities found'\n`, { mode: 0o755 });
+writeFileSync(join(bin, "codesign"), `#!/bin/sh\necho "$*" >> '${log}'\nfor a; do shift; [ "$a" = ${key} ] && a=-; set -- "$@" "$a"; done\nexec /usr/bin/codesign "$@"\n`, { mode: 0o755 });
+
 function update() {
-  const p = spawn(join(top, "tools/update.sh"), { env: { ...process.env, VEIN_APPS: apps, CEF_HOST: `http://127.0.0.1:${web.address().port}` } });
+  const p = spawn(join(top, "tools/update.sh"), { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, VEIN_APPS: apps, CEF_HOST: `http://127.0.0.1:${web.address().port}` } });
   const run = { out: "", done: new Promise((r) => p.on("exit", r)) };
   for (const s of [p.stdout, p.stderr]) s.on("data", (d) => (run.out += d));
   return run;
@@ -68,6 +74,8 @@ assert.ok(!existsSync(join(apps, "Vein.app/Contents/Info.plist")), "the app chan
 vein.kill();
 assert.equal(await run.done, 0, run.out);
 execFileSync("codesign", ["--verify", "--deep", join(apps, "Vein.app")]);
+const signs = readFileSync(log, "utf8").split("\n").filter((l) => l.startsWith("--force"));
+assert.deepEqual(signs.map((l) => l.includes(`-s ${key} `)), [...Array(7).fill(false), ...Array(7).fill(true)], "the test copy has no certificate, and the installed one has it");
 const plist = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(apps, "Vein.app/Contents/Info.plist")]));
 assert.ok(plist.CFBundleURLTypes, "the installed Vein can open web links");
 assert.equal(`${plist.VeinSource}/`, top, "the installed Vein can start its next update");
