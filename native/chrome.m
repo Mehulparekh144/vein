@@ -1,0 +1,132 @@
+// Takes bookmarks and history from Google Chrome, and writes the tabs of Vein to a file that Chrome can read.
+// Vein reads copies and changes nothing of Chrome. It does not touch the passwords and the cookies: macOS keeps the key for them.
+#import "vein.h"
+#include <sqlite3.h>
+
+static NSString *chrome_dir(void) { return [g_root stringByAppendingPathComponent:@"../../Google/Chrome"].stringByStandardizingPath; }
+
+static id json_at(NSString *path) {
+    NSData *d = [NSData dataWithContentsOfFile:path];
+    return d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+}
+
+/// The profiles of Chrome: folder and name. The files of another app can have any content.
+static NSArray<NSArray<NSString *> *> *profiles(void) {
+    NSDictionary *state = json_at([chrome_dir() stringByAppendingPathComponent:@"Local State"]);
+    NSDictionary *part = [state isKindOfClass:NSDictionary.class] ? state[@"profile"] : nil, *list = [part isKindOfClass:NSDictionary.class] ? part[@"info_cache"] : nil;
+    NSMutableArray *all = [NSMutableArray new];
+    if (![list isKindOfClass:NSDictionary.class]) return all;
+    for (NSString *dir in [list.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
+        NSDictionary *p = list[dir];
+        NSString *name = [p isKindOfClass:NSDictionary.class] ? p[@"name"] : nil;
+        if ([dir containsString:@"/"] || [dir hasPrefix:@"."]) continue;
+        [all addObject:@[dir, [name isKindOfClass:NSString.class] && name.length ? name : dir]];
+    }
+    return all;
+}
+
+/// Only pages of the web come in: no scripts and no files. Without the user name and the password.
+static NSString *page_url(id url) {
+    if (![url isKindOfClass:NSString.class] || [url length] > 2048) return nil;
+    return [url hasPrefix:@"https://"] || [url hasPrefix:@"http://"] ? without_user(url) : nil;
+}
+
+/// `folder` = "" for a bookmark that is directly in the bookmarks bar.
+static void add_links(NSDictionary *node, NSString *folder, NSMutableArray *out) {
+    if (![node isKindOfClass:NSDictionary.class]) return;
+    NSString *name = [node[@"name"] isKindOfClass:NSString.class] ? node[@"name"] : @"", *url = page_url(node[@"url"]);
+    if (url) [out addObject:@{@"folder": folder, @"title": name, @"url": url}];
+    if (![node[@"children"] isKindOfClass:NSArray.class]) return;
+    for (NSDictionary *x in node[@"children"]) {
+        bool dir = [x isKindOfClass:NSDictionary.class] && [x[@"children"] isKindOfClass:NSArray.class] && [x[@"name"] isKindOfClass:NSString.class];
+        add_links(x, !dir ? folder : folder.length ? [NSString stringWithFormat:@"%@ / %@", folder, x[@"name"]] : x[@"name"], out);
+    }
+}
+
+static NSArray *links(NSString *dir) {
+    NSMutableArray *out = [NSMutableArray new];
+    NSDictionary *all = json_at([dir stringByAppendingPathComponent:@"Bookmarks"]), *roots = [all isKindOfClass:NSDictionary.class] ? all[@"roots"] : nil;
+    if (![roots isKindOfClass:NSDictionary.class]) return out;
+    add_links(roots[@"bookmark_bar"], @"", out);
+    add_links(roots[@"other"], @"Other Bookmarks", out);
+    add_links(roots[@"synced"], @"Mobile Bookmarks", out);
+    return out;
+}
+
+/// The newest 5000 pages. Chrome locks its file, so this reads a copy. The journal goes with it: Chrome can be in the middle of a change.
+static NSArray *visits(NSString *dir) {
+    NSMutableArray *out = [NSMutableArray new];
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:[@"vein-import-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+    [fm createDirectoryAtPath:tmp withIntermediateDirectories:NO attributes:@{NSFilePosixPermissions: @0700} error:nil];
+    for (NSString *f in @[@"History", @"History-journal", @"History-wal"]) [fm copyItemAtPath:[dir stringByAppendingPathComponent:f] toPath:[tmp stringByAppendingPathComponent:f] error:nil];
+    sqlite3 *db = NULL;
+    sqlite3_stmt *q = NULL;
+    if (sqlite3_open_v2([tmp stringByAppendingPathComponent:@"History"].fileSystemRepresentation, &db, SQLITE_OPEN_READWRITE, NULL) == SQLITE_OK
+        && sqlite3_prepare_v2(db, "SELECT url, title, visit_count, last_visit_time FROM urls WHERE hidden = 0 AND url LIKE 'http%' ORDER BY last_visit_time DESC LIMIT 5000", -1, &q, NULL) == SQLITE_OK) {
+        while (sqlite3_step(q) == SQLITE_ROW) {
+            const char *u = (const char *)sqlite3_column_text(q, 0), *t = (const char *)sqlite3_column_text(q, 1);
+            NSString *url = page_url(u ? @(u) : nil);
+            // Chrome counts microseconds from the year 1601.
+            int64_t at = sqlite3_column_int64(q, 3) - 11644473600000000;
+            if (url && at > 0 && at < INT64_MAX / 1000) [out addObject:@{@"url": url, @"title": (t ? @(t) : nil) ?: @"", @"count": @(MAX(sqlite3_column_int(q, 2), 1)), @"last": @(at * 1000)}];
+        }
+    }
+    sqlite3_finalize(q);
+    sqlite3_close(db);
+    [fm removeItemAtPath:tmp error:nil];
+    return out;
+}
+
+static NSButton *box(NSString *title) {
+    NSButton *b = [NSButton checkboxWithTitle:title target:nil action:nil];
+    b.state = NSControlStateValueOn;
+    return b;
+}
+
+/// Asks what to take, then writes it to `file` and sends EV_CHROME. 1 = Chrome has no profile on this Mac.
+int32_t vein_import(const uint8_t *file, size_t n) {
+    POOL;
+    NSString *to = utf8(file, n);
+    NSArray<NSArray<NSString *> *> *all = profiles();
+    if (!all.count) return 1;
+    NSAlert *a = [NSAlert new];
+    a.messageText = @"Import from Google Chrome";
+    a.informativeText = @"Bookmarks become tabs in a new space, and folders become groups. Vein reads copies, so nothing changes in Chrome. Passwords and cookies stay in Chrome.";
+    NSButton *marks = box(@"Bookmarks"), *past = box(@"History");
+    NSMutableArray<NSButton *> *who = [NSMutableArray new];
+    for (NSArray *p in all) [who addObject:box(all.count == 1 ? p[1] : [NSString stringWithFormat:@"Profile “%@”", p[1]])];
+    NSStackView *rows = [NSStackView stackViewWithViews:all.count == 1 ? @[marks, past] : [who arrayByAddingObjectsFromArray:@[marks, past]]];
+    rows.orientation = NSUserInterfaceLayoutOrientationVertical;
+    rows.alignment = NSLayoutAttributeLeading;
+    if (all.count > 1) [rows setCustomSpacing:16 afterView:who.lastObject];
+    rows.frame = NSMakeRect(0, 0, MAX(214, rows.fittingSize.width), rows.fittingSize.height); // as wide as the text above it
+    a.accessoryView = rows;
+    [a addButtonWithTitle:@"Import"];
+    [a addButtonWithTitle:@"Cancel"];
+    [a beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) {
+        if (r != NSAlertFirstButtonReturn) return;
+        NSMutableArray *out = [NSMutableArray new];
+        for (NSUInteger i = 0; i < all.count; i++) {
+            if (!who[i].state) continue;
+            NSString *dir = [chrome_dir() stringByAppendingPathComponent:all[i][0]];
+            [out addObject:@{@"name": all[i][1], @"first": i ? @NO : @YES, @"links": marks.state ? links(dir) : @[], @"visits": past.state ? visits(dir) : @[]}];
+        }
+        [[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] writeToFile:to options:NSDataWritingAtomic error:nil];
+        push(EV_CHROME, 0, 0, nil);
+    }];
+    return 0;
+}
+
+/// Asks where to save a page of links. Chrome, and each other browser, reads such a file.
+void vein_export(const uint8_t *p, size_t n) {
+    POOL;
+    NSString *text = utf8(p, n);
+    NSSavePanel *s = [NSSavePanel savePanel];
+    s.nameFieldStringValue = @"Vein Tabs.html";
+    s.message = @"Then open chrome://settings/importData in Chrome, choose “Bookmarks HTML File”, and select this file.";
+    [s beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) {
+        NSError *bad = nil;
+        if (r == NSModalResponseOK && ![text writeToURL:s.URL atomically:YES encoding:NSUTF8StringEncoding error:&bad]) [[NSAlert alertWithError:bad] beginSheetModalForWindow:g_host.window completionHandler:nil];
+    }];
+}

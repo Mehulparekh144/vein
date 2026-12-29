@@ -444,6 +444,8 @@ void vein_background(void) {
         fflush(stdout);
         dispatch_async(dispatch_get_main_queue(), ^{ end(g_choice ? NSModalResponseOK : NSModalResponseCancel); });
     };
+    swap(NSSavePanel.class, @selector(beginSheetModalForWindow:completionHandler:), chosen);
+    swap(NSSavePanel.class, @selector(URL), ^NSURL *(id p) { return g_choice ? [NSURL fileURLWithPath:g_choice] : nil; });
     swap(NSOpenPanel.class, @selector(beginSheetModalForWindow:completionHandler:), chosen);
     swap(NSOpenPanel.class, @selector(beginWithCompletionHandler:), ^(id p, void (^end)(NSModalResponse)) { chosen(p, nil, end); });
     swap(NSOpenPanel.class, @selector(URLs), ^NSArray *(id p) { return g_choice ? @[[NSURL fileURLWithPath:g_choice]] : @[]; });

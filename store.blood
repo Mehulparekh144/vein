@@ -78,7 +78,7 @@ pub fn App.wipe(mut s: App, data: str, cache: str) needs { std.sys.Fs, std.sys.S
     s.b.closed = []
     s.dirty = true
     s.save()
-    for p in ["$data/Chromium", "$data/Icons", "${s.paths.history}.bad", cache.clone()] { try { if std.sys.Fs.exists(p)? { std.sys.Fs.remove_tree(p)? } } catch { std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("vein: $p is still there: ${kind.message()}") } }
+    for p in ["$data/Chromium", "$data/Icons", s.import_file(), "${s.paths.history}.bad", cache.clone()] { try { if std.sys.Fs.exists(p)? { std.sys.Fs.remove_tree(p)? } } catch { std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("vein: $p is still there: ${kind.message()}") } }
 }
 
 /// `.None` when the file is missing or bad.

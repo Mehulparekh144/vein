@@ -115,7 +115,7 @@ pub fn Browser.repair(mut b: Browser) {
 /// Gives a new id when an item before it has the same one. 0 is "no tab".
 priv fn own_id(mut id: u64, mut used: Set<u64>, mut next: u64) { if id == 0 || id >= MAX_ID || !used.insert(id) { id = next; next += 1 } }
 
-priv fn Browser.take_id(mut b: Browser) -> u64 {
+pub fn Browser.take_id(mut b: Browser) -> u64 {
     let id = b.next_id
     b.next_id += 1
     id

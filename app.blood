@@ -63,6 +63,10 @@ pub extern service Web {
     fn update() -> i32 = "vein_update";
     /// Asks before something that nobody can undo: "question, text, button" with tab characters between them. A yes is event 49 with this id.
     fn sure(ident: u64, text: [u8]) = "vein_sure";
+    /// Asks what to take from Google Chrome and writes it to a file for `App.take_chrome`. Then event 50 comes. 1 = no Chrome on this Mac.
+    fn import_chrome(file: [u8]) -> i32 = "vein_import";
+    /// Asks where to save a file with bookmarks.
+    fn export(text: [u8]) = "vein_export";
     /// Quits. Then `stop` tells to clear the browsing data.
     fn clear() = "vein_clear";
     fn end_private() = "vein_end_private";
@@ -428,6 +432,8 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
         .ClearData => Web.sure(0, "Clear all browsing data?\tVein removes the history, cookies, saved page data and permission answers. Sites sign you out.\n\nYour tabs, spaces, Quick Words and settings stay.\tClear and Quit")
+        .ImportChrome => if Web.import_chrome(s.import_file()) != 0 { s.say("questionmark.circle", "Google Chrome has no data on this Mac", .None, mut c) }
+        .ExportTabs => Web.export(s.b.bookmarks())
         .Update => {
             let on = Web.update() != 0
             s.say("arrow.down.circle", if on { "The update runs in the Terminal" } else { "Run tools/update.sh in the Vein folder" }, .None, mut c)
@@ -503,6 +509,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.reload([t.id for t in s.b.tabs if spaces.contains(t.space)])
             s.touch(mut c)
         }
+        50 => s.take_chrome(mut c)
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }
