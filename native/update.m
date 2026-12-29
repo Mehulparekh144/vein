@@ -10,7 +10,7 @@ void watch_updates(void) {
     NSURLSession *web = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
     void (^look)(NSTimer *) = ^(NSTimer *t) {
         [[web dataTaskWithURL:url completionHandler:^(NSData *list, NSURLResponse *r, NSError *no) {
-            NSString *version, *name = newer_cef(list, &version);
+            NSString *version, *name = newer_cef(list, false, &version);
             if (name.length) dispatch_async(dispatch_get_main_queue(), ^{ push(EV_UPDATE, 0, 0, version); });
         }] resume];
     };
