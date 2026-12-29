@@ -23,6 +23,7 @@ static __typeof__(&cef_initialize) p_initialize;
 static __typeof__(&cef_shutdown) p_shutdown;
 static __typeof__(&cef_do_message_loop_work) p_work;
 __typeof__(&cef_browser_host_create_browser_sync) p_create;
+__typeof__(&cef_request_context_create_context) p_context;
 __typeof__(&cef_string_userfree_utf16_free) p_free;
 __typeof__(&cef_string_list_value) p_list_value;
 
@@ -116,9 +117,10 @@ int32_t vein_init(void) {
     p_shutdown = dlsym(lib, "cef_shutdown");
     p_work = dlsym(lib, "cef_do_message_loop_work");
     p_create = dlsym(lib, "cef_browser_host_create_browser_sync");
+    p_context = dlsym(lib, "cef_request_context_create_context");
     p_free = dlsym(lib, "cef_string_userfree_utf16_free");
     p_list_value = dlsym(lib, "cef_string_list_value");
-    if (!hash || !p_initialize || !p_shutdown || !p_work || !p_create || !p_free || !p_list_value) return -1;
+    if (!hash || !p_initialize || !p_shutdown || !p_work || !p_create || !p_context || !p_free || !p_list_value) return -1;
     if (strcmp(hash(CEF_API_VERSION, 0), CEF_API_HASH_PLATFORM) != 0) { fprintf(stderr, "vein: wrong CEF version\n"); return -1; }
 
     [VeinApp sharedApplication];

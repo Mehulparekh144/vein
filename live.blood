@@ -11,6 +11,8 @@ pub struct Page {
     pub link: str = ""
     /// The size in percent after the last zoom action.
     pub zoom: u32 = 100
+    /// The page has no sound.
+    pub muted: bool = false
 }
 
 /// The find bar belongs to one tab. Tab 0 = closed. The text stays for the next search.
@@ -63,6 +65,7 @@ pub fn Live.event(mut l: Live, ev: WebEvent, text: str) {
             l.questions.push(Question { id: ev.flag, tab: ev.tab, kind: p.before.clone(), origin: p.after.clone() })
         }
         27 => l.questions.retain { q => q.id != ev.flag }
+        28 => l.pages[i].muted = ev.flag == 1
         _ => {}
     }
 }
@@ -141,6 +144,9 @@ pub fn App.run_page(mut s: App, a: Action, id: u64, mut c: ui.Cmds<Msg>) needs {
         .Stop => Web.nav(id, 4)
         .Print => Web.print(id)
         .DevTools => Web.devtools(id)
+        .MuteTab => Web.mute(id)
+        .PictureInPicture => Web.pip(id)
+        .OpenElsewhere => if s.b.tab_ix(id) is .Some(i) { Web.elsewhere(s.b.tabs[i].url) }
         .ViewSource => if s.b.tab_ix(id) is .Some(i) {
             let url = "view-source:${s.b.tabs[i].url}"
             let _ = s.b.open(url, url)

@@ -1,5 +1,5 @@
 // Integration test of the page features: drives the real Vein.app against a local web server, in the background. Run: node tests/pages.mjs
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { createServer as createTls } from "node:https";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -13,6 +13,11 @@ const hits = [];
 const body = {
   "/words": `<body style="margin:0"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
   "/slow": `<p>slow`,
+  "/icon": `<link rel="icon" href="/dot.png">`,
+  // The small video plays first. The big one must win.
+  "/video": `<canvas></canvas><video id="small" width="50" height="50"></video><video id="big" width="300" height="200"></video><script>
+    const c = document.querySelector("canvas"), x = c.getContext("2d"); setInterval(() => x.fillRect(0, 0, Math.random() * 99, 9), 30);
+    for (const v of document.querySelectorAll("video")) { v.srcObject = c.captureStream(); v.muted = true; v.play(); }</script>`,
   "/files": `<a id="a" href="/file" style="position:fixed;inset:0">file</a>`,
   "/menu": `<style>*{position:fixed;left:0;width:400px;height:50px;margin:0}</style><a href="/linked" style="top:0">link</a><img src="/dot.svg" style="top:100px">
     <input value="wrod  R&D" style="top:200px"><p id="p" style="top:300px">R&amp;D text`,
@@ -24,6 +29,7 @@ const web = createServer((q, r) => {
   if (q.url === "/vault" && q.headers.authorization !== `Basic ${btoa("me:pa55 word")}`)
     return r.writeHead(401, { "www-authenticate": 'Basic realm="Vault & Co"', "content-type": "text/html" }).end("<title>T denied</title>");
   r.setHeader("cache-control", "max-age=999");
+  if (q.url === "/dot.png") return r.end(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64"));
   if (q.url === "/dot.svg") return r.setHeader("content-type", "image/svg+xml").end(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>`);
   if (/^\/file(\?|$)/.test(q.url)) {
     // 1 MB. `slow` needs about 2 seconds.
@@ -348,6 +354,54 @@ const checks = {
     await event(1, "\\d+", 0, "T denied");
     await send("key cmd+w");
     other.close();
+  },
+
+  async "private pages"() {
+    const stored = `document.cookie + " " + localStorage.x`;
+    await send(`show 9001 1 ${site}/icon`, `show 9002 1 ${site}/hush`);
+    await event(1, 9002, 0, "T /hush");
+    await until("the icon of the private page", () => hits.some((h) => h.url === "/icon"));
+    await js("/icon", `document.cookie = "a=hush-cookie"; localStorage.x = "hush-store"; 0`);
+    assert.equal(await js("/hush", stored), "a=hush-cookie hush-store", "private pages work together");
+    await open("/words");
+    assert.equal(await js("/words", stored), " undefined", "a normal page sees nothing of them");
+    // One page is still open, so the store must stay.
+    await send("drop 9001");
+    await until("closed", async () => !(await targets()).some((t) => t.url === `${site}/icon`));
+    assert.equal(await js("/hush", stored), "a=hush-cookie hush-store");
+    await send("drop 9002");
+    await until("closed", async () => !(await targets()).some((t) => t.url === `${site}/hush`));
+    await send(`show 9003 1 ${site}/hush`);
+    await event(1, 9003, 0, "T /hush");
+    assert.equal(await js("/hush", stored), " undefined", "the last private page takes all with it");
+    await send("drop 9003");
+    assert.doesNotMatch(out, /^event 8 /m, "a private page left its icon");
+    await open("/icon");
+    await event(8, 0, 0, site.slice(7));
+    await send("key cmd+w", "key cmd+w");
+    await until("closed", async () => !(await targets()).some((t) => t.url === `${site}/words`));
+    // grep gives 1 when no file has the text.
+    assert.equal(spawnSync("grep", ["-rqa", "hush", home]).status, 1, "a private page left something on the disk");
+  },
+
+  async "mute, picture in picture, another browser"() {
+    const id = await open("/video");
+    await send("menu View/Mute or Unmute Tab");
+    await event(28, id, 1);
+    await send("menu View/Mute or Unmute Tab");
+    await event(28, id, 0);
+    const small = () => js("/video", `document.pictureInPictureElement?.id ?? "none"`);
+    await until("videos", () => js("/video", `[...document.querySelectorAll("video")].every((v) => v.readyState > 1)`));
+    await send("menu View/Picture in Picture");
+    await until("small window", async () => (await small()) === "big");
+    await send("windows");
+    await line(/^ok windows/m);
+    assert.doesNotMatch(out.slice(mark), /^window \d/m, "a test window is in front");
+    await send("menu View/Picture in Picture");
+    await until("back in the page", async () => (await small()) === "none");
+    await send("menu File/Open in Another Browser");
+    await line(new RegExp(`^open ${site}/video with (Google Chrome|Safari).app$`, "m"));
+    await send("key cmd+w");
   },
 
   async "view source and DevTools"() {
