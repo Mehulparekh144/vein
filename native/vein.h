@@ -67,6 +67,7 @@ cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);
 void inspect(cef_browser_host_t *h, const cef_point_t *at); // opens DevTools, `at` can be NULL
 
 // menu.m
+enum { EV_SEARCH = 24 }; // the selected text
 cef_context_menu_handler_t *CEF_CALLBACK get_menu(cef_client_t *s);
 
 // shell.m
