@@ -22,12 +22,14 @@ const body = {
   "/video": `<canvas></canvas><video id="small" width="50" height="50"></video><video id="big" width="300" height="200"></video><script>
     const c = document.querySelector("canvas"), x = c.getContext("2d"); setInterval(() => x.fillRect(0, 0, Math.random() * 99, 9), 30);
     for (const v of document.querySelectorAll("video")) { v.srcObject = c.captureStream(); v.muted = true; v.play(); }</script>`,
+  "/trick": `<a href="data:text/html,<title>T trick</title>" style="position:fixed;inset:0">x</a>`,
   "/files": `<a id="a" href="/file" style="position:fixed;inset:0">file</a>`,
   "/menu": `<style>*{position:fixed;left:0;width:400px;height:50px;margin:0}</style><a href="/linked" style="top:0">link</a><img src="/dot.svg" style="top:100px">
     <input value="wrod  R&D" style="top:200px"><p id="p" style="top:300px">R&amp;D text`,
 };
 const web = createServer((q, r) => {
   hits.push(q);
+  if (q.url === "/nothing") return r.writeHead(204).end();
   if (q.url.startsWith("/flaky") && broken) return q.socket.destroy();
   if (q.url === "/vault" && q.headers.authorization !== `Basic ${btoa("me:pa55 word")}`)
     return r.writeHead(401, { "www-authenticate": 'Basic realm="Vault & Co"', "content-type": "text/html" }).end("<title>T denied</title>");
@@ -107,7 +109,50 @@ async function open(path) {
   return (await line(new RegExp(`^event 1 (\\d+) 0 T ${path}$`, "m")))[1];
 }
 
+/// The address that Vein shows for a tab.
+const shown = (id) => session().tabs.find((t) => t.id === Number(id))?.url;
+const newest = () => session().tabs.at(-1);
+
 const checks = {
+  async "trust: address of a page that never came"() {
+    // The answer 204 opens no page, so the page that asked can write in the empty one.
+    await open("/words");
+    const had = await until("the session", () => session().tabs.at(-1)?.url.endsWith("/words") && session().tabs.length);
+    await js("/words", `window.w = open("${site.replace("127.0.0.1", "bank.example")}/nothing"); setTimeout(() => { w.document.title = "T false"; w.document.body.innerHTML = "<h1>Sign in to your bank"; }, 700); 0`);
+    await until("the false page", () => session().tabs.length === had + 1 && newest().title === "T false");
+    assert.doesNotMatch(newest().url, /bank/, "the false page has the address of the bank");
+    await send("key cmd+w", "key cmd+w");
+  },
+  async "trust: very long address"() {
+    await open("/words");
+    const had = await until("the session", () => session().tabs.at(-1)?.url.endsWith("/words") && session().tabs.length);
+    await js("/words", `window.w = open("${site.replace("127.0.0.1", "bank.example")}/words2"); 0`);
+    await until("the bank", () => session().tabs.length === had + 1 && /bank/.test(newest().url));
+    await js("/words", `w.location = "${site.replace("127.0.0.1", "evil.example")}/words3#" + "x".repeat(3e5); 0`);
+    await event(1, "\\d+", 0, "T /words3");
+    await until("the address of the page", () => newest().url.includes("evil.example"));
+    await send("key cmd+w");
+    // A new tab with such an address must be in the list.
+    await js("/words", `open("${site}/words4#" + "x".repeat(3e5)); 0`);
+    await until("the tab", () => session().tabs.length === had + 1 && newest().url.includes("/words4"));
+    await send("key cmd+w", "key cmd+w");
+  },
+  async "trust: link to a page without a site"() {
+    const id = await open("/trick");
+    const had = await until("the session", () => newest().id === Number(id) && session().tabs.length);
+    await send("click 700 400 cmd");
+    await sleep(1500);
+    assert.equal(session().tabs.length, had, "a site opened a data: page");
+    assert.doesNotMatch(out.slice(mark), /^event (1|2|3) .*T trick/m);
+    await send("key cmd+w");
+  },
+  async "trust: a popup window names its site"() {
+    await open("/words");
+    await js("/words", `window.w = open("${site.replace("127.0.0.1", "evil.example")}/words2", "", "width=300,height=300"); 0`);
+    await until("the site in the title", async () => { await send("windows"); return /^window .* evil\.example — T \/words2/m.test(out.slice(mark)); });
+    await js("/words", "w.close(); 0");
+    await send("key cmd+w");
+  },
   async "page state"() {
     const id = await open("/words");
     await event(5, id, 1);
@@ -397,6 +442,14 @@ const checks = {
     await send("key cmd+w");
     other.close();
   },
+  async "trust: password in an address"() {
+    // After "sign in", because Chromium then knows the password of this server.
+    await send("key cmd+t", `text ${site.replace("//", "//me:pa55%20word@")}/vault`, "key return");
+    await event(1, "\\d+", 0, "T /vault");
+    await until("the address", () => newest().url === `${site}/vault`);
+    for (const f of ["session", "history"]) assert.doesNotMatch(readFileSync(join(home, `Library/Application Support/Vein/${f}.json`), "utf8"), /pa55/, `the password is in ${f}.json`);
+    await send("key cmd+w");
+  },
 
   async "page dialogs"() {
     const id = await open("/words");
@@ -521,7 +574,7 @@ const checks = {
     await event(28, id, 0);
     // A link in the page stays private, and a link from another app does not become private.
     await send("click 700 300");
-    assert.equal((await event(3, id, "(\\d+)", `${secret}/hush-next`))[1] & 2, 2);
+    assert.equal((await event(3, id, "(\\d+)", "about:blank"))[1] & 2, 2);
     await event(1, "\\d+", 0, "T /hush-next");
     await send("menu View/Block or Allow Ads on This Site");
     await event(1, "\\d+", 0, "T /hush-next");

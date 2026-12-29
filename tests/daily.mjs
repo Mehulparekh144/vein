@@ -247,7 +247,8 @@ const checks = {
     await until("later address", () => app.state().tabs[1]?.url === site + "/child" && app.state().tabs[1].title === "T /child");
     await app.send("key cmd+w");
     await app.js("/links", `window.open("/slow"), 1`);
-    await until("slow page", () => app.state().tabs[1]?.title === site + "/slow");
+    // Nothing came from the site, so the tab does not show its address.
+    await until("slow page", () => app.state().tabs[1]?.url === "about:blank");
     await app.send("key cmd+w");
     await app.js("/links", `window.open("/child").close()`);
     await app.js("/links", `document.forms[0].submit()`);

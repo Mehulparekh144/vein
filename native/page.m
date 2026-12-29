@@ -19,7 +19,6 @@ static uint64_t g_shown, g_creating;
 static int32_t g_typing;        // 1 = the page got the keyboard last, 0 = the Blood UI
 static cef_browser_t *g_full;   // The page in full screen. One at a time.
 static __weak NSWindow *g_wide; // The window that Vein made full screen for it.
-static NSString *g_opening;     // The address of the last tab that a script opened. The page itself knows it later.
 static cef_request_context_t *g_private; // The private pages share it. It has no folder, so nothing goes to the disk.
 int g_live;
 
@@ -128,14 +127,29 @@ void slide(float seconds) {
     [CATransaction commit];
 }
 
+/// A popup or DevTools: its own window has no address, so the title starts with the site.
+static void name_window(cef_browser_t *b) {
+    NSWindow *w = window_of(b);
+    if (tab_of(b) || w == g_host.window) return;
+    cef_browser_host_t *h = b->get_host(b);
+    cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
+    NSURL *at = e ? [NSURL URLWithString:take(e->get_url(e))] : nil;
+    NSString *title = e ? take(e->get_title(e)) : @"";
+    REL(e); REL(h);
+    w.title = [at.scheme hasPrefix:@"http"] ? [NSString stringWithFormat:@"%@ — %@", at.host, title] : title;
+}
 static void CEF_CALLBACK on_title(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *t) {
-    uint64_t tab = tab_of(b);
-    push(EV_TITLE, tab, 0, str(t));
-    if (!tab) { // A popup or DevTools: its own window shows the title.
-        NSWindow *w = window_of(b);
-        if (w != g_host.window) w.title = str(t);
-    }
+    push(EV_TITLE, tab_of(b), 0, str(t));
+    name_window(b);
     REL(b);
+}
+/// `https://me:word@a.b/` -> `https://a.b/`. The tabs and the history go to the disk, and a password must not.
+NSString *without_user(NSString *url) {
+    NSRange from = [url hasPrefix:@"http"] ? [url rangeOfString:@"://"] : (NSRange){NSNotFound, 0};
+    if (!from.length) return url;
+    NSUInteger at = NSMaxRange(from), end = [url rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"/?#"] options:0 range:NSMakeRange(at, url.length - at)].location;
+    NSRange user = [url rangeOfString:@"@" options:NSBackwardsSearch range:NSMakeRange(at, MIN(end, url.length) - at)];
+    return user.length ? [url stringByReplacingCharactersInRange:NSMakeRange(at, NSMaxRange(user) - at) withString:@""] : url;
 }
 static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *u) {
     // The page for a crash is a data: address. The tab keeps the address that crashed.
@@ -144,8 +158,9 @@ static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, 
         cef_browser_host_t *h = b->get_host(b);
         cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
         NSString *full = e ? take(e->get_display_url(e)) : @"";
-        push(EV_ADDRESS, tab_of(b), 0, [full hasPrefix:@"view-source:"] ? full : str(u));
+        push(EV_ADDRESS, tab_of(b), 0, without_user([full hasPrefix:@"view-source:"] ? full : str(u)));
         REL(e); REL(h);
+        name_window(b);
     }
     REL(f); REL(b);
 }
@@ -189,14 +204,21 @@ static int CEF_CALLBACK on_browse(cef_request_handler_t *s, cef_browser_t *b, ce
     REL(r); REL(f); REL(b);
     return outside;
 }
+/// Opens a link in a new tab. Chromium does not know that a page asked for it, so the rules for pages are here: no `data:` page, and a file only from a file.
+void open_link(cef_browser_t *b, NSString *url, bool back) {
+    cef_frame_t *f = b->get_main_frame(b);
+    NSString *kind = [url componentsSeparatedByString:@":"][0], *from = f ? take(f->get_url(f)) : @"";
+    REL(f);
+    if ([@[@"http", @"https", @"blob", @"about"] containsObject:kind] || ([kind isEqualToString:@"file"] && [from hasPrefix:@"file:"]))
+        push(EV_OPEN, tab_of(b), back | (is_private(b) ? FROM_PRIVATE : 0), url);
+}
 static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, cef_frame_t *f, int popup_id, const cef_string_t *url,
                                  const cef_string_t *name, cef_window_open_disposition_t how, int gesture, const cef_popup_features_t *pf,
                                  cef_window_info_t *wi, cef_client_t **c, cef_browser_settings_t *bs, cef_dictionary_value_t **x, int *no_js) {
     // A page can talk to the window or the tab that it opens: a sign-in page needs this. A tab in the background loads when the user opens it.
     bool back = how == CEF_WOD_NEW_BACKGROUND_TAB, outside = gesture && ask_app(b, str(url));
-    if (gesture && back && !outside) push(EV_OPEN, tab_of(b), 1 | (is_private(b) ? FROM_PRIVATE : 0), str(url));
+    if (gesture && back && !outside) open_link(b, str(url), true);
     if (how != CEF_WOD_NEW_POPUP) {
-        g_opening = str(url);
         wi->parent_view = (__bridge void *)g_host;
         wi->hidden = 1;
         wi->bounds = (cef_rect_t){0, 0, g_host.bounds.size.width, g_host.bounds.size.height};
@@ -207,7 +229,7 @@ static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, c
 /// Middle click and cmd+click. Without this, the link opens in its own tab.
 static int CEF_CALLBACK on_link(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *url, cef_window_open_disposition_t how, int gesture) {
     bool other = how != CEF_WOD_CURRENT_TAB;
-    if (other && gesture && !ask_app(b, str(url))) push(EV_OPEN, tab_of(b), (how == CEF_WOD_NEW_BACKGROUND_TAB) | (is_private(b) ? FROM_PRIVATE : 0), str(url));
+    if (other && gesture && !ask_app(b, str(url))) open_link(b, str(url), how == CEF_WOD_NEW_BACKGROUND_TAB);
     REL(f); REL(b);
     return other;
 }
@@ -230,7 +252,8 @@ static void CEF_CALLBACK on_created(cef_life_span_handler_t *s, cef_browser_t *b
     g_popups[@(p.ident)] = p;
     if (!p.view) return;
     cef_browser_host_t *h = b->get_host(b);
-    push(EV_OPEN, tab_with(h->get_opener_identifier(h)), p.ident << 2 | (is_private(b) ? FROM_PRIVATE : 0), g_opening.length ? g_opening : @"about:blank");
+    // The page that opened it can write in the empty page. So it gets the address of the site only when the site is there.
+    push(EV_OPEN, tab_with(h->get_opener_identifier(h)), p.ident << 2 | (is_private(b) ? FROM_PRIVATE : 0), @"about:blank");
     REL(h);
 }
 /// The page leaves its tab: the user agreed, or a script closed it.
@@ -329,11 +352,12 @@ void vein_adopt(uint64_t tab, uint32_t ident) {
     Page *p = g_popups[@(ident)];
     [g_popups removeObjectForKey:@(ident)];
     g_pages[@(tab)] = p;
-    // The page told these when it had no tab. An address without a document is only on its way.
+    // The page told these when it had no tab. An address without a document is only on its way, so it does not show.
     cef_browser_t *b = p.browser;
     cef_browser_host_t *h = host_of(tab);
     cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
-    if (e) { push(EV_ADDRESS, tab, !b->has_document(b), take(e->get_url(e))); push(EV_TITLE, tab, 0, take(e->get_title(e))); }
+    if (e && b->has_document(b)) push(EV_ADDRESS, tab, 0, without_user(take(e->get_url(e))));
+    if (e) push(EV_TITLE, tab, 0, take(e->get_title(e)));
     push(EV_LOADING, tab, b->is_loading(b) ? 1 : 0, nil);
     REL(e); REL(h);
 }

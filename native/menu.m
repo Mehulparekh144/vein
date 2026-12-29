@@ -89,7 +89,7 @@ static int CEF_CALLBACK on_command(cef_context_menu_handler_t *s, cef_browser_t 
     NSData *d = utf16(source);
     cef_string_t image = cstr(d);
     cef_point_t at = {p->get_xcoord(p), p->get_ycoord(p)};
-    if (ident == OPEN_LINK || ident == OPEN_BACKGROUND) push(EV_OPEN, tab, mine | (ident == OPEN_BACKGROUND), take(p->get_link_url(p)));
+    if (ident == OPEN_LINK || ident == OPEN_BACKGROUND) open_link(b, take(p->get_link_url(p)), ident == OPEN_BACKGROUND);
     else if (ident == COPY_LINK) copy_text(take(p->get_unfiltered_link_url(p)));
     else if (ident == SAVE_IMAGE) h->start_download(h, &image);
     else if (ident == COPY_IMAGE) h->download_image(h, &image, 0, 0, 0, &g_image);

@@ -15,19 +15,38 @@ pub fn fit(mut v: ui.View<Msg>, text: str, f: ui.Font, max: f32) -> str {
     "${text[0..text.floor_char_boundary(lo)].trim()}…"
 }
 
-/// `https://www.github.com/x` -> `github.com`. Also the name of the icon file.
+/// Where the site name starts and ends. The text before `@` is a user name, and a page can write any site there. `.None` = the address has no site.
+pub fn site_at(url: str) -> Option<(u64, u64)> {
+    let i = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { return .None }
+    let end = url.len()
+    for c in ["/", "?", "#"] { end = std.num.min(end, url.find_from(c, i) ?? end) }
+    for k in i..end { if url.byte(k) == '@' { i = k + 1 } }
+    if url[i..end].starts_with("www.") { i += 4 }
+    .Some((i, end))
+}
+
+/// `https://www.github.com/x` -> `github.com`. Also the name of the icon file. An address without a site stays as it is.
 pub fn site(url: str) -> str {
-    let i = try { url.find("://")? + 3 } catch { std.NotFound {} => 0 }
-    if url[i..].starts_with("www.") { i += 4 }
-    let end = url.find_from("/", i) ?? url.len()
-    url[i..end].clone()
+    if site_at(url) is .Some(s) { url[s.0..s.1].clone() } else { url[0..url.floor_char_boundary(100)].clone() }
 }
 
 /// `https://www.github.com/x/` -> `github.com/x`.
 pub fn short(url: str) -> str {
-    let i = try { url.find("://")? + 3 } catch { std.NotFound {} => 0 }
-    if url[i..].starts_with("www.") { i += 4 }
+    let i = if site_at(url) is .Some(s) { s.0 } else { 0 }
     url[i..(if url.ends_with("/") { url.len() - 1 } else { url.len() })].clone()
+}
+
+/// The site on one line of `max` points. A long name loses its start, because the owner of the site is at its end.
+pub fn fit_site(mut v: ui.View<Msg>, url: str, f: ui.Font, max: f32) -> str {
+    let name = site(url)
+    if site_at(url) is .None || v.measure_text(name, f) <= max { return fit(mut v, name, f, max) }
+    let lo = 0u64
+    let hi = name.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if v.measure_text("…${name[name.floor_char_boundary(mid)..]}", f) <= max { hi = mid } else { lo = mid + 1 }
+    }
+    "…${name[name.floor_char_boundary(lo)..]}"
 }
 
 pub fn draw(s: App, mut v: ui.View<Msg>) {

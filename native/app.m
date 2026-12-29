@@ -28,6 +28,8 @@ __typeof__(&cef_string_userfree_utf16_free) p_free;
 __typeof__(&cef_string_list_value) p_list_value;
 
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text) {
+    // A page can make addresses without end. Blood must get the start: without it, the tab would keep the address of the page before.
+    if (text.length > 1 << 16) text = [text substringToIndex:[text rangeOfComposedCharacterSequenceAtIndex:1 << 16].location];
     static int test = -1;
     if (test < 0) test = getenv("VEIN_TEST") != NULL;
     if (test) { printf("event %u %llu %u %s\n", kind, tab, flag, [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String ?: ""); fflush(stdout); }
@@ -198,16 +200,16 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     return 1;
 }
 
-/// 0 = no event, 1 = the next event, 2 = its text needs a buffer of `len`. A page can make addresses without end, so a text of more than 256 KB arrives empty.
+/// 0 = no event, 1 = the next event, 2 = its text needs a buffer of `len`.
 int32_t vein_poll(VeinEvent *ev, uint8_t *buf, size_t cap) {
     POOL;
     if (g_events.count == 0) return 0;
     NSArray *e = g_events[0];
     NSData *text = [e[3] dataUsingEncoding:NSUTF8StringEncoding];
-    if (text.length > cap && text.length <= 1 << 18) { ev->len = (uint32_t)text.length; return 2; }
+    if (text.length > cap) { ev->len = (uint32_t)text.length; return 2; }
     if (g_events.count == 1) { char c; (void)read(g_pipe[0], &c, 1); }
     [g_events removeObjectAtIndex:0];
-    *ev = (VeinEvent){[e[0] unsignedIntValue], [e[2] unsignedIntValue], [e[1] unsignedLongLongValue], text.length <= cap ? (uint32_t)text.length : 0, 0};
+    *ev = (VeinEvent){[e[0] unsignedIntValue], [e[2] unsignedIntValue], [e[1] unsignedLongLongValue], (uint32_t)text.length, 0};
     memcpy(buf, text.bytes, ev->len);
     return 1;
 }
