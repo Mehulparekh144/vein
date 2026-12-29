@@ -69,17 +69,17 @@ static NSMenu *g_dock;
 - (NSMenu *)applicationDockMenu:(NSApplication *)app { return g_dock; }
 
 - (BOOL)in_popup { return NSApp.keyWindow && NSApp.keyWindow != g_host.window; }
-// A sign-in popup or the developer tools have the keyboard: only Close Tab works, and it closes that window.
+// A sign-in popup or the developer tools have the keyboard: only Close Tab works, and it closes that window. The window of a web app has the actions for a page too.
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
     if (item.action == @selector(setDefaultBrowser:)) {
         // Only a release build asks macOS for web links. See tools/bundle.sh.
         NSURL *now = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:[NSURL URLWithString:@"https://example.com"]];
         return NSBundle.mainBundle.infoDictionary[@"CFBundleURLTypes"] && ![now.path isEqual:NSBundle.mainBundle.bundlePath];
     }
-    return item.action != @selector(run:) || !self.in_popup || [item.representedObject isEqual:@"close-tab"];
+    return item.action != @selector(run:) || !self.in_popup || [item.representedObject isEqual:@"close-tab"] || webapp_run(NSApp.keyWindow, item.representedObject, true);
 }
 - (void)run:(NSMenuItem *)item {
-    if (self.in_popup) { [NSApp.keyWindow performClose:nil]; return; }
+    if (self.in_popup) { if (!webapp_run(NSApp.keyWindow, item.representedObject, false)) [NSApp.keyWindow performClose:nil]; return; }
     // The Dock menu does not activate the app.
     [NSApp activate];
     [g_host.window makeKeyAndOrderFront:nil];
@@ -109,8 +109,9 @@ static NSMenu *g_dock;
 /// Links and files from other apps. They can arrive before Chromium runs: the event queue keeps them.
 - (void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls {
     // Any app can send any address, for example javascript:.
-    for (NSURL *u in urls) if ([@[@"http", @"https", @"file"] containsObject:u.scheme.lowercaseString]) push(EV_URL, 0, 0, u.absoluteString);
-    if (g_host && !g_host.window.visible) [g_host.window makeKeyAndOrderFront:nil];
+    bool link = false;
+    for (NSURL *u in urls) if (!webapp_open(u) && [@[@"http", @"https", @"file"] containsObject:u.scheme.lowercaseString]) { push(EV_URL, 0, 0, u.absoluteString); link = true; }
+    if (link && g_host && !g_host.window.visible) [g_host.window makeKeyAndOrderFront:nil];
 }
 @end
 

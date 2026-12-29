@@ -86,6 +86,8 @@ static void show_page(cef_browser_t *b, NSAlert *a, NSView *first, void (^done)(
     });
 }
 
+void sheet_show(cef_browser_t *b, NSAlert *a, void (^done)(bool ok)) { show(b, a, nil, false, done); }
+
 /// The tab is gone.
 void sheet_forget(int page) { [g_asked removeObjectForKey:@(page)]; [g_quiet removeObjectForKey:@(page)]; }
 

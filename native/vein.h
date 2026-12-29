@@ -100,6 +100,20 @@ NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir);
 NSString *ext_text(NSString *dir, NSDictionary *m, NSString *what);
 NSArray<NSString *> *ext_powers(NSDictionary *m);
 
+// A page outside the tabs, in place of a tab. With APART: the CEF identifier of a page in the window of a web app. In EV_OPEN and EV_SEARCH: the profile of the page that asked.
+#define APART (1ull << 63)
+uint64_t asker(cef_browser_t *b); // for EV_OPEN and EV_SEARCH
+uint64_t webapp_of(cef_browser_t *b); // 0 = not in the window of a web app
+uint64_t webapp_in(NSWindow *w);      // the same for the page in this window
+NSWindow *webapp_window(NSString *bundle); // of the app that is open, or nil
+NSWindow *webapp_page(NSString *url, NSString *scope, NSString *bundle, uint64_t home); // nil = its profile is not ready
+void vein_nav(uint64_t tab, uint32_t what);
+
+// webapp.m
+void webapps_go(void);
+bool webapp_open(NSURL *bundle);
+bool webapp_run(NSWindow *w, NSString *action, bool only_ask);
+
 // ext.m
 void ext_hook(cef_browser_t *b);
 void ext_end(void);
@@ -126,6 +140,11 @@ bool popup_ends(NSEvent *e);
 // tools.m
 enum { EV_MUTE = 28 }; // 1 = the page has no sound
 cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);
+void vein_zoom(uint64_t tab, uint32_t what);
+void vein_print(uint64_t tab);
+void vein_devtools(uint64_t tab);
+void vein_mute(uint64_t tab);
+void vein_pip(uint64_t tab);
 void inspect(cef_browser_host_t *h, const cef_point_t *at); // opens DevTools, `at` can be NULL
 
 // sound.m
@@ -155,6 +174,7 @@ void local_forget(int ident);
 int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const cef_string_t *origin, int proxy, const cef_string_t *host, int port,
                             const cef_string_t *realm, const cef_string_t *scheme, cef_auth_callback_t *cb);
 cef_jsdialog_handler_t *CEF_CALLBACK get_dialog(cef_client_t *s);
+void sheet_show(cef_browser_t *b, NSAlert *a, void (^done)(bool ok)); // `done` gets false when the page goes away
 void sheet_drop(int page);
 void sheet_forget(int page);
 void sheet_shown(int page); // its tab is on the screen now

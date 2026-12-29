@@ -271,6 +271,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     on_schedule(NULL, 0);
     watch_updates();
     if (testing()) vein_drive(win, shown);
+    webapps_go();
     return 1;
 }
 

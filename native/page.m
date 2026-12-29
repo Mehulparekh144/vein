@@ -10,6 +10,7 @@
 @property (weak) NSView *view;
 @property uint32_t blocked, early, proof;
 @property NSString *address; // of a page that has no tab yet
+@property NSString *app, *scope; // of a page in the window of a web app: the path of its bundle, and the start of all its addresses
 @property bool opens, closing;
 @end
 @implementation Page
@@ -28,7 +29,6 @@ static cef_request_context_t *g_private; // The private pages share it. It has n
 int g_live;
 
 void vein_focus(int32_t page);
-void vein_nav(uint64_t tab, uint32_t what);
 static uint64_t tab_with(int ident);
 
 static Page *page_with(cef_browser_t *b) {
@@ -78,6 +78,18 @@ static uint64_t tab_with(int ident) {
 // 0 = a popup window, or a page that waits for `vein_adopt`. A page that is still in `p_create` is not in `g_pages` yet.
 uint64_t tab_of(cef_browser_t *b) { return tab_with(b->get_identifier(b)) ?: (b->is_popup(b) ? 0 : g_creating); }
 
+static Page *page_at(uint64_t tab) { return tab & APART ? g_popups[@((int)tab)] : g_pages[@(tab)]; }
+uint64_t asker(cef_browser_t *b) { return tab_of(b) ?: APART | home_of(b); }
+uint64_t webapp_of(cef_browser_t *b) { Page *p = g_popups[@(b->get_identifier(b))]; return p.app ? APART | p.ident : 0; }
+uint64_t webapp_in(NSWindow *w) {
+    for (Page *p in g_popups.allValues) if (p.app && window_of(p.browser) == w) return APART | p.ident;
+    return 0;
+}
+NSWindow *webapp_window(NSString *bundle) {
+    for (Page *p in g_popups.allValues) if ([p.app isEqualToString:bundle]) return window_of(p.browser);
+    return nil;
+}
+
 bool is_gone(cef_browser_t *b) { return g_dying[@(b->get_identifier(b))] != nil; }
 
 /// A profile has a folder, and a private page has none.
@@ -106,6 +118,7 @@ static void CEF_CALLBACK on_home(cef_request_context_handler_t *s, cef_request_c
     for (int i = 0; i < g_homes_n; i++) if (g_homes[i].context->is_same(g_homes[i].context, (ADD(&c->base), c))) g_homes[i].ready = true;
     quiet_forms(c);
     push(EV_HOME, 0, 0, nil);
+    dispatch_async(dispatch_get_main_queue(), ^{ webapps_go(); });
 }
 static cef_request_context_handler_t g_home_handler = {.base = BASE(cef_request_context_handler_t), .on_request_context_initialized = on_home};
 
@@ -214,7 +227,9 @@ static void name_window(cef_browser_t *b) {
     NSURL *at = e ? [NSURL URLWithString:take(e->get_url(e))] : nil;
     NSString *title = e ? take(e->get_title(e)) : @"";
     REL(e); REL(h);
-    w.title = [at.scheme hasPrefix:@"http"] ? [NSString stringWithFormat:@"%@ — %@", at.host, title] : title;
+    NSString *own = page_with(b).scope;
+    // An app names its site only when it shows another one.
+    w.title = [at.scheme hasPrefix:@"http"] && !(own && [at.absoluteString hasPrefix:own]) ? [NSString stringWithFormat:@"%@ — %@", at.host, title] : title;
 }
 static void CEF_CALLBACK on_title(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *t) {
     push(EV_TITLE, tab_of(b), 0, str(t));
@@ -303,7 +318,7 @@ void open_link(cef_browser_t *b, NSString *url, bool back) {
     NSString *kind = [url componentsSeparatedByString:@":"][0], *from = f ? take(f->get_url(f)) : @"";
     REL(f);
     if ([@[@"http", @"https", @"blob", @"about"] containsObject:kind] || ([@[@"file", @"chrome-extension"] containsObject:kind] && [from hasPrefix:[kind stringByAppendingString:@":"]]))
-        push(EV_OPEN, tab_of(b), back | (is_private(b) ? FROM_PRIVATE : 0), url);
+        push(EV_OPEN, asker(b), back | (is_private(b) ? FROM_PRIVATE : 0), url);
 }
 static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, cef_frame_t *f, int popup_id, const cef_string_t *url,
                                  const cef_string_t *name, cef_window_open_disposition_t how, int gesture, const cef_popup_features_t *pf,
@@ -346,7 +361,7 @@ static void CEF_CALLBACK on_created(cef_life_span_handler_t *s, cef_browser_t *b
     if (!p.view) return;
     cef_browser_host_t *h = b->get_host(b);
     // The page that opened it can write in the empty page. So it gets the address of the site only when the site is there.
-    push(EV_OPEN, tab_with(h->get_opener_identifier(h)), p.ident << 2 | (is_private(b) ? FROM_PRIVATE : 0), @"about:blank");
+    push(EV_OPEN, tab_with(h->get_opener_identifier(h)) ?: APART | home_of(b), p.ident << 2 | (is_private(b) ? FROM_PRIVATE : 0), @"about:blank");
     REL(h);
 }
 /// The page leaves its tab: the user agreed, or a script closed it.
@@ -412,7 +427,7 @@ static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler
 
 // ---- Called from Blood
 
-cef_browser_host_t *host_of(uint64_t tab) { cef_browser_t *b = g_pages[@(tab)].browser; return b ? b->get_host(b) : NULL; }
+cef_browser_host_t *host_of(uint64_t tab) { cef_browser_t *b = page_at(tab).browser; return b ? b->get_host(b) : NULL; }
 
 cef_browser_host_t *host_under(NSView *v) {
     for (NSNumber *k in g_pages) if ([v isDescendantOf:g_pages[k].view]) return host_of(k.unsignedLongLongValue);
@@ -451,6 +466,20 @@ cef_browser_t *popup_page(NSView *in, NSString *url, uint64_t home) {
     Page *p = g_popups[@(b->get_identifier(b))] = page_new(b);
     p.view = in.subviews.firstObject;
     return b;
+}
+
+NSWindow *webapp_page(NSString *url, NSString *scope, NSString *bundle, uint64_t home) {
+    cef_browser_t *b = make(nil, url, home);
+    if (!b) return nil;
+    Page *p = g_popups[@(b->get_identifier(b))] = page_new(b);
+    p.app = bundle;
+    p.scope = scope;
+    NSWindow *w = window_of(b);
+    [w setContentSize:NSMakeSize(1120, 760)];
+    [w center];
+    // A test copy uses the same settings of macOS as the real app.
+    if (!testing()) [w setFrameAutosaveName:[@"App " stringByAppendingString:bundle.lastPathComponent]];
+    return w;
 }
 
 /// Opens the page of a tab on first use. False = its profile is not ready.
@@ -575,7 +604,7 @@ void page_done(int ident) { Page *p = g_dying[@(ident)]; if (p && !downloads_run
 /// 0 = back, 1 = forward, 2 = reload, 3 = reload without the cache, 4 = stop.
 void vein_nav(uint64_t tab, uint32_t what) {
     POOL;
-    cef_browser_t *b = g_pages[@(tab)].browser;
+    cef_browser_t *b = page_at(tab).browser;
     if (!b) return;
     NSString *again = what == 2 || what == 3 ? crashed(b->get_identifier(b)) : nil;
     if (again) { load_page(b, again); return; }

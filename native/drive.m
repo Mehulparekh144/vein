@@ -2,10 +2,11 @@
 //   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX [DY] | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   download ID WHAT | permit ID ALLOW | sheet | button TITLE | show TAB PRIVATE URL | drop TAB
-//   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png | record ON | views | fullscreen | dropfile X Y FILE
+//   front TITLE | close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png | record ON | views | fullscreen | dropfile X Y FILE
 // `click X Y cmd` holds the command key. `views` prints the size of the page container, its number of pages, the number of glass panels and who has the keyboard.
 // `dropfile` lets go of a file above the page. No open panel comes: `choose FILE` picks the file for the next one.
 // `key cmd+w repeat` is a repeat of a held key. `key ctrl+tab hold` does not let go of the modifiers. `letgo` does that.
+// `front` gives the keyboard to the window with this text in its title, and without a text to the main window.
 // `panel` prints the text of the last window that is not the main window, and makes a picture of it.
 // VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
@@ -48,6 +49,7 @@ static void print_menu(NSMenu *m, NSString *at) {
     fflush(stdout);
 }
 
+static __weak NSWindow *g_front;
 static NSMenuItem *item_at(NSMenu *m, NSString *path) {
     NSMenuItem *i;
     for (NSString *name in [path componentsSeparatedByString:@"/"]) { i = [m itemWithTitle:name]; m = i.submenu; }
@@ -142,7 +144,7 @@ static void press(NSView *v, NSString *key) {
 
 /// AppKit gives no typed keys to an app that cannot be active, so this does in the sheet what the keys do.
 static bool sheet_key(NSString *key, NSString *text) {
-    NSWindow *w = g_win.attachedSheet;
+    NSWindow *w = (g_front ?: g_win).attachedSheet;
     if (!w) return false;
     if (text) [(NSTextView *)w.firstResponder insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
     else if ([key isEqualToString:@"tab"]) [w selectNextKeyView:nil];
@@ -265,7 +267,7 @@ static void run(NSString *line) {
         CGImageRef (*grab)(CGRect, CFArrayRef, uint32_t) = dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
         const void *ids[3];
         int n = 0;
-        for (NSWindow *x in @[g_win.attachedSheet ?: NSNull.null, g_win, g_wall ?: NSNull.null]) if ((id)x != NSNull.null) ids[n++] = (void *)x.windowNumber;
+        for (NSWindow *x in @[(g_front ?: g_win).attachedSheet ?: NSNull.null, g_win, g_wall ?: NSNull.null]) if ((id)x != NSNull.null) ids[n++] = (void *)x.windowNumber;
         CFArrayRef list = CFArrayCreate(NULL, ids, n, NULL);
         CGImageRef img = grab ? grab(CGRectNull, list, 1u) : NULL;
         CFRelease(list);
@@ -286,10 +288,10 @@ static void run(NSString *line) {
         vein_drop(w[1].longLongValue);
     } else if ([w[0] isEqualToString:@"sheet"]) {
         printf("sheet");
-        if (g_win.attachedSheet) print_labels(g_win.attachedSheet.contentView);
+        if ((g_front ?: g_win).attachedSheet) print_labels((g_front ?: g_win).attachedSheet.contentView);
         printf("\n");
     } else if ([w[0] isEqualToString:@"button"]) {
-        press(g_win.attachedSheet.contentView, rest);
+        press((g_front ?: g_win).attachedSheet.contentView, rest);
     } else if ([w[0] isEqualToString:@"clip"]) {
         NSString *types = [NSPasteboard.generalPasteboard.types componentsJoinedByString:@" "];
         printf("clip %s %s\n", types.UTF8String ?: "", [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].UTF8String ?: "");
@@ -303,6 +305,9 @@ static void run(NSString *line) {
         }
     } else if ([w[0] isEqualToString:@"windows"]) {
         for (NSWindow *x in NSApp.windows) if (x.visible) printf("window %ld %s %s\n", x.level, x.className.UTF8String, x.title.UTF8String);
+    } else if ([w[0] isEqualToString:@"front"]) {
+        g_front = nil;
+        for (NSWindow *x in NSApp.windows) if (rest.length && x.visible && [x.title containsString:rest]) g_front = x;
     } else if ([w[0] isEqualToString:@"popup"]) {
         rest = [[[rest substringFromIndex:w[1].length + 1] stringByReplacingOccurrencesOfString:@"\\n" withString:@"\n"] stringByReplacingOccurrencesOfString:@"\\t" withString:@"\t"];
         vein_menu(w[1].longLongValue, (const uint8_t *)rest.UTF8String, strlen(rest.UTF8String), 100, 100);
@@ -459,7 +464,7 @@ void vein_background(void) {
     swap(NSOpenPanel.class, @selector(URLs), ^NSArray *(id p) { return g_choice ? @[[NSURL fileURLWithPath:g_choice]] : @[]; });
     swap(NSWindow.class, @selector(makeKeyWindow), ^(NSWindow *w) {});
     swap(NSWindow.class, @selector(isKeyWindow), ^BOOL(NSWindow *w) { return w.isVisible; });
-    swap(NSApplication.class, @selector(keyWindow), ^NSWindow *(id a) { return g_win; });
+    swap(NSApplication.class, @selector(keyWindow), ^NSWindow *(id a) { return g_front ?: g_win; });
 }
 
 /// A picture below the window, so that the glass has something to show.

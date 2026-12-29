@@ -22,7 +22,7 @@ static void ask(Ask *a, cef_browser_t *b, NSString *kind) {
     if (!g_asks) { g_asks = [NSMutableDictionary new]; g_allowed = [NSMutableDictionary new]; }
     a.page = b->get_identifier(b);
     g_asks[@(++g_last)] = a;
-    push(EV_ASK, a.tab, g_last, [NSString stringWithFormat:@"%@\t%@", kind, a.origin]);
+    push(EV_ASK, a.tab ?: webapp_of(b), g_last, [NSString stringWithFormat:@"%@\t%@", kind, a.origin]);
 }
 
 static void answer(NSNumber *ident, bool allow) {
@@ -55,7 +55,7 @@ static int CEF_CALLBACK on_media(cef_permission_handler_t *s, cef_browser_t *b, 
     a.media = cb;
     bool mic = want & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE, camera = want & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE, screen = want & ~3u;
     if (!screen && !(want & ~g_allowed[key_of(b->get_identifier(b), a.origin)].unsignedIntValue)) { cb->cont(cb, want); REL(cb); }
-    else if (a.tab) ask(a, b, screen ? @"screen" : camera && mic ? @"camera and microphone" : camera ? @"camera" : @"microphone");
+    else if (a.tab || webapp_of(b)) ask(a, b, screen ? @"screen" : camera && mic ? @"camera and microphone" : camera ? @"camera" : @"microphone");
     else { cb->cancel(cb); REL(cb); } // A popup window has no place for the question.
     REL(f); REL(b);
     return 1;
@@ -84,7 +84,7 @@ static int CEF_CALLBACK on_prompt(cef_permission_handler_t *s, cef_browser_t *b,
     a.origin = str(origin);
     a.prompt = prompt;
     a.other = cb;
-    int shown = a.tab != 0;
+    int shown = a.tab || webapp_of(b);
     if (shown) ask(a, b, kind(want)); else REL(cb);
     REL(b);
     return shown;
@@ -106,3 +106,18 @@ cef_permission_handler_t *CEF_CALLBACK get_ask(cef_client_t *s) { return &g_ask;
 
 /// The answer of the user to one question.
 void vein_permit(uint32_t ident, int32_t allow) { POOL; answer(@(ident), allow != 0); }
+
+/// The question of a page in the window of a web app is a sheet on that window.
+void vein_ask(uint64_t page, uint32_t ident, const uint8_t *p, size_t n) {
+    POOL;
+    cef_browser_host_t *h = host_of(page);
+    if (!h) return;
+    cef_browser_t *b = h->get_browser(h);
+    NSAlert *a = [NSAlert new];
+    a.messageText = utf8(p, n);
+    // Return does not allow it: the user can type at the moment when the question comes.
+    [a addButtonWithTitle:@"Allow"].keyEquivalent = @"";
+    [a addButtonWithTitle:@"Don’t Allow"];
+    sheet_show(b, a, ^(bool ok) { answer(@(ident), ok); });
+    REL(b); REL(h);
+}

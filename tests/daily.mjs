@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { crx } from "./crx.mjs";
 
@@ -66,9 +67,9 @@ async function until(what, f, ms = 10000) {
 }
 
 const apps = [];
-async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = true) {
+async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = true, more = {}) {
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home, VEIN_TEST_STORE: `${site}/store/` } });
+  const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home, VEIN_TEST_STORE: `${site}/store/`, ...more } });
   const app = {
     p, home, out: "", err: "",
     done: new Promise((r) => p.on("exit", (code, signal) => r(code ?? signal))),
@@ -651,6 +652,54 @@ const checks = {
     assert.deepEqual(readdirSync(files), [good.id]);
     await app.quit();
     assert.deepEqual(readdirSync(files), []);
+  },
+
+  async "windows of web apps"() {
+    const app = await start(), local = site.replace("127.0.0.1", "localhost"), titles = async (a = app) => (await a.send("windows")).match(/^window .*/gm).map((w) => w.replace(/^window \S+ \S+ /, ""));
+    const make = (name, path, profile = 0) => {
+      const dir = join(app.home, `${name}.app/Contents`);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>VeinApp</key><dict><key>url</key><string>${site}${path}</string><key>scope</key><string>${site}/app</string><key>profile</key><integer>${profile}</integer></dict></dict></plist>`);
+      return pathToFileURL(join(dir, "..") + "/").href;
+    };
+    const notes = make("Notes", "/app/notes");
+    await app.send(`openurl ${notes}`);
+    await until("the window", async () => (await titles()).includes("T /app/notes"));
+    if (process.env.SHOTS) await app.send(`panel ${process.env.SHOTS}-app.png`);
+    // The same app again is the same window.
+    await app.send(`openurl ${notes}`); await sleep(300);
+    assert.deepEqual([(await titles()).length, await app.paths()], [2, ["/app/notes"]]);
+    // It has the actions for a page, and none for tabs.
+    await app.send("front T /app/notes");
+    assert.match(await app.send("menu File/New Tab"), /^not enabled/m);
+    await app.js("/app/notes", "window.old = 1"); await app.send("menu View/Reload Page");
+    await until("a new page", async () => (await app.js("/app/notes", "document.readyState + window.old")) === "completeundefined");
+    // A question of its page is a sheet on this window.
+    const asked = app.js("/app/notes", "Notification.requestPermission()");
+    await app.sheet(/127\.0\.0\.1:\d+ wants to send you notifications/); await app.send("button Allow");
+    assert.equal(await asked, "granted");
+    // Another site gets its name in the title.
+    await app.js("/app/notes", `location = "${local}/x", 1`);
+    await until("the name of the site", async () => (await titles()).includes("localhost — T /x"));
+    await app.send("menu File/Close Tab"); await until("one window", async () => (await titles()).length === 1);
+    await app.send("front");
+    // The app of a profile opens a link in a space with this profile.
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    const work = await until("the profile", () => app.state().profiles[0]?.id), home = app.state().spaces[0].id;
+    await app.open("/type");
+    await app.send("menu Spaces/Next Space"); await until("the first space", () => app.state().space === home);
+    await app.send(`openurl ${make("Mail", "/app/mail", work)}`);
+    await until("the window", async () => (await titles()).includes("T /app/mail"));
+    await app.js("/app/mail", `document.cookie = "app=1; path=/"; open("/next"), 1`);
+    await until("the link", async () => (await app.paths()).includes("/next"));
+    await until("the space", () => app.state().spaces.find((s) => s.id === app.state().space).profile === work);
+    assert.match(await app.js("/type", "document.cookie"), /app=1/);
+    await app.quit();
+    // An app that starts Vein opens without the window of the browser.
+    const next = await start(app.home, true, { VEIN_TEST_URL: notes });
+    await until("only the window of the app", async () => String(await titles(next)) === "T /app/notes");
+    assert.match(next.out, /^early 1$/m);
+    await next.quit();
   },
 
   async "sound of a tab"() {
