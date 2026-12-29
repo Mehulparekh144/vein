@@ -85,10 +85,11 @@ void fail_fill(cef_browser_t *b);
 NSString *crashed(int ident); // the address to load again, or nil
 void fail_forget(int ident);
 
-// sign.m
+// sheet.m
 int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const cef_string_t *origin, int proxy, const cef_string_t *host, int port,
                             const cef_string_t *realm, const cef_string_t *scheme, cef_auth_callback_t *cb);
-void sign_drop(int page);
+cef_jsdialog_handler_t *CEF_CALLBACK get_dialog(cef_client_t *s);
+void sheet_drop(int page);
 
 // block.m
 enum { EV_BLOCKED = 29 }; // how many requests of the page Vein stopped
