@@ -20,7 +20,7 @@ key cmd+l            edit-address
 key cmd+w            close-tab
 key cmd+shift+t      reopen-tab
 key cmd+d            pin-tab
-key cmd+g            new-group
+key cmd+alt+g        new-group
 key cmd+shift+n      new-space
 key ctrl+tab         next-tab
 key ctrl+shift+tab   previous-tab
@@ -32,12 +32,25 @@ key cmd+[            back
 key cmd+]            forward
 key cmd+shift+c      copy-address
 key cmd+,            edit-binds
+key cmd+f            find
+key cmd+g            find-next
+key cmd+shift+g      find-previous
+key cmd+=            zoom-in
+key cmd+shift+=      zoom-in
+key cmd+-            zoom-out
+key cmd+0            zoom-reset
+key cmd+p            print
+key cmd+shift+r      hard-reload
+key cmd+.            stop
+key cmd+alt+u        view-source
+key cmd+alt+i        devtools
 "#
 
 @derive(Copy, Eq, Show)
 pub enum Action {
     CommandBar, EditAddress, CloseTab, ReopenTab, PinTab, NewGroup, Ungroup, NewSpace, DeleteSpace, NextTab, PreviousTab
     NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds
+    Find, FindNext, FindPrevious, ZoomIn, ZoomOut, ZoomReset, Print, HardReload, Stop, ViewSource, DevTools
 }
 
 /// The names in the binds file. The command bar finds the same names.
@@ -48,6 +61,9 @@ pub fn actions() -> Vec<(str, Action)> {
         ("delete-space", .DeleteSpace), ("next-tab", .NextTab), ("previous-tab", .PreviousTab), ("next-space", .NextSpace)
         ("previous-space", .PreviousSpace), ("toggle-sidebar", .ToggleSidebar), ("reload", .Reload), ("back", .Back)
         ("forward", .Forward), ("copy-address", .CopyAddress), ("edit-binds", .EditBinds)
+        ("find", .Find), ("find-next", .FindNext), ("find-previous", .FindPrevious), ("zoom-in", .ZoomIn), ("zoom-out", .ZoomOut)
+        ("zoom-reset", .ZoomReset), ("print", .Print), ("hard-reload", .HardReload), ("stop", .Stop), ("view-source", .ViewSource)
+        ("devtools", .DevTools)
     ]
 }
 

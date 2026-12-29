@@ -107,7 +107,7 @@ priv fn has(s: str, low: str) -> bool {
 /// shortcut: `node.js` looks like an address, add a list of real domain endings if this annoys users.
 pub fn to_url(text: str) -> Option<str> {
     if text.contains(" ") { return .None }
-    for p in ["https://", "http://", "file://", "chrome://"] {
+    for p in ["https://", "http://", "file://", "chrome://", "view-source:"] {
         if text.starts_with(p) && text.len() > p.len() { return .Some(text.clone()) }
     }
     let end = text.len()
