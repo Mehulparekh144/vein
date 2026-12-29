@@ -21,7 +21,7 @@ static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent.
-enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_PICK = 41 };
+enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_ACTION = 40, EV_PICK };
 
 // Borrows the characters of `d`, which must live as long as the result.
 extern __typeof__(&cef_string_userfree_utf16_free) p_free;
@@ -56,6 +56,9 @@ cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The
 
 // tools.m
 cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);
+
+// shell.m
+void menu_bar(void);
 
 // drive.m
 void vein_drive(NSWindow *win, double shown);

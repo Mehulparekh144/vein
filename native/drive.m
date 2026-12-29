@@ -1,8 +1,8 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | move X Y | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
-//   popup ID ROWS | choose A/B | menushot FILE.png
+//   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
-// `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
+// `menu` and `dock` print the menu, or do one item. `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
 // `bar` presses cmd+t and prints the milliseconds until the command bar is on the screen.
 // It posts normal AppKit events, so a test uses the same path as a person.
 #import <AppKit/AppKit.h>
@@ -49,6 +49,8 @@ static bool take_item(NSMenuItem *i) {
 
 static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
     CGFloat w = 268, h = 0;
+    // An alternate item shows only while the user holds a key.
+    for (NSMenu *m in menus) for (NSMenuItem *i in m.itemArray) if (i.alternate || i.hidden) [m removeItem:i];
     for (NSMenu *m in menus) { CGFloat t = 44; for (NSMenuItem *i in m.itemArray) t += i.separatorItem ? 11 : 24; h = MAX(h, t); }
     NSBitmapImageRep *r = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:w * menus.count * 2 pixelsHigh:h * 2 bitsPerSample:8 samplesPerPixel:4
         hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
@@ -109,7 +111,7 @@ static void run(NSString *line) {
     if ([w[0] isEqualToString:@"key"]) {
         NSDictionary *codes = @{@"return": @36, @"tab": @48, @"escape": @53, @"delete": @51, @"left": @123, @"right": @124, @"down": @125, @"up": @126,
             @"t": @17, @"w": @13, @"l": @37, @"d": @2, @"g": @5, @"n": @45, @"s": @1, @"r": @15, @"[": @33, @"]": @30,
-            @"f": @3, @"=": @24, @"-": @27, @"0": @29, @"p": @35, @".": @47, @"u": @32, @"i": @34};
+            @"f": @3, @"=": @24, @"-": @27, @"0": @29, @"p": @35, @".": @47, @"u": @32, @"i": @34, @"a": @0, @"y": @16};
         NSArray<NSString *> *p = [rest componentsSeparatedByString:@"+"];
         NSEventModifierFlags m = 0;
         if ([p containsObject:@"cmd"]) m |= NSEventModifierFlagCommand;
@@ -147,10 +149,17 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"popup"]) {
         rest = [[[rest substringFromIndex:w[1].length + 1] stringByReplacingOccurrencesOfString:@"\\n" withString:@"\n"] stringByReplacingOccurrencesOfString:@"\\t" withString:@"\t"];
         vein_menu(w[1].longLongValue, (const uint8_t *)rest.UTF8String, strlen(rest.UTF8String), 100, 100);
+    } else if ([w[0] isEqualToString:@"menu"] || [w[0] isEqualToString:@"dock"]) {
+        g_menu = [w[0] isEqualToString:@"menu"] ? NSApp.mainMenu : [NSApp.delegate applicationDockMenu:NSApp];
+        [g_menu update];
+        for (NSMenuItem *i in g_menu.itemArray) [i.submenu update];
+        if (rest.length) printf("%s\n", take_item(item_at(g_menu, rest)) ? "done" : "not enabled"); else print_menu(g_menu, @"");
+    } else if ([w[0] isEqualToString:@"blur"]) {
+        [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:g_win];
     } else if ([w[0] isEqualToString:@"choose"]) {
         g_choice = rest;
     } else if ([w[0] isEqualToString:@"menushot"]) {
-        NSMutableArray *all = [NSMutableArray arrayWithObject:g_menu];
+        NSMutableArray *all = [NSMutableArray arrayWithArray:g_menu == NSApp.mainMenu ? @[] : @[g_menu]];
         for (NSMenuItem *i in g_menu.itemArray) if (i.submenu) { i.submenu.title = i.title; [all addObject:i.submenu]; }
         draw_menus(all, rest);
     } else if ([w[0] isEqualToString:@"bar"]) {

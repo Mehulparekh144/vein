@@ -1,0 +1,19 @@
+namespace vein
+
+test "the menu shows the user's shortcut" {
+    let text = menu_text(Binds.load("key cmd+shift+y close-tab"))
+    assert text.contains("File\tNew Tab\tcommand-bar\tcmd+t\n")
+    assert text.contains("File\tClose Tab\tclose-tab\tcmd+shift+y\n")
+    assert text.contains("Edit\tCopy\tcopy:\tcmd+c\n")
+}
+
+test "a user shortcut takes the shortcut of a macOS command" {
+    let text = menu_text(Binds.load("key cmd+m next-tab"))
+    assert text.contains("Window\tMinimize\tperformMiniaturize:\t\n")
+    assert text.contains("Window\tNext Tab\tnext-tab\tcmd+m\n")
+}
+
+test "each action of the menu exists" {
+    let shown = menu_text(Binds.load("")).split("\n")
+    assert shown.len() == menus().len()
+}

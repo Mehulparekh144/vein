@@ -26,6 +26,8 @@ pub extern service Web {
     fn edit(path: [u8]) = "vein_edit";
     /// The line format is in `native/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
     fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
+    /// Takes the rows of `menu_text()`. A chosen item sends event 40 with the action name as text.
+    fn menubar(rows: [u8]) = "vein_menubar";
     fn stop() = "vein_stop";
 }
 
@@ -71,6 +73,7 @@ pub fn App.sync(s: App) needs { Web } {
 pub fn App.use_binds(mut s: App) needs { Web, std.sys.Fs } {
     try { s.binds = load_binds(s.paths.binds)? } catch { std.sys.IoError { kind, .. } => s.problem = "Binds file: ${kind.message()}" }
     Web.chords(std.text.join([k.chord.name() for k in s.binds.keys], "\n"))
+    Web.menubar(menu_text(s.binds))
 }
 
 pub fn App.save(mut s: App) needs { std.sys.Fs } {
@@ -267,6 +270,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.live.forget(ev.tab)
             if s.b.tabs[i].place != Place.Pinned { s.b.close(ev.tab); s.sync(); s.touch(mut c) }
         }
+        40 => if Action.from_name(text) is .Some(a) { s.run(a, mut c) }
         _ => {}
     }
 }
