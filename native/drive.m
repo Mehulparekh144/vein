@@ -1,5 +1,5 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
+//   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX [DY] | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   download ID WHAT | permit ID ALLOW | sheet | show TAB PRIVATE URL | drop TAB
 //   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png | record ON | views | fullscreen | dropfile X Y FILE
@@ -239,7 +239,7 @@ static void run(NSString *line) {
                 windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:type.intValue != NSEventTypeMouseMoved pressure:0] atStart:NO];
     } else if ([w[0] isEqualToString:@"swipe"]) {
         // Two fingers on the trackpad. AppKit has no function that makes this event for a window, so the window goes in the private fields.
-        CGEventRef c = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, 0, w[3].intValue);
+        CGEventRef c = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, w.count > 4 ? w[4].intValue : 0, w[3].intValue);
         void (*place)(CGEventRef, CGPoint) = dlsym(RTLD_DEFAULT, "CGEventSetWindowLocation");
         CGEventSetIntegerValueField(c, (CGEventField)51, g_win.windowNumber);
         if (place) place(c, CGPointMake(w[1].doubleValue, w[2].doubleValue));

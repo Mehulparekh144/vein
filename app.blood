@@ -90,6 +90,7 @@ pub struct App {
     /// Counts the changes of the sidebar without motion.
     pub cuts: u64 = 0
     pub swipe: Swipe = Swipe {}
+    pub list: Scroll = Scroll {}
     pub note: Option<Note> = .None
     pub notes: u64 = 0
     /// The list of downloads is open.
@@ -120,7 +121,7 @@ pub struct App {
 pub enum Msg {
     Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Fold { id: u64 }, Space { id: u64 }
     Drag { row: Row, ev: ui.DragEvent }, Menu { of: Of }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
-    Peek { on: bool }, Swipe { dx: f32, at: u64 }, Quiet { n: u64 }, Shelf { open: bool }
+    Peek { on: bool }, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
     Live { msg: LiveMsg }
 }
@@ -205,6 +206,7 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
             let way = s.swipe.add(dx, at)
             if way != 0 { s.run(if way > 0 { .NextSpace } else { .PreviousSpace }, mut c) }
         }
+        .Scroll { dy } => s.list.y += dy
         .Quiet { n } => if s.note is .Some(x) { if x.n == n { s.note = .None } }
         .Shelf { open } => s.open_shelf(open)
         .Set { pane } => s.open_settings(pane)

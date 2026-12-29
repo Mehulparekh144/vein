@@ -13,12 +13,51 @@ pub const PIN_STEP: f32 = 50.0
 /// How far a new space comes from.
 priv const SHIFT: f32 = 28.0
 
+/// The position of the tab list. `v.scroll` keeps its own, so nothing can bring the active tab into view.
+/// shortcut: the list does not stretch at its ends as other macOS lists do. Use `v.scroll` again when it can scroll to a row.
+@derive(Copy)
+pub struct Scroll {
+    pub y: f32 = 0.0
+    /// The sum of all jumps to an active tab.
+    pub jumps: f32 = 0.0
+    /// The tab and the space of the last jump.
+    tab: u64 = 0, space: u64 = 0
+    /// The height of the window.
+    pub tall: f32 = 0.0
+}
+
+/// Brings a new active tab into view, with one more row above or below it, and keeps the list inside its ends.
+pub fn App.follow(mut s: App) {
+    if s.list.tall == 0.0 { return }
+    let rows = s.b.list()
+    let pins = (s.b.pins().len() + PINS - 1) / PINS
+    let line = !s.problem.is_empty() || !s.binds.errors.is_empty()
+    let room = s.list.tall - 174.0 - pins.to_f32() * PIN_STEP - (if line { 40.0 } else { 0.0 })
+    let was = s.list.y
+    let tab = s.b.active() ?? 0
+    // A row in the hand stays below the hand.
+    let free = if s.held is .Some(d) { d.done } else { true }
+    let fresh = free && (tab != s.list.tab || s.b.space != s.list.space)
+    if fresh {
+        if rows.find_index({ r => r == (Row.Tab { id: tab }) }) is .Some(i) {
+            let top = i.to_f32() * STEP
+            s.list.y = std.num.max(top + 2.0 * STEP - room, std.num.min(top - STEP, was))
+        }
+    }
+    s.list.y = std.num.max(0.0, std.num.min(s.list.y, rows.len().to_f32() * STEP + ROW - room))
+    if fresh {
+        if s.b.space == s.list.space { s.list.jumps += s.list.y - was }
+        s.list.tab = tab
+        s.list.space = s.b.space
+    }
+}
+
 /// Right click opens the menu. Middle click closes a tab.
 priv fn more(mut v: ui.View<Msg>, of: Of) {
     v.on_input({ move e => match e.kind {
         .Down { button: .Right, .. } => .Send(.Menu { of })
         .Down { button: .Middle, .. } => if of is .Tab { id } { .Send(.Close { id }) } else { .Pass }
-        _ => .Pass
+        _ => wheel(e)
     } })
 }
 
@@ -54,13 +93,20 @@ priv fn space(s: App, l: Look, mut v: ui.View<Msg>) {
         v.col("space", ui.Box { w: .Fixed { pt: IN }, h: .Fill, style: st }) { mut v =>
             pins(s, l, mut v)
             space_name(s, l, mut v)
-            v.scroll("tabs${s.b.space}", ui.Box { w: .Fill, h: .Fill, gap: 2.0 }) { mut v => list(s, l, mut v) }
+            // The list glides to the active tab. A wheel moves it at once.
+            let y = s.list.y - s.list.jumps + v.spring("jumps", s.list.jumps, motion.GLIDE)
+            v.list("tabs${s.b.space}", ui.Box { w: .Fill, h: .Fill }, ui.ListAt { first: 0, end: 1, anchor: 0, top: -y, sticky: .None, count: 1 }) { mut v => list(s, l, mut v) }
         }
     }
-    v.on_input({ move e => match e.kind {
-        .Wheel { dx, dy, precise } => if precise && std.f32.abs(dx) > std.f32.abs(dy) { .Send(.Swipe { dx, at: e.time_ns }) } else { .Pass }
+    v.on_input({ move e => wheel(e) })
+}
+
+/// Two fingers to the side change the space, up and down move the list. Only the row below the mouse gets the wheel, so `more` has this too.
+priv fn wheel(e: ui.InputEvent) -> ui.Reply<Msg> {
+    match e.kind {
+        .Wheel { dx, dy, precise } => if precise && std.f32.abs(dx) > std.f32.abs(dy) { .Send(.Swipe { dx, at: e.time_ns }) } else { .Send(.Scroll { dy }) }
         _ => .Pass
-    } })
+    }
 }
 
 priv fn navigation(s: App, l: Look, mut v: ui.View<Msg>) {
