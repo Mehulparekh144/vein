@@ -593,14 +593,25 @@ const checks = {
   },
 
   async "extension buttons"() {
-    const app = await start(), good = crx(probe), page = (x) => `chrome-extension://${good.id}/${x}`;
+    const app = await start(), good = crx(probe), page = (x) => `chrome-extension://${good.id}/${x}`, small = page("popup.html");
     shop[good.id] = good.file;
     await app.open("/store/item");
     await app.js("/store/item", `add("${good.id}"); 1`);
     await app.sheet(/Add “Probe”/);
     await app.send("button Add Extension");
     await until("the extension", () => app.state().extensions[0]);
-    const pick = async (item) => { await app.send(`choose ${item}`); await app.send(`${item === "Options" ? "" : "r"}click 22 106`); }, runs = (path) => app.js(path, "document.documentElement.dataset.probe");
+    const open = () => until("the popup", async () => (await app.paths()).includes(small) && /glass 1/.test(await app.send("views"))), closed = (glass = 0) => until("no popup", async () => !(await app.paths()).includes(small) && (await app.send("views")).includes(`glass ${glass}`));
+    // The button is below the address. The popup is as large as its page.
+    await app.send("click 22 106"); await open();
+    await until("its size", async () => (await app.js(small, "innerWidth + 'x' + innerHeight")) === "260x140");
+    assert.equal(await app.js(small, "chrome.runtime.sendMessage('hi')"), "worker hi");
+    if (process.env.SHOTS) { await sleep(400); await app.send(`shot ${process.env.SHOTS}-popup.png`); }
+    // It closes with a second click, with Escape, with a click at another place, with another tab, and when it wants to.
+    await app.send("click 22 106"); await closed();
+    await sleep(700);
+    for (const c of ["key escape", "click 150 600", "key cmd+t"]) { await app.send("click 22 106"); await open(); await app.send(c); await closed(+(c === "key cmd+t")); if (c === "key cmd+t") await app.send("key escape"); await sleep(700); }
+    await app.send("click 22 106"); await open(); await app.js(small, "setTimeout(close, 50), 1"); await closed();
+    const pick = async (item) => { await app.send(`choose ${item}`); await app.send("rclick 22 106"); }, runs = (path) => app.js(path, "document.documentElement.dataset.probe");
     await pick("Options");
     await until("the options page", () => app.state().tabs.some((t) => t.url === page("options.html") && t.title === "options"));
     // Off: it does not run in a new page. Then on again.

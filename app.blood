@@ -72,6 +72,8 @@ pub extern service Web {
     fn end_private() = "vein_end_private";
     /// 0 = turns the extension off, 1 = on, 2 = asks to remove it: event 51 with flag 2 is a yes. `who` = "id, name" with a tab character between them.
     fn extension(home: u64, who: [u8], what: u32) = "vein_extension";
+    /// Shows the small page of an extension at this point of the window, or closes it.
+    fn popup(url: [u8], home: u64, x: f32, y: f32, dark: u32) = "vein_popup";
     /// 1 = the user wants to clear the browsing data.
     fn stop() -> i32 = "vein_stop";
 }
@@ -268,7 +270,11 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Live { msg } => s.live_msg(move msg, mut c)
         .TurnShow => { let t = std.mem.take(mut s.turn) ?? return; t.shown = true; s.turn = .Some(move t) }
         .TurnEnd => s.end_turn()
-        .Pop { ix } => s.open_menu(.Extension { ix })
+        .Pop { ix } => {
+            let i = s.b.own_extensions().find_index({ x => x == ix }) ?? return
+            if s.b.extensions[ix].off || s.b.extensions[ix].popup.is_empty() { s.open_menu(.Extension { ix }); return }
+            Web.popup(s.b.extensions[ix].page(s.b.extensions[ix].popup), s.b.home(s.b.space), 8.0 + (i % EXTS).to_f32() * EXT, 96.0 + (i / EXTS + 1).to_f32() * EXT, s.bits & 1)
+        }
         .Part { x } => {
             let id = s.b.active() ?? return
             s.b.resize(id, (x - s.left()) / std.num.max(s.list.wide - s.left() - EDGE, 1.0))

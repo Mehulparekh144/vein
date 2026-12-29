@@ -358,7 +358,12 @@ static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b
     Page *p = page_with(b);
     p.closing = true;
     NSView *v = p.view;
-    if (p) dispatch_async(dispatch_get_main_queue(), ^{ [v removeFromSuperview]; });
+    popup_gone(b->get_identifier(b));
+    if (p) dispatch_async(dispatch_get_main_queue(), ^{
+        NSView *box = v.superview == g_host ? nil : v.superview; // of `vein_popup`
+        [v removeFromSuperview];
+        [box removeFromSuperview];
+    });
     REL(b);
     // 0 makes CEF close the whole window, which is right only for a popup.
     return v != nil;
@@ -379,7 +384,7 @@ static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b)
 }
 // ---- Handlers
 
-static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full, .on_loading_progress_change = on_progress, .on_status_message = on_status, .on_favicon_urlchange = on_icons, .on_console_message = on_console};
+static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full, .on_loading_progress_change = on_progress, .on_status_message = on_status, .on_favicon_urlchange = on_icons, .on_console_message = on_console, .on_auto_resize = on_size};
 static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loading, .on_load_error = on_error, .on_load_start = on_start};
 static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_before_popup = on_popup, .on_after_created = on_created, .do_close = on_do_close, .on_before_close = on_closed};
 static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return &g_display; }
@@ -412,6 +417,7 @@ cef_browser_host_t *host_under(NSView *v) {
 /// Gives the keyboard to the page on screen, or to the Blood UI.
 void vein_focus(int32_t page) {
     POOL;
+    popup_drop();
     g_typing = page;
     NSView *v = page ? g_pages[@(g_shown)].view : nil;
     if (!v) for (NSView *x in g_host.superview.subviews) if ([x isKindOfClass:NSClassFromString(@"UiMetalView")]) { v = x; break; }
@@ -420,20 +426,33 @@ void vein_focus(int32_t page) {
     if (h) { h->set_focus(h, page); REL(h); }
 }
 
+/// NULL = its profile is not ready.
+static cef_browser_t *make(NSView *in, NSString *url, uint64_t home) {
+    NSData *u = utf16(url);
+    cef_string_t cu = cstr(u);
+    cef_window_info_t wi = {.size = sizeof wi, .parent_view = (__bridge void *)in, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
+    wi.bounds = (cef_rect_t){0, 0, in.bounds.size.width, in.bounds.size.height};
+    cef_browser_settings_t bs = {.size = sizeof bs};
+    cef_request_context_t *context;
+    if (!context_of(home, &context)) return NULL;
+    // CEF takes one reference.
+    if (context) ADD(&context->base);
+    return p_create(&wi, &g_client, &cu, &bs, NULL, context);
+}
+
+cef_browser_t *popup_page(NSView *in, NSString *url, uint64_t home) {
+    cef_browser_t *b = make(in, url, home);
+    if (!b) return NULL;
+    Page *p = g_popups[@(b->get_identifier(b))] = page_new(b);
+    p.view = in.subviews.firstObject;
+    return b;
+}
+
 /// Opens the page of a tab on first use. False = its profile is not ready.
 static bool ensure(uint64_t tab, const uint8_t *url, size_t n, uint64_t home) {
     if (tab && !g_pages[@(tab)]) {
-        NSData *u = utf16(utf8(url, n));
-        cef_string_t cu = cstr(u);
-        cef_window_info_t wi = {.size = sizeof wi, .parent_view = (__bridge void *)g_host, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
-        wi.bounds = (cef_rect_t){0, 0, g_host.bounds.size.width, g_host.bounds.size.height};
-        cef_browser_settings_t bs = {.size = sizeof bs};
-        cef_request_context_t *context;
-        if (!context_of(home, &context)) return false;
-        // CEF takes one reference.
-        if (context) ADD(&context->base);
         g_creating = tab;
-        cef_browser_t *b = p_create(&wi, &g_client, &cu, &bs, NULL, context);
+        cef_browser_t *b = make(g_host, utf8(url, n), home);
         g_creating = 0;
         if (!b) return false;
         g_pages[@(tab)] = page_new(b);
