@@ -1,0 +1,48 @@
+/// The tabs of Vein for the extensions of Chrome. `native/serve.m` and `assets/helper` bring the questions.
+namespace vein
+
+/// `what` = "list", "open", "show" or "close". `back` = the new tab stays in the background.
+@derive(std.Json)
+priv struct Wish { what: str, tab: u64 = 0, url: str = "", back: bool = false }
+
+/// A space is a window for an extension.
+@derive(std.Json)
+pub struct ShownTab { pub tab: u64, pub window: u64, pub index: u64, pub active: bool, pub pinned: bool }
+
+/// `now` = the space that the profile used last. `made` = the new tab, 0 = none.
+@derive(std.Json)
+pub struct Served { pub now: u64, pub made: u64, pub tabs: Vec<ShownTab> }
+
+/// What the extensions of the profile `home` can know.
+pub fn Browser.served(b: Browser, home: u64, made: u64) -> Served {
+    let out = Served { now: 0, made, tabs: [] }
+    for s in b.spaces {
+        if b.home(s.id) != home { continue }
+        if out.now == 0 || s.id == b.space { out.now = s.id }
+        let n = 0u64
+        for t in b.tabs { if t.space == s.id { out.tabs.push(ShownTab { tab: t.id, window: s.id, index: n, active: s.active == .Some(t.id), pinned: t.place is .Pinned }); n += 1 } }
+    }
+    move out
+}
+
+/// Does what an extension of the profile `home` asks for. It cannot reach the tabs of another profile.
+pub fn App.serve(mut s: App, home: u64, n: u32, text: str, mut c: ui.Cmds<Msg>) needs { Web } {
+    let w = try { std.json.decode<Wish>(text)? } catch { std.json.Bad { .. } => return }
+    let list = s.b.served(home, 0)
+    let own = list.tabs.any({ t => t.tab == w.tab })
+    let made = 0u64
+    match w.what {
+        "open" => if list.now != 0 {
+            let was = (s.b.space, s.b.active())
+            s.b.space = list.now
+            made = s.b.open(w.url, w.url)
+            // A tab in the background loads when the user opens it.
+            if w.back { if was.1 is .Some(t) { s.b.activate(t) }; s.b.space = was.0 }
+        }
+        "show" => if own { s.b.activate(w.tab) }
+        "close" => if own { s.close(w.tab, mut c) }
+        _ => {}
+    }
+    if w.what != "list" { s.sync(); s.touch(mut c) }
+    Web.served(home, n, std.json.encode(s.b.served(home, made)))
+}

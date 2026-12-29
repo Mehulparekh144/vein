@@ -22,11 +22,15 @@ const page = {
 /// An extension that uses most parts of Chromium that an extension can use.
 const probe = {
   "manifest.json": `{ "manifest_version": 3, "name": "__MSG_name__", "version": "1.0", "default_locale": "en", /* a comment */
-    "permissions": ["storage", "history"], "host_permissions": ["http://127.0.0.1/*"], "action": { "default_popup": "popup.html" }, "options_page": "options.html",
+    "permissions": ["storage", "history", "scripting"], "host_permissions": ["http://127.0.0.1/*"], "action": { "default_popup": "popup.html" }, "options_page": "options.html",
     "update_url": "https://clients2.google.com/service/update2/crx", "icons": { "16": "icon.png", "128": "icon.png" },
     "background": { "service_worker": "sw.js" }, "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["page.js"] }] }`,
   "_locales/en/messages.json": `{ "Name": { "message": "Probe" } }`, "_metadata/verified_contents.json": "[]",
-  "sw.js": `chrome.runtime.onMessage.addListener((m, from, reply) => reply("worker " + m))`,
+  "sw.js": `chrome.runtime.onMessage.addListener((m, from, reply) => {
+    if (m !== "active") return reply("worker " + m);
+    chrome.tabs.query({ active: true, currentWindow: true }, (t) => reply(t[0].url));
+    return true;
+  })`,
   "page.js": `chrome.runtime.sendMessage("heard").then((x) => (document.documentElement.dataset.probe = x))`,
   "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><p>Popup of Probe`, "options.html": "<title>options</title>", "icon.png": readFileSync(new URL("../assets/mark.png", import.meta.url)),
 };
@@ -637,6 +641,41 @@ const checks = {
     assert.deepEqual(readdirSync(files), [good.id]);
     await app.quit();
     assert.deepEqual(readdirSync(files), []);
+  },
+
+  async "extension questions"() {
+    const app = await start(), good = crx(probe), options = `chrome-extension://${good.id}/options.html`, helper = "chrome-extension://hdfkocfkpnncbooajhgojbklmmocjice/page.html";
+    /// The answer to an extension. It has the numbers of Chromium, and no address and no title.
+    const ask = async (wish) => JSON.parse(await app.js(options, `chrome.runtime.sendMessage("hdfkocfkpnncbooajhgojbklmmocjice", ${JSON.stringify(wish)}).then((x) => JSON.stringify(x))`));
+    const url = (id) => app.js(options, `chrome.tabs.get(${id}).then((t) => t.url.replace("${site}", ""))`), urls = async (x) => Promise.all(x.list.map((t) => url(t.id)));
+    shop[good.id] = good.file;
+    await app.open("/store/item"); await app.js("/store/item", `add("${good.id}"); 1`);
+    await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
+    await until("the extension", () => app.state().extensions[0]);
+    const home = app.state().space;
+    // A tab of another profile stays unknown, and so does a private tab.
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    await until("the profile", () => app.state().profiles[0]);
+    await app.open("/new");
+    await app.send("menu File/New Private Space"); await app.open("/child");
+    await app.send("menu Spaces/Next Space"); await until("the first space", () => app.state().space === home);
+    await app.send("choose Options"); await app.send("rclick 22 106");
+    await until("the options page", async () => (await app.paths()).includes(options));
+    const x = await until("the answer", async () => { const x = await ask({ what: "list" }); return x.list?.length === 2 && x; });
+    assert.deepEqual([x.now, await urls(x), x.list.map((t) => [t.window, t.index, t.active, t.pinned, Object.keys(t).length])], [home, ["/store/item", options], [[home, 0, false, false, 5], [home, 1, true, false, 5]]]);
+    // It opens, shows and closes tabs, but no file and no page of another extension.
+    const made = (await ask({ what: "open", url: `${site}/next` })).made;
+    await until("the new tab", async () => (await url(made)) === "/next");
+    assert.match((await ask({ what: "open", url: "file:///etc/hosts" })).error, /does not open file: pages/);
+    assert.match((await ask({ what: "open", url: `chrome-extension://${"a".repeat(32)}/x` })).error, /does not open/);
+    assert.equal((await ask({ what: "show", tab: x.list[0].id })).list.find((t) => t.active).id, x.list[0].id);
+    assert.deepEqual((await ask({ what: "close", tab: made })).list.map((t) => t.id), x.list.map((t) => t.id));
+    // The helper answers after a restart too. Another page cannot use it.
+    assert.equal(await app.js("/store/item", "typeof chrome.runtime?.sendMessage"), "undefined");
+    await app.quit();
+    const next = await start(app.home);
+    await until("the helper", async () => (await next.js(helper, "typeof heard")) === "function");
+    await next.quit();
   },
 
   async "two copies"() {

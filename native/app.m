@@ -165,6 +165,12 @@ static void CEF_CALLBACK on_arguments(cef_app_t *s, const cef_string_t *process,
     NSData *all = utf16(more.length ? [NSString stringWithFormat:@"%@,%@", more, QUIET] : QUIET);
     cef_string_t value = cstr(all);
     line->append_switch_with_value(line, &name, &value);
+    // The helper is a part of Vein, so each start takes it from the app.
+    d = utf16(@"load-extension");
+    name = cstr(d);
+    all = utf16(helper_dir());
+    value = cstr(all);
+    line->append_switch_with_value(line, &name, &value);
     REL(line);
 }
 
