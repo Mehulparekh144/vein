@@ -1,4 +1,4 @@
-// The parts of a Mac app around the window: native menus.
+// The parts of a Mac app around the window: context menus, the menu bar and the Dock menu.
 #import "vein.h"
 
 @interface MenuPick : NSObject
@@ -42,4 +42,83 @@ void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y) {
         NSPoint at = v ? NSMakePoint(x, v.bounds.size.height - y) : NSEvent.mouseLocation;
         if (![menu popUpMenuPositioningItem:nil atLocation:at inView:v]) push(EV_PICK, id, UINT32_MAX, nil);
     }];
+}
+
+// ---- The menu bar and the Dock menu
+
+static NSString *g_rows;
+static NSMenu *g_dock;
+
+// The Blood UI makes the application delegate.
+@interface UiAppDelegate : NSObject
+@end
+@interface UiAppDelegate (Vein)
+@end
+@implementation UiAppDelegate (Vein)
+- (NSMenu *)applicationDockMenu:(NSApplication *)app { return g_dock; }
+
+- (BOOL)in_popup { return NSApp.keyWindow && NSApp.keyWindow != g_host.window; }
+// A sign-in popup or the developer tools have the keyboard: only Close Tab works, and it closes that window.
+- (BOOL)validateMenuItem:(NSMenuItem *)item { return item.action != @selector(run:) || !self.in_popup || [item.representedObject isEqual:@"close-tab"]; }
+- (void)run:(NSMenuItem *)item {
+    if (self.in_popup) { [NSApp.keyWindow performClose:nil]; return; }
+    // The Dock menu does not activate the app.
+    [NSApp activate];
+    [g_host.window makeKeyAndOrderFront:nil];
+    push(EV_ACTION, 0, 0, item.representedObject);
+}
+@end
+
+static void set_key(NSMenuItem *item, NSString *chord) {
+    static NSDictionary *names;
+    if (!names) names = @{@"tab": @"\t", @"return": @"\r", @"escape": @"\x1b", @"space": @" ", @"delete": @"\b",
+                          @"left": @"\uF702", @"right": @"\uF703", @"down": @"\uF701", @"up": @"\uF700"};
+    NSArray<NSString *> *p = [chord componentsSeparatedByString:@"+"];
+    // The binds file names the character that the user types, on each keyboard layout.
+    item.allowsAutomaticKeyEquivalentLocalization = NO;
+    item.keyEquivalent = names[p.lastObject] ?: p.lastObject;
+    item.keyEquivalentModifierMask = ([p containsObject:@"cmd"] ? NSEventModifierFlagCommand : 0) | ([p containsObject:@"ctrl"] ? NSEventModifierFlagControl : 0)
+        | ([p containsObject:@"alt"] ? NSEventModifierFlagOption : 0) | ([p containsObject:@"shift"] ? NSEventModifierFlagShift : 0);
+}
+
+void menu_bar(void) {
+    NSMenu *old = NSApp.mainMenu, *bar = [NSMenu new];
+    g_dock = [NSMenu new];
+    for (NSString *line in [g_rows componentsSeparatedByString:@"\n"]) {
+        NSArray<NSString *> *f = [line componentsSeparatedByString:@"\t"];
+        if (f.count != 4) continue;
+        NSMenu *menu = [f[0] isEqualToString:@"Dock"] ? g_dock : [bar itemWithTitle:f[0]].submenu;
+        if (!menu) {
+            // The Blood UI knows the Edit menu by its object: a text field gets ⌘C before that menu does. So use the same objects again.
+            for (NSMenuItem *i in old.itemArray) if ([i.submenu.title isEqualToString:f[0]]) { menu = i.submenu; i.submenu = nil; }
+            [menu removeAllItems];
+            if (!menu) menu = [[NSMenu alloc] initWithTitle:f[0]];
+            [bar addItemWithTitle:f[0] action:nil keyEquivalent:@""].submenu = menu;
+        }
+        if ([f[1] isEqualToString:@"-"]) {
+            // The rows between two lines can be missing.
+            if (!menu.itemArray.lastObject.separatorItem) [menu addItem:NSMenuItem.separatorItem];
+            continue;
+        }
+        bool command = [f[2] hasSuffix:@":"];
+        NSMenuItem *item = [menu addItemWithTitle:f[1] action:command ? NSSelectorFromString(f[2]) : @selector(run:) keyEquivalent:@""];
+        if (!command) { item.target = (id)NSApp.delegate; item.representedObject = f[2]; }
+        if ([f[2] isEqualToString:@"services:"]) item.submenu = NSApp.servicesMenu = [NSMenu new];
+        set_key(item, f[3]);
+    }
+    for (NSMenuItem *top in bar.itemArray)
+        if (top.submenu.itemArray.lastObject.separatorItem) [top.submenu removeItemAtIndex:top.submenu.numberOfItems - 1];
+    NSApp.mainMenu = bar;
+    NSApp.windowsMenu = [bar itemWithTitle:@"Window"].submenu;
+    NSApp.helpMenu = [bar itemWithTitle:@"Help"].submenu;
+}
+
+/// Makes the menu bar from the rows of `menu_text()`.
+void vein_menubar(const uint8_t *p, size_t n) {
+    POOL;
+    NSString *rows = utf8(p, n);
+    if (g_ready && [rows isEqualToString:g_rows]) return;
+    g_rows = rows;
+    // The Blood UI makes its own menu bar with the first window, so `vein_start` calls this again.
+    if (g_ready) menu_bar();
 }

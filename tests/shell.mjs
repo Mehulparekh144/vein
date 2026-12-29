@@ -20,6 +20,8 @@ async function until(what, f) {
     await sleep(20);
   }
 }
+const binds = (text) => { mkdirSync(join(home, ".config/vein"), { recursive: true }); writeFileSync(join(home, ".config/vein/binds"), text); };
+const count = (text, re) => (text.match(re) ?? []).length;
 const state = () => JSON.parse(readFileSync(join(home, "Library/Application Support/Vein/session.json"), "utf8"));
 
 function start(...args) {
@@ -50,6 +52,7 @@ const plist = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", 
 assert.equal(readFileSync(`${res}Resources/${plist.CFBundleIconFile}.icns`).subarray(0, 4).toString(), "icns");
 assert.equal(readFileSync(`${res}Resources/mark.rgba`).length, 256 * 256 * 4);
 
+binds("key cmd+shift+y close-tab\n");
 let app = start();
 try {
   await app.line(/ready/);
@@ -66,6 +69,39 @@ try {
   await app.send("choose Close Tab");
   out = await app.send(`popup 9 ${rows}`);
   assert.deepEqual(out.match(/event 41 .*/g), ["event 41 9 4294967295 "]);
+
+  // Menu bar: the items, the user's shortcut, and no item for an action that does not exist.
+  let menu = await app.send("menu");
+  for (const item of ["Vein/Settings…|⌘,|", "Vein/Quit Vein|⌘Q|", "File/New Tab|⌘T|", "File/Close Tab|⇧⌘Y|", "Edit/Copy|⌘C|", "Edit/Find…|⌘F|", "Spaces/Next Space|⌥⌘→|", "Window/Minimize|⌘M|", "Help/Keyboard Shortcuts||"])
+    assert.ok(menu.includes(`item ${item}`), item);
+  assert.doesNotMatch(menu, /\|⌘W\|/);
+  if (pics) await app.send(`menushot ${join(pics, "menu-bar.png")}`);
+
+  // An item runs its action once. A shortcut runs it once too, and the menu does not see the key.
+  out = await app.send("menu File/New Tab");
+  assert.match(out, /^done$/m);
+  assert.equal(count(out, /event 40 0 0 command-bar/g), 1);
+  // ⌘A goes to the text field, so the second text replaces the first.
+  await app.send("text wrong");
+  await app.send("key cmd+a");
+  await app.send("text 127.0.0.1:1/from-menu");
+  await app.send("key return");
+  await until("tab from the menu", () => state().tabs.length === 1 && state().tabs[0].url.endsWith("127.0.0.1:1/from-menu"));
+  await app.send("key cmd+shift+y");
+  await until("close by shortcut", () => state().tabs.length === 0);
+  assert.equal(count(app.out(), /event 4 .*cmd\+shift\+y/g), 1);
+  assert.equal(count(app.out(), /event 40 /g), 1);
+
+  // The Dock menu. It brings the window to the front, so Vein reads the changed binds file, and the menu shows the new shortcut.
+  binds("key cmd+shift+u close-tab\n");
+  await app.send("blur");
+  assert.match(await app.send("dock"), /item New Tab\|\|.*\nitem New Space…\|\|/);
+  out = await app.send("dock New Space…");
+  assert.equal(count(out, /event 40 0 0 new-space/g), 1);
+  await app.send("text Play");
+  await app.send("key return");
+  await until("space from the Dock", () => state().spaces.at(-1).name === "Play");
+  assert.ok((await app.send("menu")).includes("item File/Close Tab|⇧⌘U|"));
 
   await app.quit();
   console.log("shell: ok");

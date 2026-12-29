@@ -157,6 +157,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     g_left = left;
     layout();
     g_ready = true;
+    menu_bar();
     on_schedule(NULL, 0);
     if (getenv("VEIN_TEST")) vein_drive(win, shown);
     return 1;
