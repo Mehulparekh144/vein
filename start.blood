@@ -30,17 +30,18 @@ pub fn start(s: App, l: Look, mut v: ui.View<Msg>) {
                 if private { v.text("sub2", "Your downloads stay, and sites can still see you.", b) }
             }
             v.spacer("c", .Hug, .Fixed { pt: 26.0 })
-            row(mut v, l, "open", "magnifyingglass", "Search or open a page", if fresh { "An address, a search, an open tab or a command" } else { "" }, s.binds.keys_of(.CommandBar), .Do { action: .CommandBar })
-            if private { row(mut v, l, "leave", "trash", "Delete this space and its tabs", "", s.binds.keys_of(.DeleteSpace), .Do { action: .DeleteSpace }) } else {
-                row(mut v, l, "words", "text.word.spacing", "Quick words", if fresh { "gh torvalds/linux opens that page on GitHub" } else { "" }, "", .Set { pane: .Some(.Words) })
-                row(mut v, l, "space", "square.stack.3d.up.fill", "New space", if fresh { "Work and home get their own tabs and color" } else { "" }, s.binds.keys_of(.NewSpace), .Do { action: .NewSpace })
+            row(mut v, l, "open", "magnifyingglass", ("Search or open a page", if fresh { "An address, a search, an open tab or a command" } else { "" }), s.binds.keys_of(.CommandBar), .Do { action: .CommandBar })
+            if private { row(mut v, l, "leave", "trash", ("Delete this space and its tabs", ""), s.binds.keys_of(.DeleteSpace), .Do { action: .DeleteSpace }) } else {
+                row(mut v, l, "words", "text.word.spacing", ("Quick words", if fresh { "gh torvalds/linux opens that page on GitHub" } else { "" }), "", .Set { pane: .Some(.Words) })
+                row(mut v, l, "space", "square.stack.3d.up.fill", ("New space", if fresh { "Work and home get their own tabs and color" } else { "" }), s.binds.keys_of(.NewSpace), .Do { action: .NewSpace })
             }
         }
     }
 }
 
-priv fn row(mut v: ui.View<Msg>, l: Look, key: str, icon: str, title: str, note: str, keys: str, move msg: Msg) {
+priv fn row(mut v: ui.View<Msg>, l: Look, key: str, icon: str, words: (str, str), keys: str, move msg: Msg) {
     let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.06)), pressed_bg: .Some(l.fill(0.1)), radius: 14.0, squircle: true })
+    let (title, note) = words
     let big = !note.is_empty()
     v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: if big { 58.0 } else { 42.0 } }, gap: 12.0, align: .Center, style: st, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         v.on_click(move msg)
