@@ -53,6 +53,10 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
     let l = s.look()
     let open = v.spring("side${s.cuts}", if s.side { 1.0 } else { 0.0 }, motion.GLIDE)
     let peek = v.spring("peek${s.cuts}", if s.peek { 1.0 } else { 0.0 }, motion.GLIDE)
+    // Where the pages start, and the edges of the active one.
+    let left = EDGE + (SIDE_W - EDGE) * open
+    let pair = s.b.split_of(s.b.active() ?? 0)
+    let (from, to) = s.active_page(left, v.vp().w)
     let wash = v.style(ui.Style { bg: .Some(l.wash), animate: true })
     v.stack("app", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         v.rect("wash", ui.Box { w: .Fill, h: .Fill, style: wash })
@@ -65,17 +69,56 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
                 let none = s.b.active() is .None
                 let bare = if l.dark { l.fill(0.05) } else { l.field(false) }
                 let card = v.style(ui.Style { bg: .Some(if none { bare } else { l.card() }), radius: l.page_r, squircle: true, shadow_blur: 14.0, shadow_dy: 2.0, shadow_alpha: if none { 0.0 } else if l.dark { 0.38 } else { 0.16 } })
+                if pair is .Some(p) {
+                    v.row("pair", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                        v.rect("left", ui.Box { w: .Fixed { pt: std.f32.round((v.vp().w - left - 2.0 * EDGE) * p.part) }, h: .Fill, style: card })
+                        divider(l, mut v)
+                        v.rect("right", ui.Box { w: .Fill, h: .Fill, style: card })
+                    }
+                    return
+                }
                 v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v => if none { start(s, l, mut v) } }
             }
         }
         if !s.side { edge(mut v) }
         if peek < 0.004 { held(s, l, mut v) }
-        over_page(s, l, EDGE + (SIDE_W - EDGE) * open, mut v)
+        if pair is .Some(_) { ring(l, from, to, mut v) }
+        over_page(s, l, from, to, mut v)
         if peek > 0.004 { above(s, l, peek, mut v) }
-        panels(s, l, EDGE + (SIDE_W - EDGE) * open, mut v)
+        panels(s, l, from, to, mut v)
         if s.bar is .Some(bar) { command_bar(s, bar, l, mut v) }
         if s.set is .Some(pane) { settings(s, pane, l, mut v) }
         if s.turn is .Some(t) { if t.shown { switcher(s, t, l, mut v) } }
+    }
+}
+
+/// The left and right edges of the active page.
+pub fn App.active_page(s: App, left: f32, w: f32) -> (f32, f32) {
+    let id = s.b.active() ?? 0
+    let .Some(p) = s.b.split_of(id) else { return (left, w - EDGE) }
+    let mid = left + std.f32.round((w - left - 2.0 * EDGE) * p.part)
+    if p.left == id { (left, mid) } else { (mid + EDGE, w - EDGE) }
+}
+
+/// The line between two pages. A drag moves it.
+priv fn divider(l: Look, mut v: ui.View<Msg>) {
+    let over = v.hover_within(v.scope_id().child("divider"))
+    v.col("divider", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.on_drag({ ev => .Some(.Part { x: ev.x }) })
+        let st = v.style(ui.Style { bg: .Some(l.fill(if over { 0.5 } else { 0.2 })), radius: 1.5, animate: true })
+        v.rect("grip", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fixed { pt: if over { 56.0 } else { 36.0 } }, style: st })
+        v.decorative()
+    }
+}
+
+/// Shows which of two pages has the keyboard. It flows from one to the other.
+priv fn ring(l: Look, from: f32, to: f32, mut v: ui.View<Msg>) {
+    let (a, b) = (v.spring("ring-a", from, motion.LEAD), v.spring("ring-b", to, motion.LEAD))
+    let clear = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("ring", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: a, top: EDGE, right: v.vp().w - b, bottom: EDGE } }) { mut v =>
+        let st = v.style(ui.Style { overlay: true, blocks_input: false, border_w: 2.0, border: .Some(l.accent), radius: l.page_r, squircle: true, fade_enter: true, fade_exit: true })
+        v.rect("r", ui.Box { w: .Fill, h: .Fill, style: st })
+        v.decorative()
     }
 }
 

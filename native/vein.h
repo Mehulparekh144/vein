@@ -19,11 +19,11 @@ static inline int CEF_CALLBACK ref_no(cef_base_ref_counted_t *s) { return 0; }
 static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 #define BASE(T) {sizeof(T), ref_add, ref_no, ref_no, ref_yes}
 
-enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_ACTION = 40, EV_PICK, EV_URL, EV_CHORD, EV_UPDATE, EV_FULL, EV_SWITCH };
+enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_ACTION = 40, EV_PICK, EV_URL, EV_CHORD, EV_UPDATE, EV_FULL, EV_SWITCH, EV_FOCUS };
 enum { FROM_PRIVATE = 2 }; // EV_OPEN and EV_SEARCH. EV_OPEN also has 1 = in the background, and from bit 2 the CEF identifier of a page that waits for `vein_adopt`.
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent. EV_SEARCH: the selected text. EV_UPDATE: the version of a newer Chromium.
-// EV_ADDRESS: 1 = the site did not open, 2 = the certificate proves the site. EV_FULL: the page fills the screen. EV_SWITCH: the user let go of the keys, 1 = pressed Escape.
+// EV_ADDRESS: 1 = the site did not open, 2 = the certificate proves the site. EV_FULL: the page fills the screen. EV_SWITCH: the user let go of the keys, 1 = pressed Escape. EV_FOCUS: the user went to the page beside the active one.
 
 extern __typeof__(&cef_string_userfree_utf16_free) p_free;
 // Borrows the characters of `d`, which must live as long as the result.
@@ -64,6 +64,8 @@ void CEF_CALLBACK on_icons(cef_display_handler_t *s, cef_browser_t *b, cef_strin
 extern int g_live;       // open pages and popups
 void layout(void);
 void slide(float seconds); // `layout` with motion
+void place_pages(void);           // gives the pages on screen their size in the container
+cef_browser_host_t *host_under(NSView *v); // the page that has this view, same rules as `host_of`
 void drop_all(void);
 uint64_t tab_of(cef_browser_t *b);
 bool is_private(cef_browser_t *b); // true for its popups too
@@ -77,7 +79,6 @@ void open_link(cef_browser_t *b, NSString *url, bool back); // in a new tab
 void page_unused(int ident); // the address of the page is only a file
 void page_done(int ident); // closes a page that waited for its downloads
 cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The caller releases it.
-cef_browser_host_t *shown_host(void);      // The page on screen, same rules.
 
 // tools.m
 enum { EV_MUTE = 28 }; // 1 = the page has no sound

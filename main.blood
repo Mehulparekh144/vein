@@ -35,7 +35,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
                 lit = s.bits
                 let _ = r.with_window(ui.app.MAIN, { mut w => glass(mut w, lit) })
             }
-            if r.window(ui.app.MAIN) is .Some(i) { if i.h != s.list.tall { s.list.tall = i.h; s.follow(); r.invalidate(ui.app.MAIN) } }
+            if r.window(ui.app.MAIN) is .Some(i) { s.list.wide = i.w; if i.h != s.list.tall { s.list.tall = i.h; s.follow(); r.invalidate(ui.app.MAIN) } }
             let now = if r.window(ui.app.MAIN) is .Some(i) { s.panel(ui.Size { w: i.w, h: i.h }) } else { PANEL_NONE }
             if now != bar || relit { bar = now; Web.glass(0, bar.x, bar.y, bar.w, bar.h, BAR_RADIUS, s.bits & 1) }
             let list = s.glass()

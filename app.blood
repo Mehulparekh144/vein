@@ -11,6 +11,10 @@ pub extern service Web {
     fn turn() = "vein_turn";
     fn poll(mut ev: WebEvent, mut buf: [u8]) -> i32 = "vein_poll";
     fn show(tab: u64, url: [u8], private: i32) = "vein_show";
+    /// Moves the line between the two pages.
+    fn part(part: f32) = "vein_part";
+    /// The tab that the next `show` puts beside its own. 0 = none. `part` = the width of the left page.
+    fn beside(tab: u64, url: [u8], private: i32, right: i32, part: f32) = "vein_beside";
     /// 1 = the page that a script opened still waits for its tab.
     fn waits(page: u32) -> i32 = "vein_waits";
     fn adopt(tab: u64, page: u32) = "vein_adopt";
@@ -64,7 +68,7 @@ pub extern service Web {
 }
 
 @derive(Copy, Eq)
-pub enum Ask { Open, Edit, Group { tab: u64 }, Space, Rename { of: Of }, In { group: u64 } }
+pub enum Ask { Open, Edit, Group { tab: u64 }, Space, Rename { of: Of }, In { group: u64 }, Beside }
 
 pub struct Bar { pub ask: Ask, pub field: ui.TextField, pub hits: Vec<Hit> = [], pub pick: u64 = 0 }
 
@@ -141,7 +145,7 @@ pub enum Msg {
     Peek { on: bool }, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
     Live { msg: LiveMsg }
-    TurnShow, TurnEnd
+    TurnShow, TurnEnd, Part { x: f32 }
 }
 
 pub const SIDE_W: f32 = 248.0
@@ -152,7 +156,14 @@ pub fn field_id() -> ui.Id { ui.key("app").child("bar").child("mid").child("pane
 /// Tells Chromium which tab to show.
 pub fn App.sync(s: App) needs { Web } {
     match s.b.active() {
-        .Some(id) => Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url, if s.b.is_private(s.b.space) { 1 } else { 0 })
+        .Some(id) => {
+            let private: i32 = if s.b.is_private(s.b.space) { 1 } else { 0 }
+            if s.b.split_of(id) is .Some(p) {
+                let o = p.other(id)
+                Web.beside(o, s.b.tabs[s.b.tab_ix(o) ?? 0].url, private, if p.right == o { 1 } else { 0 }, p.part)
+            } else { Web.beside(0, "", 0, 0, 0.0) }
+            Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url, private)
+        }
         .None => Web.show(0, "", 0)
     }
 }
@@ -241,6 +252,12 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Live { msg } => s.live_msg(move msg, mut c)
         .TurnShow => { let t = std.mem.take(mut s.turn) ?? return; t.shown = true; s.turn = .Some(move t) }
         .TurnEnd => s.end_turn()
+        .Part { x } => {
+            let id = s.b.active() ?? return
+            s.b.resize(id, (x - s.left()) / std.num.max(s.list.wide - s.left() - EDGE, 1.0))
+            if s.b.split_of(id) is .Some(p) { Web.part(p.part) }
+            s.touch(mut c)
+        }
     }
 }
 
@@ -270,7 +287,7 @@ pub fn App.ask(mut s: App, ask: Ask, text: str, mut c: ui.Cmds<Msg>) needs { Web
 pub fn App.hits(s: App, bar: Bar) -> Vec<Hit> {
     let text = bar.field.value.trim()
     match bar.ask {
-        .Open | .Edit | .In { .. } => suggest(s.b, s.past, s.binds, text)
+        .Open | .Edit | .In { .. } | .Beside => suggest(s.b, s.past, s.binds, text)
         .Space => [Hit { title: if text.is_empty() { "Type a name for the space" } else { "New space $text" }, detail: ""
             act: if text.is_empty() { .Nothing } else { .NewSpace { name: text.clone() } } }]
         .Rename { .. } => [Hit { title: if text.is_empty() { "Type a new name" } else { "Rename to $text" }, detail: "", act: if text.is_empty() { .Nothing } else { .Rename { name: text.clone() } } }]
@@ -294,13 +311,18 @@ priv fn App.enter(mut s: App, mut c: ui.Cmds<Msg>) needs { Web } {
         .Nothing => { s.bar = .Some(move bar); return }
         .Go { url } => match s.b.active() {
             .Some(id) if edit => { Web.go(id, url); Web.focus(1) }
-            _ => {
+            was => {
                 let id = s.b.open(url, url)
+                if bar.ask is .Beside { s.b.split(was ?? 0, id) }
                 if bar.ask is .In { group } { s.b.put(id, .Group { id: group }) }
                 s.sync()
             }
         }
-        .Show { tab } => { s.b.activate(tab); s.sync() }
+        .Show { tab } => {
+            if bar.ask is .Beside { s.b.split(s.b.active() ?? 0, tab) }
+            s.b.activate(tab)
+            s.sync()
+        }
         .Run { action } => { s.dismiss(); s.run(action, mut c) }
         .Join { group } => { s.b.put(tab, .Group { id: group }); s.dismiss() }
         .Rename { name } => { if bar.ask is .Rename { of } { s.rename(of, name) }; s.dismiss() }
@@ -351,6 +373,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .CloseTab => if s.bar is .Some(_) { s.dismiss() } else if s.set is .Some(_) { s.open_settings(.None) } else if id != 0 { s.close(id, mut c) }
         .ReopenTab => { let _ = s.b.reopen(); s.sync() }
         .PinTab => if at is .Some(i) { s.b.put(id, if s.b.tabs[i].place == Place.Pinned { .Loose } else { .Pinned }) }
+        .SplitView => if s.b.split_of(id) is .Some(_) { s.b.unsplit(id); s.sync() } else if id != 0 { s.ask(.Beside, "", mut c) }
         .NewGroup => s.ask(.Group { tab: id }, "", mut c)
         .Ungroup => if at is .Some(i) { if s.b.tabs[i].place is .Group { id: g } { s.b.ungroup(g) } }
         .NewSpace => s.ask(.Space, "", mut c)
@@ -442,6 +465,8 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             .Some(a) => { s.end_turn(); s.run(a, mut c) }
             .None => {}
         } }
+        // The user clicked in the page beside this one.
+        47 => if at is .Some(_) { s.b.activate(ev.tab); s.sync(); s.touch(mut c) }
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }

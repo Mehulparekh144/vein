@@ -381,6 +381,67 @@ const checks = {
     await app.quit();
   },
 
+  async "split view"() {
+    let app = await start();
+    const [one, two] = [Number(await app.open("/type")), Number(await app.open("/next"))];
+    const shown = (id) => until(`tab ${id}`, () => app.state().spaces[0].active === id);
+    const wide = (path, w) => until(`${path} is ${w} wide`, async () => Math.abs((await app.js(path, "document.visibilityState === 'visible' ? innerWidth : 0")) - w) < 4);
+    const look = () => app.send("move 100 600");
+    // The command bar opens an address beside the page. The space between the pages has 8 points.
+    await app.send("key ctrl+shift+=");
+    await app.send(`text ${site}/full`);
+    await app.send("key return");
+    await wide("/next", 508);
+    await wide("/full", 508);
+    const three = (await until("the pair", () => app.state().splits[0])).right;
+    assert.deepEqual([app.state().splits[0].left, app.state().spaces[0].active], [two, three]);
+    // A click goes to the page below the mouse, and that tab becomes the active one.
+    await app.js("/next", "n = 0; onclick = (e) => (n = e.clientX); 1");
+    await app.send("click 500 400");
+    await shown(two);
+    assert.equal(await app.js("/next", "n"), 252);
+    await app.js("/full", "onclick = (e) => (window.x = e.clientX); 1");
+    await app.send("click 1000 400");
+    await shown(three);
+    assert.equal(await app.js("/full", "x"), 1000 - 248 - 516);
+    if (process.env.SHOTS) { for (let i = 0; i < 12; i++) await app.send(`move 100 ${600 + (i % 2)}`); await app.send(`shot ${process.env.SHOTS}-split.png`); }
+    // The line between them moves.
+    await look();
+    for (const c of ["press 760 400", "drag 700 400", "drag 560 400", "release 560 400"]) await app.send(c);
+    await wide("/next", 310);
+    await wide("/full", 1016 - 310);
+    // A video fills the whole window, not only its half.
+    await app.js("/full", `d.requestFullscreen().then(() => 1)`);
+    await wide("/full", 1280);
+    await app.send("key escape");
+    await wide("/full", 706);
+    // Another tab shows alone. Its pair comes back with each of the two.
+    await app.send("key cmd+alt+down");
+    await shown(one);
+    await wide("/type", 1024);
+    await wide("/next", 0);
+    await app.send("key cmd+alt+down");
+    await shown(two);
+    await wide("/next", 310);
+    await wide("/full", 706);
+    await sleep(1200);
+    await app.quit();
+    app = await start(app.home);
+    await until("both pages", async () => (await app.paths()).join() === "/full,/next");
+    await wide("/full", 706);
+    await app.send("key cmd+w");
+    await shown(three);
+    await wide("/full", 1024);
+    // The same command ends the split view.
+    for (const c of ["key ctrl+shift+=", `text ${site}/new`, "key return"]) await app.send(c);
+    await wide("/new", 508);
+    await wide("/full", 508);
+    await app.send("key ctrl+shift+=");
+    await wide("/new", 1024);
+    await until("no pair", () => app.state().splits.length === 0);
+    await app.quit();
+  },
+
   async "two copies"() {
     const app = await start();
     await app.open("/type");

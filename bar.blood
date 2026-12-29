@@ -66,17 +66,17 @@ pub fn command_bar(s: App, bar: Bar, l: Look, mut v: ui.View<Msg>) {
 }
 
 priv fn Ask.prompt(a: Ask) -> str {
-    match a { .Open => "Search or enter an address", .Edit => "Edit the address", .Group { .. } => "Name of the group", .Space => "Name of the space", .Rename { .. } => "New name", .In { .. } => "Open in the group" }
+    match a { .Open => "Search or enter an address", .Edit => "Edit the address", .Group { .. } => "Name of the group", .Space => "Name of the space", .Rename { .. } => "New name", .In { .. } => "Open in the group", .Beside => "Open beside this tab" }
 }
 priv fn Ask.icon(a: Ask) -> str {
-    match a { .Open => "magnifyingglass", .Edit => "pencil", .Group { .. } => "folder.badge.plus", .Space => "square.stack.3d.up.fill", .Rename { .. } => "pencil", .In { .. } => "folder" }
+    match a { .Open => "magnifyingglass", .Edit => "pencil", .Group { .. } => "folder.badge.plus", .Space => "square.stack.3d.up.fill", .Rename { .. } => "pencil", .In { .. } => "folder", .Beside => "rectangle.split.2x1" }
 }
 
 pub fn Action.icon(a: Action) -> str {
     match a {
         .CommandBar => "plus", .EditAddress => "pencil", .CloseTab => "xmark", .ReopenTab => "arrow.uturn.backward", .PinTab => "pin.fill"
         .NewGroup => "folder.badge.plus", .Ungroup => "folder.badge.minus", .NewSpace => "plus.square.on.square", .NewPrivateSpace => "eyeglasses", .DeleteSpace => "trash"
-        .SwitchTab | .SwitchTabBack => "rectangle.on.rectangle", .NextTab => "arrow.down", .PreviousTab => "arrow.up", .NextSpace => "arrow.right.square", .PreviousSpace => "arrow.left.square"
+        .SplitView => "rectangle.split.2x1", .SwitchTab | .SwitchTabBack => "rectangle.on.rectangle", .NextTab => "arrow.down", .PreviousTab => "arrow.up", .NextSpace => "arrow.right.square", .PreviousSpace => "arrow.left.square"
         .ToggleSidebar => "sidebar.left", .Reload => "arrow.clockwise", .Back => "chevron.left", .Forward => "chevron.right"
         .CopyAddress => "link", .EditBinds => "keyboard", .Update => "arrow.down.circle", .Settings => "gearshape", .Find => "text.magnifyingglass", .FindNext => "chevron.down", .FindPrevious => "chevron.up"
         .ZoomIn => "plus.magnifyingglass", .ZoomOut => "minus.magnifyingglass", .ZoomReset => "1.magnifyingglass", .Print => "printer"
@@ -107,7 +107,7 @@ priv fn hit_row(s: App, bar: Bar, l: Look, i: u64, w: f32, mut v: ui.View<Msg>) 
     v.row_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: HIT }, gap: 11.0, align: .Center, style: st, pad: ui.Insets { left: 14.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Pick { ix: i })
         let (icon, url, hint) = match bar.hits[i].act {
-            .Show { tab } => ("", if s.b.tab_ix(tab) is .Some(t) { s.b.tabs[t].url.clone() } else { "" }, "Switch to Tab")
+            .Show { tab } => ("", if s.b.tab_ix(tab) is .Some(t) { s.b.tabs[t].url.clone() } else { "" }, if bar.ask is .Beside { "Open Beside" } else { "Switch to Tab" })
             .Go { url } => (if url == s.binds.search(bar.field.value.trim()) { "magnifyingglass" } else { "" }, url.clone(), "Open")
             .Run { action } => (action.icon(), "", "Run")
             .Join { .. } => ("folder", "", "Move")

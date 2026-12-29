@@ -7,7 +7,7 @@ pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 } }
 /// What a menu line does.
 pub enum Choice {
     None, NewSpace, NewPrivate, Rename { of: Of }
-    Put { tab: u64, place: Place }, NewGroup { tab: u64 }, Send { tab: u64, space: u64 }, Copy { tab: u64 }, Double { tab: u64 }, Mute { tab: u64 }, Close { tabs: Vec<u64> }
+    Put { tab: u64, place: Place }, NewGroup { tab: u64 }, Send { tab: u64, space: u64 }, Copy { tab: u64 }, Double { tab: u64 }, Mute { tab: u64 }, Close { tabs: Vec<u64> }, Split { tab: u64 }
     Fill { group: u64 }, Ungroup { group: u64 }
     Tint { group: u64, hue: Option<u64> }, Hue { space: u64, hue: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
 }
@@ -55,6 +55,7 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
             out.push(("-", .None))
             out.push(("Copy Link\tlink", .Copy { tab: id }))
             out.push(("Duplicate Tab\tplus.square.on.square", .Double { tab: id }))
+            if s.b.split_of(id) is .Some(_) { out.push(("Leave Split View\trectangle", .Split { tab: id })) } else if own == s.b.space && s.b.active() is .Some(a) && a != id { out.push(("Open in Split View\trectangle.split.2x1", .Split { tab: id })) }
             if s.live.page_ix(id) is .Some(p) { out.push((if s.live.pages[p].muted { "Unmute Tab\tspeaker.wave.2" } else { "Mute Tab\tspeaker.slash" }, .Mute { tab: id })) }
             out.push(("-", .None))
             out.push(("Close Tab\txmark", .Close { tabs: [id] }))
@@ -121,6 +122,10 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
             s.sync()
         }
         .Mute { tab } => Web.mute(tab)
+        .Split { tab } => {
+            if s.b.split_of(tab) is .Some(_) { s.b.unsplit(tab) } else { s.b.split(s.b.active() ?? 0, tab); s.b.activate(tab) }
+            s.sync()
+        }
         .Close { tabs } => for t in tabs { s.close(t, mut c) }
         .Fill { group } => s.ask(.In { group }, "", mut c)
         .Ungroup { group } => s.b.ungroup(group)

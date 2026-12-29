@@ -4,13 +4,14 @@ namespace vein
 /// The point where the page card starts, seen from the top and right window edges.
 pub const EDGE: f32 = 8.0
 
-/// `left` is the left edge of the page.
-pub fn over_page(s: App, l: Look, left: f32, mut v: ui.View<Msg>) {
+/// `left` and `right` are the edges of the active page.
+pub fn over_page(s: App, l: Look, left: f32, right: f32, mut v: ui.View<Msg>) {
     let .Some(id) = s.b.active() else { return }
     let .Some(i) = s.live.page_ix(id) else { return }
-    let w = v.vp().w - left - EDGE
+    let w = right - left
+    let rest = v.vp().w - right
     let clear = v.style(ui.Style { overlay: true, blocks_input: false })
-    v.col("over", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: left + 12.0, top: EDGE, right: EDGE + 12.0, bottom: EDGE + 10.0 } }) { mut v =>
+    v.col("over", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: left + 12.0, top: EDGE, right: rest + 12.0, bottom: EDGE + 10.0 } }) { mut v =>
         load_line(s.live.pages[i], s.busy.contains(id), l, w - 24.0, mut v)
         v.spacer("mid", .Fill, .Fill)
         if !s.live.pages[i].link.is_empty() {
@@ -21,7 +22,7 @@ pub fn over_page(s: App, l: Look, left: f32, mut v: ui.View<Msg>) {
             }
         }
     }
-    if s.live.find.tab == id { find_bar(s.live.find, l, mut v) }
+    if s.live.find.tab == id { find_bar(s.live.find, l, rest, mut v) }
 }
 
 /// Follows the real progress, runs to the end and fades. Each load has its own spring, so the line never runs back.
@@ -33,9 +34,9 @@ priv fn load_line(p: Page, busy: bool, l: Look, w: f32, mut v: ui.View<Msg>) {
     v.decorative()
 }
 
-priv fn find_bar(f: Find, l: Look, mut v: ui.View<Msg>) {
+priv fn find_bar(f: Find, l: Look, rest: f32, mut v: ui.View<Msg>) {
     let clear = v.style(ui.Style { overlay: true, blocks_input: false })
-    v.col("find", ui.Box { w: .Fill, h: .Fill, align: .End, style: clear, pad: ui.Insets { left: 0.0, top: EDGE + 12.0, right: EDGE + 24.0, bottom: 0.0 } }) { mut v =>
+    v.col("find", ui.Box { w: .Fill, h: .Fill, align: .End, style: clear, pad: ui.Insets { left: 0.0, top: EDGE + 12.0, right: rest + 24.0, bottom: 0.0 } }) { mut v =>
         let st = v.style(l.card_style(CARD_RADIUS))
         v.row("panel", ui.Box { w: .Fixed { pt: 330.0 }, h: .Fixed { pt: 44.0 }, gap: 2.0, align: .Center, style: st, pad: ui.Insets { left: 13.0, top: 0.0, right: 8.0, bottom: 0.0 } }) { mut v =>
             symbol(mut v, "i", "magnifyingglass", 16.0, 12.5, l.ink(DIM))

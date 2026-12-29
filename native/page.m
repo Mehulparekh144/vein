@@ -16,7 +16,9 @@
 static NSMutableDictionary<NSNumber *, Page *> *g_pages; // by tab
 static NSMutableDictionary<NSNumber *, Page *> *g_dying; // by CEF identifier, from the moment that the tab does not need it
 static NSMutableDictionary<NSNumber *, Page *> *g_popups; // by CEF identifier. They have a window of their own, or wait for a tab.
-static uint64_t g_shown, g_creating;
+static uint64_t g_shown, g_beside, g_creating; // g_beside = the other page of a split view
+static bool g_right;            // g_beside is on the right
+static float g_part;            // how much of the width the left page has
 static int32_t g_typing;        // 1 = the page got the keyboard last, 0 = the Blood UI
 static cef_browser_t *g_full;   // The page in full screen. One at a time.
 static __weak NSWindow *g_wide; // The window that Vein made full screen for it.
@@ -40,8 +42,8 @@ NSWindow *window_of(cef_browser_t *b) {
     return w;
 }
 
-/// The tab of the page is not the one on the screen.
-bool is_hidden(cef_browser_t *b) { uint64_t tab = tab_of(b); return tab && tab != g_shown && tab != g_creating; }
+/// The tab of the page is not on the screen.
+bool is_hidden(cef_browser_t *b) { uint64_t tab = tab_of(b); return tab && tab != g_shown && tab != g_beside && tab != g_creating; }
 
 /// Asks the page to leave full screen. The answer is `on_full`.
 static void leave_full(void) {
@@ -104,8 +106,25 @@ void page_blocked(int ident, int what) {
     }
 }
 
-/// Gives the page on screen the size of its container.
-static void fill(void) { g_pages[@(g_shown)].view.frame = g_host.bounds; }
+void place_pages(void) {
+    uint64_t full = g_full ? tab_of(g_full) : 0; // It covers the page beside it too.
+    NSRect all = g_host.bounds, left = all, right = all;
+    left.size.width = round((all.size.width - 8) * g_part);
+    right.origin.x = left.size.width + 8;
+    right.size.width -= right.origin.x;
+    for (NSNumber *k in g_pages) {
+        uint64_t tab = k.unsignedLongLongValue;
+        NSView *v = g_pages[k].view;
+        v.hidden = full ? tab != full : tab != g_shown && tab != g_beside;
+        if (v.hidden) continue;
+        bool two = g_beside && !full;
+        v.wantsLayer = YES; // A new view has no layer yet.
+        v.layer.cornerRadius = two ? page_radius() : 0;
+        v.layer.cornerCurve = kCACornerCurveContinuous;
+        v.layer.masksToBounds = YES;
+        v.frame = !two ? all : (tab == g_beside) == g_right ? right : left;
+    }
+}
 
 void layout(void) {
     bool full = g_full && tab_of(g_full); // A popup has its own window.
@@ -124,9 +143,9 @@ void slide(float seconds) {
     CGFloat x = now.position.x, w = now.bounds.size.width;
     g_host.autoresizesSubviews = seconds <= 0 || g_left < x;
     layout();
-    if (seconds <= 0 || g_host.hidden) { [g_host.layer removeAllAnimations]; g_host.autoresizesSubviews = YES; fill(); return; }
+    if (seconds <= 0 || g_host.hidden) { [g_host.layer removeAllAnimations]; g_host.autoresizesSubviews = YES; place_pages(); return; }
     [CATransaction begin];
-    CATransaction.completionBlock = ^{ if (me == turn) { g_host.autoresizesSubviews = YES; fill(); } };
+    CATransaction.completionBlock = ^{ if (me == turn) { g_host.autoresizesSubviews = YES; place_pages(); } };
     NSDictionary *moves = @{@"position.x": @[@(x), @(g_host.layer.position.x)], @"bounds.size.width": @[@(w), @(g_host.layer.bounds.size.width)]};
     for (NSString *path in moves) {
         CASpringAnimation *a = [[CASpringAnimation alloc] initWithPerceptualDuration:seconds bounce:0];
@@ -317,15 +336,27 @@ static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_lo
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
 static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_before_browse = on_browse, .on_open_urlfrom_tab = on_link, .on_render_process_terminated = on_crash, .get_auth_credentials = on_sign_in, .get_resource_request_handler = on_request};
 static cef_request_handler_t *CEF_CALLBACK get_request(cef_client_t *s) { return &g_request; }
+/// A site that opens in the page beside the active one must not take the keyboard. A click does not come here.
+static int CEF_CALLBACK on_set_focus(cef_focus_handler_t *s, cef_browser_t *b, cef_focus_source_t from) { bool no = from == FOCUS_SOURCE_NAVIGATION && g_beside && tab_of(b) == g_beside; REL(b); return no; }
+static void CEF_CALLBACK on_got_focus(cef_focus_handler_t *s, cef_browser_t *b) {
+    uint64_t tab = tab_of(b);
+    if (tab && tab == g_beside) push(EV_FOCUS, tab, 0, nil);
+    REL(b);
+}
+static cef_focus_handler_t g_focus = {.base = BASE(cef_focus_handler_t), .on_set_focus = on_set_focus, .on_got_focus = on_got_focus};
+static cef_focus_handler_t *CEF_CALLBACK get_focus(cef_client_t *s) { return &g_focus; }
 static cef_input_handler_t g_input = {.base = BASE(cef_input_handler_t), .on_pre_keyboard_event = on_key};
 static cef_input_handler_t *CEF_CALLBACK get_input(cef_client_t *s) { return &g_input; }
-static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask, .get_request_handler = get_request, .get_jsdialog_handler = get_dialog, .get_input_handler = get_input};
+static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask, .get_request_handler = get_request, .get_jsdialog_handler = get_dialog, .get_input_handler = get_input, .get_focus_handler = get_focus};
 
 // ---- Called from Blood
 
 cef_browser_host_t *host_of(uint64_t tab) { cef_browser_t *b = g_pages[@(tab)].browser; return b ? b->get_host(b) : NULL; }
 
-cef_browser_host_t *shown_host(void) { return host_of(g_shown); }
+cef_browser_host_t *host_under(NSView *v) {
+    for (NSNumber *k in g_pages) if ([v isDescendantOf:g_pages[k].view]) return host_of(k.unsignedLongLongValue);
+    return NULL;
+}
 
 /// Gives the keyboard to the page on screen, or to the Blood UI.
 void vein_focus(int32_t page) {
@@ -338,10 +369,8 @@ void vein_focus(int32_t page) {
     if (h) { h->set_focus(h, page); REL(h); }
 }
 
-/// Shows a tab and opens its page on first use. Tab 0 shows no page. A private page keeps nothing on the disk.
-void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
-    POOL;
-    if (!g_ready) return;
+/// Opens the page of a tab on first use. A private page keeps nothing on the disk.
+static bool ensure(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
     if (tab && !g_pages[@(tab)]) {
         NSData *u = utf16(utf8(url, n));
         cef_string_t cu = cstr(u);
@@ -349,22 +378,40 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
         wi.bounds = (cef_rect_t){0, 0, g_host.bounds.size.width, g_host.bounds.size.height};
         cef_browser_settings_t bs = {.size = sizeof bs};
         cef_request_context_settings_t cs = {.size = sizeof cs};
-        if (private && !g_private && !(g_private = p_context(&cs, NULL))) return;
+        if (private && !g_private && !(g_private = p_context(&cs, NULL))) return false;
         // CEF takes one reference.
         if (private) g_private->base.base.add_ref(&g_private->base.base);
         g_creating = tab;
         cef_browser_t *b = p_create(&wi, &g_client, &cu, &bs, NULL, private ? g_private : NULL);
         g_creating = 0;
-        if (!b) return;
+        if (!b) return false;
         g_pages[@(tab)] = page_new(b);
     }
+    return true;
+}
+
+void vein_beside(uint64_t tab, const uint8_t *url, size_t n, int32_t private, int32_t right, float part) {
+    POOL;
+    g_right = right;
+    g_part = part;
+    g_beside = 0; // A page can take the keyboard while it opens. That is not a click of the user.
+    if (g_ready && tab && ensure(tab, url, n, private)) g_beside = tab;
+}
+
+void vein_part(float part) { POOL; g_part = part; place_pages(); }
+
+/// Shows a tab, and the one of `vein_beside`. Tab 0 shows no page.
+void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
+    POOL;
+    if (!g_ready || !ensure(tab, url, n, private)) return;
     if (tab != g_shown && g_full && tab_of(g_full)) leave_full();
     g_shown = tab;
-    for (NSNumber *k in g_pages) g_pages[k].view.hidden = k.unsignedLongLongValue != tab;
-    fill();
+    if (!tab || g_beside == tab) g_beside = 0;
+    place_pages();
     g_host.hidden = tab == 0;
     vein_focus(tab != 0);
     if (tab) sheet_shown(g_pages[@(tab)].ident);
+    if (g_beside) sheet_shown(g_pages[@(g_beside)].ident);
 }
 
 /// 1 = the page that a script opened is there and has no tab.

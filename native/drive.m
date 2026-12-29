@@ -122,12 +122,14 @@ static void wait_bar(double from) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_MSEC / 2), dispatch_get_main_queue(), ^{ wait_bar(from); });
 }
 
-/// Moves the mouse in the page on screen, and clicks when `button` is not -1.
+/// Moves the mouse in the page below it, and clicks when `button` is not -1.
 static void page_mouse(NSPoint at, int button, uint32_t held) {
-    cef_browser_host_t *h = shown_host();
+    NSView *v = [g_win.contentView hitTest:at];
+    cef_browser_host_t *h = host_under(v);
     if (!h) return;
-    NSPoint p = [g_host convertPoint:at fromView:nil];
-    cef_mouse_event_t e = {(int)p.x, (int)(g_host.isFlipped ? p.y : g_host.bounds.size.height - p.y), held};
+    while (v.superview != g_host) v = v.superview;
+    NSPoint p = [v convertPoint:at fromView:nil];
+    cef_mouse_event_t e = {(int)p.x, (int)(v.isFlipped ? p.y : v.bounds.size.height - p.y), held};
     h->send_mouse_move_event(h, &e, 0);
     for (int up = 0; button >= 0 && up < 2; up++) h->send_mouse_click_event(h, &e, button, up, 1);
     REL(h);
@@ -236,7 +238,8 @@ static void run(NSString *line) {
         for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0, false);
     } else if (mouse_types(w[0])) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
-        bool page = [[g_win.contentView hitTest:at] isDescendantOf:g_host];
+        // AppKit sends a drag to the view that got the press.
+        bool page = ![w[0] isEqualToString:@"drag"] && ![w[0] isEqualToString:@"release"] && [[g_win.contentView hitTest:at] isDescendantOf:g_host];
         NSNumber *button = @{@"click": @(MBT_LEFT), @"mclick": @(MBT_MIDDLE), @"rclick": @(MBT_RIGHT)}[w[0]];
         // AppKit gives the keyboard to the view under a press.
         if (page && button) [g_win makeFirstResponder:[g_win.contentView hitTest:at]];

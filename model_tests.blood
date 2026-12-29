@@ -132,6 +132,39 @@ test "the tab switcher has the last used tab first" {
     assert b.by_use([ids[2], far]) == [far]
 }
 
+test "two tabs side by side" {
+    let b = three()
+    let ids = b.visible()
+    b.split(ids[0], ids[1])
+    assert b.split_of(ids[1]) == .Some(Split { left: ids[0], right: ids[1] })
+    // A tab is in one pair only, and never beside itself.
+    b.split(ids[1], ids[2])
+    b.split(ids[2], ids[2])
+    assert b.splits == [Split { left: ids[1], right: ids[2] }]
+    b.resize(ids[2], 0.95)
+    assert b.splits[0].part == 0.8
+    // When one goes, the other stays on the screen.
+    b.activate(ids[1])
+    b.close(ids[1])
+    assert b.active() == .Some(ids[2]) && b.splits.is_empty()
+    // Tabs of two spaces cannot be a pair, and a pair does not go to a different space.
+    b.split(ids[0], ids[2])
+    let other = b.add_space("Other")
+    let far = b.open("far", "far")
+    b.split(ids[0], far)
+    assert b.splits.len() == 1
+    b.send(ids[0], other)
+    assert b.splits.is_empty()
+    // The disk gets no pair of the private space. A wrong file gives no wrong pair.
+    let _ = b.add_private()
+    let (p, q) = (b.open("p", "p"), b.open("q", "q"))
+    b.split(p, q)
+    assert b.saved().splits.is_empty()
+    b.splits = [Split { left: far, right: ids[0], part: 7.0 }, Split { left: far, right: 999 }, Split { left: ids[0], right: ids[0] }]
+    b.repair()
+    assert b.splits == [Split { left: far, right: ids[0], part: 0.8 }]
+}
+
 test "a drag moves a tab in the list and between groups" {
     let b = Browser.new()
     let ids = [b.open("u", n) for n in ["a", "b", "c", "d"]]
