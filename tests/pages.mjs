@@ -53,7 +53,7 @@ async function until(what, f) {
 }
 
 const port = 20000 + Math.floor(Math.random() * 20000);
-const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`],
+const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`, "--use-fake-device-for-media-stream"],
   { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
 let out = "", err = "", mark = 0;
 p.stdout.on("data", (d) => (out += d));
@@ -239,6 +239,37 @@ const checks = {
     d = (await event(25, "(\\d+)", 2, ".*"))[1];
     await event(6, "\\d+", 0);
     await until("empty tab gone", async () => (await targets()).length === before);
+    await send("key cmd+w");
+  },
+
+  async "questions"() {
+    const id = await open("/words");
+    await event(5, id, 0);
+    const camera = `navigator.mediaDevices.getUserMedia({ video: true }).then((s) => s.getVideoTracks().length, (e) => e.name)`;
+    /// Asks in the page, answers, and gives the result of the page.
+    const ask = async (code, kind, allow) => {
+      mark = out.length;
+      const result = js("/words", code);
+      const [, n] = await event(26, id, "(\\d+)", `${kind}\t${site}/`);
+      await send(`permit ${n} ${allow}`);
+      return result;
+    };
+    assert.equal(await ask(camera, "camera", 0), "NotAllowedError");
+    assert.equal(await ask(camera, "camera", 1), 1);
+    mark = out.length;
+    assert.equal(await js("/words", camera), 1, "the page keeps its camera");
+    assert.equal(await ask(camera.replace("video: true", "video: true, audio: true"), "camera and microphone", 0), "NotAllowedError");
+    // No test allows location or notifications: macOS would then ask the person at the Mac.
+    assert.equal(await ask(`new Promise((r) => navigator.geolocation.getCurrentPosition(() => r("ok"), (e) => r(e.code)))`, "location", 0), 1);
+    assert.equal(await ask(`Notification.requestPermission()`, "notifications", 0), "default");
+    assert.ok(await ask(`queryLocalFonts().then((f) => f.length > 0, (e) => e.name)`, "other", 1));
+
+    // A question goes away with its page.
+    mark = out.length;
+    js("/words", `navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => {}); 0`);
+    await event(26, id, "\\d+", `microphone\t${site}/`);
+    await js("/words", `location.href = "/words2"`);
+    await event(27, id, "\\d+");
     await send("key cmd+w");
   },
 

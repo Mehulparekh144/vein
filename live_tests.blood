@@ -39,3 +39,16 @@ test "a download reports its size and its end" {
     assert l.downloads[0].name == "a b.zip" && l.downloads[0].got == 30 && l.downloads[0].total == 30
     assert l.downloads[0].state == DownloadState.Done && l.downloads[1].state == DownloadState.Running
 }
+
+test "a question waits for its answer or for the end of its page" {
+    let l = Live.new()
+    l.event(ev(26, 7, 1), "camera\thttps://a.b/")
+    l.event(ev(26, 8, 2), "location\thttps://c.d/")
+    l.event(ev(26, 7, 3), "bad")
+    assert l.questions.len() == 2
+    assert l.questions[0].kind == "camera" && l.questions[0].origin == "https://a.b/" && l.questions[0].tab == 7
+    l.event(ev(27, 7, 1), "")
+    assert l.questions.len() == 1 && l.questions[0].id == 2
+    l.forget(8)
+    assert l.questions.is_empty()
+}

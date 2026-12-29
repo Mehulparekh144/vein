@@ -67,6 +67,10 @@ static void CEF_CALLBACK on_loading(cef_load_handler_t *s, cef_browser_t *b, int
 }
 static void CEF_CALLBACK on_progress(cef_display_handler_t *s, cef_browser_t *b, double part) { push(EV_PROGRESS, tab_of(b), (uint32_t)(part * 100), nil); REL(b); }
 static void CEF_CALLBACK on_status(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *text) { push(EV_LINK, tab_of(b), 0, str(text)); REL(b); }
+static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_transition_type_t how) {
+    if (f->is_main(f)) asks_drop(b->get_identifier(b)); // a new page is in the tab
+    REL(f); REL(b);
+}
 static void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code,
                                   const cef_string_t *text, const cef_string_t *url) {
     if (f->is_main(f) && code != ERR_ABORTED) {
@@ -102,6 +106,7 @@ static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b
 static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b) {
     NSNumber *ident = @(b->get_identifier(b)), *tab = @(tab_of(b));
     Page *p = g_dying[ident] ?: g_pages[tab];
+    asks_drop(ident.intValue);
     if (!g_dying[ident] && p) { [g_pages removeObjectForKey:tab]; push(EV_GONE, tab.unsignedLongLongValue, 0, nil); }
     [g_dying removeObjectForKey:ident];
     if (p) REL(p.browser);
@@ -111,12 +116,12 @@ static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b)
 // ---- Handlers
 
 static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full, .on_loading_progress_change = on_progress, .on_status_message = on_status, .on_favicon_urlchange = on_icons};
-static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loading, .on_load_error = on_error};
+static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loading, .on_load_error = on_error, .on_load_start = on_start};
 static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_before_popup = on_popup, .on_after_created = on_created, .do_close = on_do_close, .on_before_close = on_closed};
 static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return &g_display; }
 static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
-static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu};
+static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask};
 
 // ---- Called from Blood
 
@@ -190,6 +195,7 @@ void vein_drop(uint64_t tab) {
     if (!p) return;
     [g_pages removeObjectForKey:@(tab)];
     g_dying[@(p.ident)] = p;
+    asks_drop(p.ident);
     p.view.hidden = YES;
     if (!downloads_run(p.ident)) { shut(p); return; }
     // The downloads of a closed page send no more news, so keep an empty page until they end.

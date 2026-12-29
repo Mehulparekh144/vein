@@ -28,10 +28,13 @@ pub struct Download { pub id: u64, pub name: str, pub path: str, pub got: u64 = 
 @derive(Copy, Eq, Show)
 pub enum DownloadAct { Pause, Resume, Cancel, Open, Show }
 
-/// `downloads` has the newest file last.
-pub struct Live { pub pages: Vec<Page> = [], pub find: Find, pub downloads: Vec<Download> = [] }
+/// A page asks for `kind`: camera, microphone, camera and microphone, screen, location, notifications, clipboard, downloads or other.
+pub struct Question { pub id: u32, pub tab: u64, pub kind: str, pub origin: str }
 
-pub enum LiveMsg { FindTyped { change: ui.FieldChange }, FindClose, Download { id: u64, act: DownloadAct }, ClearDownloads }
+/// `downloads` has the newest file last. `questions` has the oldest question first.
+pub struct Live { pub pages: Vec<Page> = [], pub find: Find, pub downloads: Vec<Download> = [], pub questions: Vec<Question> = [] }
+
+pub enum LiveMsg { FindTyped { change: ui.FieldChange }, FindClose, Download { id: u64, act: DownloadAct }, ClearDownloads, Answer { id: u32, allow: bool } }
 
 pub fn Live.new() -> Live { Live { find: Find { field: ui.TextField {} } } }
 
@@ -59,6 +62,10 @@ pub fn Live.event(mut l: Live, ev: WebEvent, text: str) {
             l.find.total = std.num.parse_u64(text) ?? 0
         }
         23 => l.pages[i].zoom = ev.flag
+        26 => if (try text.split_once("\t")) is .Ok(p) {
+            l.questions.push(Question { id: ev.flag, tab: ev.tab, kind: p.before.clone(), origin: p.after.clone() })
+        }
+        27 => l.questions.retain { q => q.id != ev.flag }
         _ => {}
     }
 }
@@ -80,6 +87,7 @@ pub fn Live.download(mut l: Live, ev: WebEvent, text: str) {
 /// Forgets a tab that has no page now.
 pub fn Live.forget(mut l: Live, tab: u64) {
     l.pages.retain { p => p.tab != tab }
+    l.questions.retain { q => q.tab != tab }
     if l.find.tab == tab { l.find.tab = 0 }
 }
 
@@ -95,6 +103,10 @@ pub fn App.live_msg(mut s: App, move m: LiveMsg) needs { Web } {
             Web.focus(1)
         }
         .Download { id, act } => Web.download(id, match act { .Pause => 0, .Resume => 1, .Cancel => 2, .Open => 3, .Show => 4 })
+        .Answer { id, allow } => {
+            s.live.questions.retain { q => q.id != id }
+            Web.permit(id, if allow { 1 } else { 0 })
+        }
         .ClearDownloads => s.live.downloads.retain { d => d.state == DownloadState.Running || d.state == DownloadState.Paused }
     }
 }
