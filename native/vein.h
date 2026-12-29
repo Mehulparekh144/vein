@@ -59,6 +59,7 @@ void layout(void);
 void drop_all(void);
 uint64_t tab_of(cef_browser_t *b);
 cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The caller releases it.
+cef_browser_host_t *shown_host(void);      // The page on screen, same rules.
 
 // tools.m
 cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);

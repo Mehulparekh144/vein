@@ -139,6 +139,7 @@ try {
   await send("quit");
   assert.equal(await Promise.race([done, sleep(8000)]), 0);
   assert.doesNotMatch(err, /did not close|vein helper/);
+  assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus");
   console.log("pages: ok");
 } catch (e) {
   console.error(err);
