@@ -1,6 +1,7 @@
 // Pages: one Chromium browser for each tab, and what Chromium reports about it.
 #import "vein.h"
 #import <QuartzCore/QuartzCore.h>
+#include "include/capi/cef_ssl_status_capi.h"
 
 @interface Page : NSObject
 @property cef_browser_t *browser;
@@ -151,6 +152,14 @@ NSString *without_user(NSString *url) {
     NSRange user = [url rangeOfString:@"@" options:NSBackwardsSearch range:NSMakeRange(at, MIN(end, url.length) - at)];
     return user.length ? [url stringByReplacingCharactersInRange:NSMakeRange(at, NSMaxRange(user) - at) withString:@""] : url;
 }
+/// EV_ADDRESS 2 when the page came over a connection that the certificate proves. A page after a certificate warning gets 0.
+static uint32_t proof(cef_navigation_entry_t *e) {
+    cef_sslstatus_t *s = e ? e->get_sslstatus(e) : NULL;
+    // The low 16 bits are the errors. The others only tell facts.
+    bool yes = s && s->is_secure_connection(s) && !(s->get_cert_status(s) & 0xFFFF);
+    REL(s);
+    return yes ? 2 : 0;
+}
 static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *u) {
     // The page for a crash is a data: address. The tab keeps the address that crashed.
     if (f->is_main(f) && ![str(u) hasPrefix:@"data:"]) {
@@ -158,7 +167,7 @@ static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, 
         cef_browser_host_t *h = b->get_host(b);
         cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
         NSString *full = e ? take(e->get_display_url(e)) : @"";
-        push(EV_ADDRESS, tab_of(b), 0, without_user([full hasPrefix:@"view-source:"] ? full : str(u)));
+        push(EV_ADDRESS, tab_of(b), proof(e), without_user([full hasPrefix:@"view-source:"] ? full : str(u)));
         REL(e); REL(h);
         name_window(b);
     }
@@ -173,6 +182,7 @@ static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int
     bool wide = w.styleMask & NSWindowStyleMaskFullScreen;
     // A window that the user made full screen stays so after the video.
     if (full ? !wide : wide && !g_full && w == g_wide) { g_wide = full ? w : nil; [w toggleFullScreen:nil]; }
+    if (full) push(EV_FULL, tab_of(b), 0, nil);
     REL(b);
 }
 /// Escape always leaves full screen. Chromium has this only for its own windows.
@@ -356,7 +366,7 @@ void vein_adopt(uint64_t tab, uint32_t ident) {
     cef_browser_t *b = p.browser;
     cef_browser_host_t *h = host_of(tab);
     cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
-    if (e && b->has_document(b)) push(EV_ADDRESS, tab, 0, without_user(take(e->get_url(e))));
+    if (e && b->has_document(b)) push(EV_ADDRESS, tab, proof(e), without_user(take(e->get_url(e))));
     if (e) push(EV_TITLE, tab, 0, take(e->get_title(e)));
     push(EV_LOADING, tab, b->is_loading(b) ? 1 : 0, nil);
     REL(e); REL(h);

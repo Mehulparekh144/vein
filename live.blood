@@ -9,6 +9,8 @@ pub struct Page {
     pub progress: u32 = 0
     /// How many times the page started to load.
     pub loads: u32 = 0
+    /// The certificate proves the site. `.None` = no page is here yet.
+    pub proven: Option<bool> = .None
     /// The link under the mouse.
     pub link: str = ""
     /// The size in percent after the last zoom action.
@@ -59,6 +61,7 @@ pub fn Live.event(mut l: Live, ev: WebEvent, text: str) {
             // The results are from the old page.
             if ev.flag & 1 != 0 && l.find.tab == ev.tab { l.find.active = 0; l.find.total = 0 }
         }
+        2 => l.pages[i].proven = .Some(ev.flag & 2 != 0)
         20 => l.pages[i].progress = ev.flag
         21 => l.pages[i].link = text.clone()
         22 => if l.find.tab == ev.tab {
