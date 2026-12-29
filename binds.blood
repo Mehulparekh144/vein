@@ -21,7 +21,8 @@ key cmd+w            close-tab
 key cmd+shift+t      reopen-tab
 key cmd+d            pin-tab
 key cmd+alt+g        new-group
-key cmd+shift+n      new-space
+key cmd+ctrl+n       new-space
+key cmd+shift+n      new-private-space
 key ctrl+tab         next-tab
 key ctrl+shift+tab   previous-tab
 key cmd+alt+right    next-space
@@ -48,7 +49,7 @@ key cmd+alt+i        devtools
 
 @derive(Copy, Eq, Show)
 pub enum Action {
-    CommandBar, EditAddress, CloseTab, ReopenTab, PinTab, NewGroup, Ungroup, NewSpace, DeleteSpace, NextTab, PreviousTab
+    CommandBar, EditAddress, CloseTab, ReopenTab, PinTab, NewGroup, Ungroup, NewSpace, NewPrivateSpace, DeleteSpace, NextTab, PreviousTab
     NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds
     Find, FindNext, FindPrevious, ZoomIn, ZoomOut, ZoomReset, Print, HardReload, Stop, ViewSource, DevTools
     MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking
@@ -58,7 +59,7 @@ pub enum Action {
 pub fn actions() -> Vec<(str, Action)> {
     [
         ("command-bar", .CommandBar), ("edit-address", .EditAddress), ("close-tab", .CloseTab), ("reopen-tab", .ReopenTab)
-        ("pin-tab", .PinTab), ("new-group", .NewGroup), ("ungroup", .Ungroup), ("new-space", .NewSpace)
+        ("pin-tab", .PinTab), ("new-group", .NewGroup), ("ungroup", .Ungroup), ("new-space", .NewSpace), ("new-private-space", .NewPrivateSpace)
         ("delete-space", .DeleteSpace), ("next-tab", .NextTab), ("previous-tab", .PreviousTab), ("next-space", .NextSpace)
         ("previous-space", .PreviousSpace), ("toggle-sidebar", .ToggleSidebar), ("reload", .Reload), ("back", .Back)
         ("forward", .Forward), ("copy-address", .CopyAddress), ("edit-binds", .EditBinds)

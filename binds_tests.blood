@@ -3,7 +3,7 @@ namespace vein
 test "the default file has no errors" {
     let b = Binds.load("")
     assert b.errors.is_empty()
-    assert b.words.len() == 8 && b.keys.len() == 29
+    assert b.words.len() == 8 && b.keys.len() == 30
 }
 
 test "gh opens GitHub" {

@@ -84,17 +84,18 @@ static cef_download_image_callback_t g_image = {.base = BASE(cef_download_image_
 static int CEF_CALLBACK on_command(cef_context_menu_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_context_menu_params_t *p, int ident, cef_event_flags_t mods) {
     cef_browser_host_t *h = b->get_host(b);
     uint64_t tab = tab_of(b);
+    uint32_t mine = is_private(b) ? FROM_PRIVATE : 0;
     NSString *source = take(p->get_source_url(p));
     NSData *d = utf16(source);
     cef_string_t image = cstr(d);
     cef_point_t at = {p->get_xcoord(p), p->get_ycoord(p)};
-    if (ident == OPEN_LINK || ident == OPEN_BACKGROUND) push(EV_OPEN, tab, ident == OPEN_BACKGROUND, take(p->get_link_url(p)));
+    if (ident == OPEN_LINK || ident == OPEN_BACKGROUND) push(EV_OPEN, tab, mine | (ident == OPEN_BACKGROUND), take(p->get_link_url(p)));
     else if (ident == COPY_LINK) copy_text(take(p->get_unfiltered_link_url(p)));
     else if (ident == SAVE_IMAGE) h->start_download(h, &image);
     else if (ident == COPY_IMAGE) h->download_image(h, &image, 0, 0, 0, &g_image);
     else if (ident == COPY_IMAGE_ADDRESS) copy_text(source);
-    else if (ident == SEARCH) push(EV_SEARCH, tab, 0, take(p->get_selection_text(p)));
-    else if (ident == SOURCE) push(EV_OPEN, tab, 0, [@"view-source:" stringByAppendingString:take(p->get_page_url(p))]);
+    else if (ident == SEARCH) push(EV_SEARCH, tab, mine, take(p->get_selection_text(p)));
+    else if (ident == SOURCE) push(EV_OPEN, tab, mine, [@"view-source:" stringByAppendingString:take(p->get_page_url(p))]);
     else if (ident == INSPECT) inspect(h, &at);
     REL(h); REL(p); REL(f); REL(b);
     // Chromium runs its own commands: back, copy, spelling and so on.

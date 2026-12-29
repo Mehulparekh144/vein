@@ -6,8 +6,8 @@ pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 } }
 
 /// What a menu line does.
 pub enum Choice {
-    None, NewSpace, Rename { of: Of }
-    Put { tab: u64, place: Place }, NewGroup { tab: u64 }, Send { tab: u64, space: u64 }, Copy { tab: u64 }, Double { tab: u64 }, Close { tabs: Vec<u64> }
+    None, NewSpace, NewPrivate, Rename { of: Of }
+    Put { tab: u64, place: Place }, NewGroup { tab: u64 }, Send { tab: u64, space: u64 }, Copy { tab: u64 }, Double { tab: u64 }, Mute { tab: u64 }, Close { tabs: Vec<u64> }
     Fill { group: u64 }, Ungroup { group: u64 }
     Hue { space: u64, hue: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
 }
@@ -46,13 +46,15 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
             } }
             out.push((">New Group…\tfolder.badge.plus", .NewGroup { tab: id }))
             if place is .Group { .. } { out.push((">Remove from Group\tfolder.badge.minus", .Put { tab: id, place: .Loose })) }
-            if s.b.spaces.len() > 1 {
+            let own = s.b.tabs[i].space
+            if !s.b.is_private(own) && s.b.spaces.any({ x => x.id != own && !x.private }) {
                 out.push(("Move to Space\tsquare.stack.3d.up", .None))
-                for x in s.b.spaces { if x.id != s.b.tabs[i].space { out.push((">${x.name}\t${x.icon}", .Send { tab: id, space: x.id })) } }
+                for x in s.b.spaces { if x.id != own && !x.private { out.push((">${x.name}\t${x.icon}", .Send { tab: id, space: x.id })) } }
             }
             out.push(("-", .None))
             out.push(("Copy Link\tlink", .Copy { tab: id }))
             out.push(("Duplicate Tab\tplus.square.on.square", .Double { tab: id }))
+            if s.live.page_ix(id) is .Some(p) { out.push((if s.live.pages[p].muted { "Unmute Tab\tspeaker.wave.2" } else { "Mute Tab\tspeaker.slash" }, .Mute { tab: id })) }
             out.push(("-", .None))
             out.push(("Close Tab\txmark", .Close { tabs: [id] }))
             let rest = [t.id for t in s.b.tabs if t.space == s.b.space && t.place != Place.Pinned && t.id != id]
@@ -79,7 +81,8 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
             for x in space_icons() { out.push((">${x.0}\t${x.1}\t${if s.b.spaces[i].icon == x.1 { "c" } else { "" }}", .Icon { space: id, name: x.1.clone() })) }
             out.push(("-", .None))
             out.push(("New Space…\tplus", .NewSpace))
-            out.push(("Delete Space\ttrash\t${if s.b.spaces.len() < 2 { "d" } else { "" }}", .DeleteSpace { space: id }))
+            out.push(("New Private Space\teyeglasses", .NewPrivate))
+            out.push(("Delete Space\ttrash\t${if s.b.can_remove(id) { "" } else { "d" }}", .DeleteSpace { space: id }))
         }
     }
     move out
@@ -99,6 +102,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
     match move choice {
         .None => return
         .NewSpace => s.ask(.Space, "", mut c)
+        .NewPrivate => { s.run(.NewPrivateSpace, mut c); return }
         .Rename { of } => s.ask(.Rename { of }, s.name(of), mut c)
         .Put { tab, place } => s.b.put(tab, place)
         .NewGroup { tab } => s.ask(.Group { tab }, "", mut c)
@@ -110,6 +114,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
             if place is .Group { .. } { s.b.put(new, place) }
             s.sync()
         }
+        .Mute { tab } => Web.mute(tab)
         .Close { tabs } => for t in tabs { s.close(t, mut c) }
         .Fill { group } => s.ask(.In { group }, "", mut c)
         .Ungroup { group } => s.b.ungroup(group)

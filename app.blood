@@ -112,7 +112,7 @@ pub fn field_id() -> ui.Id { ui.key("app").child("bar").child("mid").child("pane
 /// Tells Chromium which tab to show.
 pub fn App.sync(s: App) needs { Web } {
     match s.b.active() {
-        .Some(id) => Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url, 0)
+        .Some(id) => Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url, if s.b.is_private(s.b.space) { 1 } else { 0 })
         .None => Web.show(0, "", 0)
     }
 }
@@ -127,7 +127,7 @@ pub fn App.save(mut s: App) needs { std.sys.Fs } {
     if !s.dirty { return }
     s.dirty = false
     try {
-        save(s.paths.session, s.b)?
+        save(s.paths.session, s.b.saved())?
         save(s.paths.history, s.past)?
         s.problem = ""
     } catch { std.sys.IoError { kind, .. } => s.problem = "Tabs are not saved: ${kind.message()}" }
@@ -254,7 +254,7 @@ pub fn App.close(mut s: App, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {
 }
 
 pub fn App.delete_space(mut s: App, id: u64) needs { Web } {
-    if s.b.spaces.len() < 2 { return }
+    if !s.b.can_remove(id) { return }
     let gone = [t.id for t in s.b.tabs if t.space == id]
     s.b.remove_space(id)
     s.sync()
@@ -273,6 +273,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .NewGroup => s.ask(.Group { tab: id }, "", mut c)
         .Ungroup => if at is .Some(i) { if s.b.tabs[i].place is .Group { id: g } { s.b.ungroup(g) } }
         .NewSpace => s.ask(.Space, "", mut c)
+        .NewPrivateSpace => { let _ = s.b.add_private(); s.sync() }
         .DeleteSpace => s.delete_space(s.b.space)
         .NextTab => { s.b.step(true); s.sync() }
         .PreviousTab => { s.b.step(false); s.sync() }
@@ -307,13 +308,19 @@ priv fn App.drain(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Clock } 
     }
 }
 
+/// Opens an address that comes from a page or from another app. Flag 2 = from a private page.
+priv fn App.open_from(mut s: App, ev: WebEvent, url: str) -> u64 {
+    if ev.flag & 2 != 0 { let _ = s.b.add_private() } else { s.b.space = s.b.normal_space() }
+    s.b.open(url, url)
+}
+
 pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Clock } {
     let at = s.b.tab_ix(ev.tab)
     if at is .Some(_) { s.live.event(ev, text) }
     match ev.kind {
         1 => if at is .Some(i) {
             if !text.is_empty() { s.b.tabs[i].title = text.clone() }
-            if s.past.find_index({ v => v.url == s.b.tabs[i].url }) is .Some(p) { s.past[p].title = s.b.tabs[i].title.clone() }
+            if !s.b.is_private(s.b.tabs[i].space) && s.past.find_index({ v => v.url == s.b.tabs[i].url }) is .Some(p) { s.past[p].title = s.b.tabs[i].title.clone() }
             s.touch(mut c)
         }
         2 => if at is .Some(i) {
@@ -321,22 +328,22 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
                 s.b.tabs[i].url = text.clone()
             }
             // Flag 1 = the site did not open.
-            if ev.flag == 0 { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.now()) }
+            if ev.flag == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.now()) }
             s.touch(mut c)
         }
         3 => if !text.is_empty() {
             let from = s.b.active()
-            let id = s.b.open(text, text)
+            let id = s.open_from(ev, text)
             // A link from a grouped tab stays in the group.
             if at is .Some(i) { if s.b.tabs[i].place is .Group { id: g } { s.b.put(id, .Group { id: g }) } }
             // A background tab loads when the user opens it.
-            if ev.flag == 1 { if from is .Some(f) { s.b.activate(f) } }
+            if ev.flag & 1 != 0 { if from is .Some(f) { s.b.activate(f) } }
             s.sync()
             s.touch(mut c)
         }
         4 => if Chord.parse(text) is .Some(k) { if s.binds.action(k) is .Some(a) { s.run(a, mut c) } }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
-        24 => { let url = s.binds.search(text); let _ = s.b.open(url, url); s.sync(); s.touch(mut c) }
+        24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }
         25 => s.live.download(ev, text)
         // The page closed itself with `window.close()`.
         7 => s.bits = ev.flag
@@ -348,7 +355,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         41 => if ev.flag != 0xFFFF_FFFF { s.choose(ev.flag.to_u64(), mut c) }
         40 => if Action.from_name(text) is .Some(a) { s.run(a, mut c) }
         // A link from another app. A long address arrives empty.
-        42 => if !text.is_empty() { s.bar = .None; let _ = s.b.open(text, text); s.sync(); s.touch(mut c) }
+        42 => if !text.is_empty() { s.bar = .None; let _ = s.open_from(ev, text); s.sync(); s.touch(mut c) }
         _ => {}
     }
 }

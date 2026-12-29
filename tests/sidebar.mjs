@@ -93,7 +93,7 @@ try {
   await menu(60, 109, "Color/Teal");
   await menu(60, 109, "Icon/Music");
   await until("color and icon", () => state().spaces[0].hue === 3 && state().spaces[0].icon === "music.note");
-  await send("key cmd+shift+n", "text My games", "key return");
+  await send("key cmd+ctrl+n", "text My games", "key return");
   await until("icon by name", () => state().spaces[1]?.icon === "gamecontroller.fill");
   await send("key cmd+alt+left");
   await menu(100, row(3), "Move to Space/My games");

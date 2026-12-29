@@ -18,7 +18,8 @@ pub struct Tab {
 pub struct Group { pub id: u64, pub space: u64, pub name: str, pub open: bool = true }
 
 @derive(Eq, std.Json)
-pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None, pub hue: u64 = 0, pub icon: str = "circle.fill" }
+/// Nothing of a private space goes to the disk.
+pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None, pub hue: u64 = 0, pub icon: str = "circle.fill", pub private: bool = false }
 
 @derive(Copy, Eq, Show)
 pub enum Row { Tab { id: u64 }, Group { id: u64 } }
@@ -35,15 +36,19 @@ pub struct Browser {
     pub closed: Vec<Tab>
     /// Sites where the user turned the blocker off, with their subdomains. "*" = all sites.
     pub unblocked: Vec<str> = []
+    /// The same for sites that the user chose in the private space.
+    pub unblocked_private: Vec<str> = []
 }
 
 /// True when the blocker works for a host.
-pub fn Browser.blocks(b: Browser, host: str) -> bool { b.unblocked.find_index({ h => h == "*" || covers(h, host) }) is .None }
+pub fn Browser.blocks(b: Browser, host: str) -> bool { !b.unblocked.any({ h => h == "*" || covers(h, host) }) && !b.unblocked_private.any({ h => covers(h, host) }) }
 
 /// Turns the blocker on or off for a host. "*" = all sites: the settings of the sites stay.
 pub fn Browser.set_block(mut b: Browser, move host: str, on: bool) {
     b.unblocked.retain { h => !covers(h, host) }
-    if !on && !host.is_empty() { b.unblocked.push(move host) }
+    b.unblocked_private.retain { h => !covers(h, host) }
+    if on || host.is_empty() { return }
+    if host != "*" && b.is_private(b.space) { b.unblocked_private.push(move host) } else { b.unblocked.push(move host) }
 }
 
 priv fn covers(owner: str, host: str) -> bool { owner == host || host.ends_with(".${owner}") }
@@ -63,6 +68,27 @@ priv fn Browser.take_id(mut b: Browser) -> u64 {
 pub fn Browser.tab_ix(b: Browser, id: u64) -> Option<u64> { b.tabs.find_index { t => t.id == id } }
 pub fn Browser.group_ix(b: Browser, id: u64) -> Option<u64> { b.groups.find_index { g => g.id == id } }
 pub fn Browser.space_ix(b: Browser, id: u64) -> Option<u64> { b.spaces.find_index { s => s.id == id } }
+
+pub fn Browser.is_private(b: Browser, space: u64) -> bool { if b.space_ix(space) is .Some(i) { b.spaces[i].private } else { false } }
+
+/// The space on screen, or the first normal one when that is private.
+pub fn Browser.normal_space(b: Browser) -> u64 {
+    if !b.is_private(b.space) { return b.space }
+    for s in b.spaces { if !s.private { return s.id } }
+    b.space
+}
+
+/// The copy for the disk: all but the private space and what is in it.
+pub fn Browser.saved(b: Browser) -> Browser {
+    let c = b.clone()
+    c.space = b.normal_space()
+    c.spaces.retain { s => !s.private }
+    c.groups.retain { g => !b.is_private(g.space) }
+    c.tabs.retain { t => !b.is_private(t.space) }
+    c.closed.retain { t => !b.is_private(t.space) }
+    c.unblocked_private = []
+    move c
+}
 
 pub fn Browser.place(b: Browser, id: u64) -> Place { if b.tab_ix(id) is .Some(i) { b.tabs[i].place } else { Place.Loose } }
 pub fn Browser.is_pinned(b: Browser, id: u64) -> bool { b.place(id) == Place.Pinned }
@@ -199,7 +225,7 @@ priv fn Browser.neighbor(b: Browser, id: u64) -> Option<u64> {
     }
 }
 
-/// Closes a tab. A pinned tab keeps its row; the caller unloads its page.
+/// Closes a tab. A pinned tab keeps its row; the caller unloads its page. A private tab does not come back.
 pub fn Browser.close(mut b: Browser, id: u64) {
     let .Some(i) = b.tab_ix(id) else { return }
     let space = b.tabs[i].space
@@ -211,14 +237,15 @@ pub fn Browser.close(mut b: Browser, id: u64) {
     }
     if b.tabs[i].place == Place.Pinned { return }
     let gone = b.tabs.remove(i) ?? return
+    if b.is_private(space) { return }
     b.closed.push(move gone)
     if b.closed.len() > MAX_CLOSED { let _ = b.closed.remove(0) ?? return }
 }
 
-/// Opens the last closed tab again. A deleted group or space falls back to the current space.
+/// Opens the last closed tab again. A deleted group or space falls back to a normal space.
 pub fn Browser.reopen(mut b: Browser) -> Option<u64> {
     let t = b.closed.pop() ?? return .None
-    if b.space_ix(t.space) is .None { t.space = b.space; t.place = .Loose }
+    if b.space_ix(t.space) is .None { t.space = b.normal_space(); t.place = .Loose }
     if t.place is .Group { id: g } { if b.group_ix(g) is .None { t.place = .Loose } }
     let id = t.id
     b.tabs.push(move t)
@@ -254,11 +281,11 @@ pub fn Browser.put(mut b: Browser, id: u64, place: Place) {
     b.tabs.push(move t)
 }
 
-/// Moves a tab to the end of a different space. A tab of a group leaves it.
+/// Moves a tab to the end of a different space. A tab of a group leaves it. A private page cannot become a normal one, or the other way.
 pub fn Browser.send(mut b: Browser, id: u64, space: u64) {
     let .Some(i) = b.tab_ix(id) else { return }
     let from = b.tabs[i].space
-    if from == space || b.space_ix(space) is .None { return }
+    if from == space || b.space_ix(space) is .None || b.is_private(from) || b.is_private(space) { return }
     if b.space_ix(from) is .Some(s) && b.spaces[s].active == .Some(id) { b.spaces[s].active = if from == b.space { b.neighbor(id) } else { Option<u64>.None } }
     b.put(id, if b.tabs[i].place == Place.Pinned { .Pinned } else { .Loose })
     b.tabs[b.tabs.len() - 1].space = space
@@ -293,6 +320,14 @@ pub fn Browser.add_space(mut b: Browser, name: str) -> u64 {
     id
 }
 
+/// Shows the private space. There is only one.
+pub fn Browser.add_private(mut b: Browser) -> u64 {
+    let id = if b.spaces.find_index({ s => s.private }) is .Some(i) { b.spaces[i].id } else { b.take_id() }
+    if b.space_ix(id) is .None { b.spaces.push(Space { id, name: "Private", hue: HUES - 1, icon: "eyeglasses", private: true }) }
+    b.space = id
+    id
+}
+
 /// Shows the next or previous space and wraps at the ends.
 pub fn Browser.step_space(mut b: Browser, forward: bool) {
     let n = b.spaces.len()
@@ -302,13 +337,17 @@ pub fn Browser.step_space(mut b: Browser, forward: bool) {
     }
 }
 
-/// Deletes a space. Its tabs go to the closed list. The last space stays.
+/// The last normal space stays.
+pub fn Browser.can_remove(b: Browser, id: u64) -> bool { b.space_ix(id) is .Some(_) && b.spaces.any({ s => s.id != id && !s.private }) }
+
+/// Deletes a space. Its tabs go to the closed list, but not the private ones.
 pub fn Browser.remove_space(mut b: Browser, id: u64) {
-    if b.spaces.len() < 2 || b.space_ix(id) is .None { return }
+    if !b.can_remove(id) { return }
+    let private = b.is_private(id)
     if b.space == id { b.step_space(false) }
     b.spaces.retain { s => s.id != id }
     b.groups.retain { g => g.space != id }
     let kept: Vec<Tab> = []
-    for t in move std.mem.take(mut b.tabs) { if t.space == id { b.closed.push(move t) } else { kept.push(move t) } }
+    for t in move std.mem.take(mut b.tabs) { if t.space != id { kept.push(move t) } else if !private { b.closed.push(move t) } }
     b.tabs = move kept
 }

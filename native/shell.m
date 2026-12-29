@@ -189,6 +189,8 @@ void vein_buttons(int32_t on) { POOL; g_no_buttons = !on; buttons(on || g_host.w
 
 /// Saves the place of the window. A closed window is only hidden: its pages go on, and a click on the Dock icon shows it again.
 void window_rules(NSWindow *win, NSString *file) {
+    // macOS keeps the state of a restorable window on the disk. Vein saves the place itself, and private pages must leave nothing.
+    win.restorable = NO;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSString *name in @[NSWindowDidResignKeyNotification, NSWindowWillCloseNotification])
         [center addObserverForName:name object:win queue:nil usingBlock:^(NSNotification *n) { save_frame(win, file); }];
