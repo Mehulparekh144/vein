@@ -15,10 +15,10 @@ trap '[ "$done" ] || { cp build/cef.pin.old tools/cef.pin; echo "The update stop
 
 tools/fetch-cef.sh
 clang -fobjc-arc -Ivendor/cef -framework Foundation tools/newest.m -o build/newest
-curl -fsSL --compressed -o build/cef.json "$CEF_HOST/index.json"
+curl -fsSL --proto-redir =https --compressed -o build/cef.json "$CEF_HOST/index.json"
 NAME=$(build/newest "${1:-stable}" < build/cef.json)
 if [ "$NAME" ]; then
-    SHA=$(curl -fsSL "$CEF_HOST/$(printf %s "$NAME" | sed 's/+/%2B/g').sha256")
+    SHA=$(curl -fsSL --proto-redir =https "$CEF_HOST/$(printf %s "$NAME" | sed 's/+/%2B/g').sha256")
     echo "$NAME $SHA" > tools/cef.pin
 else
     echo "There is no newer build of Chromium for Vein. This installs the Vein of this folder."

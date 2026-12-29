@@ -2,7 +2,7 @@
 // Run: node tests/shell.mjs [folder for pictures]
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -218,4 +218,5 @@ try {
   app.p.kill("SIGKILL");
   web.close();
   web.closeAllConnections();
+  rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 }

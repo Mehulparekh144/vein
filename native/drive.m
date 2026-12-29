@@ -1,4 +1,4 @@
-// Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
+// Test driver. It runs only in a test copy with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX [DY] | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   download ID WHAT | permit ID ALLOW | sheet | button TITLE | show TAB PRIVATE URL | drop TAB

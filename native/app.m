@@ -29,12 +29,17 @@ __typeof__(&cef_request_context_create_context) p_context;
 __typeof__(&cef_string_userfree_utf16_free) p_free;
 __typeof__(&cef_string_list_value) p_list_value;
 
+/// The tests drive Vein through its input. Only a test copy can do that: another program must not drive the browser of the user.
+bool testing(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("VEIN_TEST") && NSBundle.mainBundle.infoDictionary[@"VeinTest"];
+    return on;
+}
+
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text) {
     // A page can make addresses without end. Blood must get the start: without it, the tab would keep the address of the page before.
     if (text.length > 1 << 16) text = [text substringToIndex:[text rangeOfComposedCharacterSequenceAtIndex:1 << 16].location];
-    static int test = -1;
-    if (test < 0) test = getenv("VEIN_TEST") != NULL;
-    if (test) { printf("event %u %llu %u %s\n", kind, tab, flag, [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String ?: ""); fflush(stdout); }
+    if (testing()) { printf("event %u %llu %u %s\n", kind, tab, flag, [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String ?: ""); fflush(stdout); }
     [g_events addObject:@[@(kind), @(tab), @(flag), text ?: @""]];
     if (g_events.count == 1) (void)write(g_pipe[1], "x", 1);
 }
@@ -185,7 +190,7 @@ int32_t vein_init(void) {
     if (strcmp(hash(CEF_API_VERSION, 0), CEF_API_HASH_PLATFORM) != 0) { fprintf(stderr, "vein: wrong CEF version\n"); return -1; }
 
     [VeinApp sharedApplication];
-    if (getenv("VEIN_TEST")) vein_background();
+    if (testing()) vein_background();
     g_events = [NSMutableArray new];
     if (pipe(g_pipe) != 0) return -1;
     return g_pipe[0];
@@ -205,6 +210,8 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     icon_dir([[utf8(dir, n) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"Icons"]);
     NSData *data = utf16(utf8(dir, n)), *name = utf16(@"Vein Safe Storage"), *who = utf16(@"Vein");
     cef_settings_t s = {.size = sizeof s, .external_message_pump = 1, .persist_session_cookies = 1, .log_severity = LOGSEVERITY_ERROR};
+    // An argument can open the pages of the user to other programs, for example `--remote-debugging-port`.
+    s.command_line_args_disabled = !testing();
     s.root_cache_path = s.cache_path = cstr(data);
     s.keychain_service_name = cstr(name);
     s.keychain_account_name = cstr(who);
@@ -225,7 +232,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     window_rules(win, [[utf8(dir, n) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"window.json"]);
     on_schedule(NULL, 0);
     watch_updates();
-    if (getenv("VEIN_TEST")) vein_drive(win, shown);
+    if (testing()) vein_drive(win, shown);
     return 1;
 }
 

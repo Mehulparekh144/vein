@@ -2,7 +2,7 @@
 // Run: node tests/daily.mjs [part of a check name]
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -421,7 +421,7 @@ try {
   console.error(apps.at(-1)?.err);
   throw e;
 } finally {
-  for (const a of apps) a.p.kill("SIGKILL");
+  for (const a of apps) { a.p.kill("SIGKILL"); rmSync(a.home, { recursive: true, force: true, maxRetries: 5 }); }
   web.close();
   web.closeAllConnections();
 }

@@ -4,7 +4,7 @@
 
 /// Reads the list of the CEF project a minute after the start and then each day. The request has no cookies and no name of the user.
 void watch_updates(void) {
-    const char *test = getenv("VEIN_TEST"), *from = test ? getenv("VEIN_TEST_UPDATES") : "https://cef-builds.spotifycdn.com/index.json";
+    const char *from = testing() ? getenv("VEIN_TEST_UPDATES") : "https://cef-builds.spotifycdn.com/index.json";
     if (!from) return;
     NSURL *url = [NSURL URLWithString:@(from)];
     NSURLSession *web = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
@@ -15,7 +15,7 @@ void watch_updates(void) {
         }] resume];
     };
     [NSTimer scheduledTimerWithTimeInterval:24 * 3600 repeats:YES block:look];
-    [NSTimer scheduledTimerWithTimeInterval:test ? 0.1 : 60 repeats:NO block:look];
+    [NSTimer scheduledTimerWithTimeInterval:testing() ? 0.1 : 60 repeats:NO block:look];
 }
 
 /// Runs the update in the Terminal, where the user sees each step. 0 = this copy does not know the folder with its source.
