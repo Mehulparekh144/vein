@@ -248,6 +248,14 @@ pub fn Browser.visible(b: Browser) -> Vec<u64> {
     out
 }
 
+/// The tabs of the space, the last used first. `recent` has the used tabs of all spaces. The others follow in sidebar order.
+pub fn Browser.by_use(b: Browser, recent: [u64]) -> Vec<u64> {
+    let all = [t.id for t in b.tabs if t.space == b.space]
+    let out = [id for id in recent if all.contains(id)]
+    for list in [b.visible(), all.clone()] { for id in list { if !out.contains(id) { out.push(id) } } }
+    move out
+}
+
 /// The tab to show after `id` goes away: the next one, else the one before.
 priv fn Browser.neighbor(b: Browser, id: u64) -> Option<u64> {
     let ids = b.visible()

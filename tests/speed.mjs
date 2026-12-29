@@ -90,13 +90,13 @@ try {
       if (name) add(app, name, "ms", seen[n].at - at);
       await sleep(60);
     };
-    await next("key ctrl+tab");
-    for (let i = 0; i < 30; i++) await next(i % 2 ? "key ctrl+tab" : "key ctrl+shift+tab", "Switch to a loaded tab");
+    await next("key cmd+alt+down");
+    for (let i = 0; i < 30; i++) await next(i % 2 ? "key cmd+alt+down" : "key cmd+alt+up", "Switch to a loaded tab");
     await next("key cmd+alt+right");
     for (let i = 0; i < 30; i++) await next(i % 2 ? "key cmd+alt+right" : "key cmd+alt+left", "Switch to the other space");
     await next("key cmd+alt+left");
     // Three tabs are loaded now.
-    const load = async (n) => { for (let i = 0; i < n; i++) await next("key ctrl+tab"); await sleep(2000); };
+    const load = async (n) => { for (let i = 0; i < n; i++) await next("key cmd+alt+down"); await sleep(2000); };
     await load(7);
     add(app, "Memory, 10 tabs", "MB", memory());
     await sleep(3000);

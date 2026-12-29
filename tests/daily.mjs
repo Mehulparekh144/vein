@@ -333,6 +333,54 @@ const checks = {
     assert.deepEqual([rules.autofill.profile_enabled, rules.autofill.credit_card_enabled, rules.credentials_enable_service, rules.profile.password_manager_leak_detection], [false, false, false, false]);
   },
 
+  async "tab switcher"() {
+    const app = await start();
+    const ids = [];
+    for (const path of ["/type", "/next", "/child", "/links"]) ids.push(Number(await app.open(path)));
+    const shown = (id) => until(`tab ${id}`, () => app.state().spaces[0].active === id);
+    // A short press goes back and forth between the last two tabs, and the panel does not come.
+    await app.send("key ctrl+tab");
+    await shown(ids[2]);
+    await app.send("key ctrl+tab");
+    await shown(ids[3]);
+    // While the user holds ctrl, the tab does not change. The order is 3, 2, 1, 0.
+    const glass = async (n) => until(`${n} glass panels`, async () => { await app.send("move 700 300"); return (await app.send("views")).match(/glass (\d+)/)[1] === String(n); });
+    await app.send("key ctrl+tab hold");
+    await glass(1);
+    await app.send("key ctrl+tab hold");
+    await sleep(1200);
+    assert.equal(app.state().spaces[0].active, ids[3]);
+    if (process.env.SHOTS) { for (let i = 0; i < 12; i++) await app.send(`move 700 ${300 + (i % 2)}`); await app.send(`shot ${process.env.SHOTS}-switch.png`); }
+    await app.send("letgo");
+    await shown(ids[1]);
+    await glass(0);
+    // Now 1, 3, 2, 0. Back goes to the tab that the user did not use for the longest time.
+    await app.send("key ctrl+shift+tab");
+    await shown(ids[0]);
+    // Escape keeps the tab, and the page does not see the key.
+    await app.js("/type", `keys = []; onkeydown = (e) => keys.push(e.key); 1`);
+    await app.send("key ctrl+tab hold");
+    await glass(1);
+    await app.send("key ctrl+escape hold");
+    await glass(0);
+    await app.send("letgo");
+    await sleep(1200);
+    assert.equal(app.state().spaces[0].active, ids[0]);
+    assert.doesNotMatch(await app.js("/type", "keys.join()"), /Escape|Tab/);
+    // A click picks a tab. The order is 0, 1, 3, 2 and the window has 1280 points.
+    await app.send("key ctrl+tab hold");
+    await glass(1);
+    await app.send("move 814 340"); await app.send("rclick 814 340");
+    await shown(ids[2]);
+    await app.send("letgo");
+    // The sidebar order has its own keys.
+    await app.send("key cmd+alt+down");
+    await shown(ids[3]);
+    await app.send("key cmd+alt+up");
+    await shown(ids[2]);
+    await app.quit();
+  },
+
   async "two copies"() {
     const app = await start();
     await app.open("/type");

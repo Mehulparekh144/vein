@@ -3,9 +3,9 @@
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   download ID WHAT | permit ID ALLOW | sheet | button TITLE | show TAB PRIVATE URL | drop TAB
 //   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png | record ON | views | fullscreen | dropfile X Y FILE
-// `click X Y cmd` holds the command key. `views` prints the size of the page container, its number of pages and who has the keyboard.
+// `click X Y cmd` holds the command key. `views` prints the size of the page container, its number of pages, the number of glass panels and who has the keyboard.
 // `dropfile` lets go of a file above the page. No open panel comes: `choose FILE` picks the file for the next one.
-// `key cmd+w repeat` is a repeat of a held key.
+// `key cmd+w repeat` is a repeat of a held key. `key ctrl+tab hold` does not let go of the modifiers. `letgo` does that.
 // `panel` prints the text of the last window that is not the main window, and makes a picture of it.
 // VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
@@ -98,6 +98,11 @@ static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
     }];
     [NSGraphicsContext restoreGraphicsState];
     [[r representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:file atomically:YES];
+}
+
+static void let_go(void) {
+    [NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeFlagsChanged location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+        windowNumber:g_win.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:59] atStart:NO];
 }
 
 static void key(NSString *chars, unsigned short code, NSEventModifierFlags mods, bool again) {
@@ -223,7 +228,10 @@ static void run(NSString *line) {
         NSNumber *code = codes[p.lastObject];
         NSDictionary *chars = @{@"return": @"\r", @"tab": @"\t", @"escape": @"\x1b", @"delete": @"\x7f",
             @"left": @"\uF702", @"right": @"\uF703", @"down": @"\uF701", @"up": @"\uF700"};
-        key(chars[p.lastObject] ?: p.lastObject, code.unsignedShortValue, m, w.count > 2);
+        key(chars[p.lastObject] ?: p.lastObject, code.unsignedShortValue, m, [w.lastObject isEqualToString:@"repeat"]);
+        if (m && ![w.lastObject isEqualToString:@"hold"]) let_go();
+    } else if ([w[0] isEqualToString:@"letgo"]) {
+        let_go();
     } else if ([w[0] isEqualToString:@"text"]) {
         for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0, false);
     } else if (mouse_types(w[0])) {
@@ -321,8 +329,8 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"fullscreen"]) {
         [g_win toggleFullScreen:nil];
     } else if ([w[0] isEqualToString:@"views"]) {
-        printf("views %s of %s hidden %d pages %lu corner %.0f in %.0f keyboard %s\n", NSStringFromRect(g_host.frame).UTF8String, NSStringFromSize(g_host.superview.bounds.size).UTF8String, g_host.hidden,
-            g_host.subviews.count, g_host.layer.cornerRadius, [[g_win valueForKey:@"cornerRadius"] doubleValue], g_win.firstResponder.className.UTF8String);
+        printf("views %s of %s hidden %d pages %lu corner %.0f in %.0f glass %lu keyboard %s\n", NSStringFromRect(g_host.frame).UTF8String, NSStringFromSize(g_host.superview.bounds.size).UTF8String, g_host.hidden,
+            g_host.subviews.count, g_host.layer.cornerRadius, [[g_win valueForKey:@"cornerRadius"] doubleValue], [[g_host.superview.subviews valueForKey:@"className"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF = 'GlassPanel'"]].count, g_win.firstResponder.className.UTF8String);
     } else if ([w[0] isEqualToString:@"record"]) {
         vein_record(rest.intValue);
     } else if ([w[0] isEqualToString:@"openurl"]) {

@@ -27,6 +27,8 @@ pub extern service Web {
     fn chords(list: [u8]) = "vein_chords";
     /// 1 = the next shortcut goes to event 43 as text, in the form of `Chord.name`, and does nothing else. "" = Escape. Both end this.
     fn record(on: i32) = "vein_record";
+    /// The tab switcher is open: event 46 comes when the user lets go of the keys, with flag 1 for Escape.
+    fn switching(on: i32) = "vein_switching";
     fn find(tab: u64, text: [u8], forward: i32, next: i32) = "vein_find";
     fn find_stop(tab: u64) = "vein_find_stop";
     fn zoom(tab: u64, what: u32) = "vein_zoom";
@@ -107,6 +109,10 @@ pub struct App {
     /// The part of the settings that is open.
     pub set: Option<Pane> = .None
     pub edit: Edit = Edit {}
+    /// The tab switcher is open.
+    pub turn: Option<Switch> = .None
+    /// The used tabs, the last one first.
+    pub recent: Vec<u64> = []
     /// Tabs that load now.
     pub busy: Set<u64>
     pub live: Live
@@ -135,6 +141,7 @@ pub enum Msg {
     Peek { on: bool }, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
     Live { msg: LiveMsg }
+    TurnShow, TurnEnd
 }
 
 pub const SIDE_W: f32 = 248.0
@@ -186,6 +193,7 @@ pub fn App.touch(mut s: App, mut c: ui.Cmds<Msg>) {
 pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
     let now = std.sys.Clock.now()
     if !s.stolen(m, now) { s.take(move m, mut c) }
+    s.remember()
     s.watch(now)
 }
 
@@ -193,8 +201,8 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
     match move m {
         .Web => s.drain(mut c)
         .Save => s.save()
-        .Window { focused } => if focused { s.use_binds() }
-        .Show { id } => { s.b.activate(id); s.sync(); s.touch(mut c) }
+        .Window { focused } => if focused { s.use_binds() } else { s.end_turn() }
+        .Show { id } => { s.end_turn(); s.b.activate(id); s.sync(); s.touch(mut c) }
         .Close { id } => s.close(id, mut c)
         .Fold { id } => { s.b.toggle_group(id); s.touch(mut c) }
         .Space { id } => { s.b.space = id; s.sync(); s.touch(mut c) }
@@ -231,6 +239,8 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Edit { msg } => s.edit_msg(move msg, mut c)
         .Engine { url } => s.edit_binds({ t => set_word(t, "?", url) })
         .Live { msg } => s.live_msg(move msg, mut c)
+        .TurnShow => { let t = std.mem.take(mut s.turn) ?? return; t.shown = true; s.turn = .Some(move t) }
+        .TurnEnd => s.end_turn()
     }
 }
 
@@ -348,6 +358,8 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .DeleteSpace => s.delete_space(s.b.space)
         .NextTab => { s.b.step(true); s.sync() }
         .PreviousTab => { s.b.step(false); s.sync() }
+        .SwitchTab => { s.turn_on(true, mut c); s.land(mut c) }
+        .SwitchTabBack => { s.turn_on(false, mut c); s.land(mut c) }
         .NextSpace => { s.b.step_space(true); s.sync() }
         .PreviousSpace => { s.b.step_space(false); s.sync() }
         .ToggleSidebar => {
@@ -423,7 +435,14 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.sync()
             s.touch(mut c)
         }
-        4 => if Chord.parse(text) is .Some(k) { if s.binds.action(k) is .Some(a) { s.run(a, mut c) } }
+        // The switcher stays open while the user holds the keys.
+        4 => if Chord.parse(text) is .Some(k) { match s.binds.action(k) {
+            .Some(.SwitchTab) => s.turn_on(true, mut c)
+            .Some(.SwitchTabBack) => s.turn_on(false, mut c)
+            .Some(a) => { s.end_turn(); s.run(a, mut c) }
+            .None => {}
+        } }
+        46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }
         25 => {
