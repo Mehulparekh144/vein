@@ -1,9 +1,6 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-<<<<<<< HEAD
-//   key cmd+t | text gh xyz | click X Y | rclick X Y | move X Y | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | download ID WHAT | bar | quit
-=======
 //   key cmd+t | text gh xyz | click X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
->>>>>>> origin/main
+//   rclick X Y | clip | download ID WHAT
 //   popup ID ROWS | choose A/B | menushot FILE.png
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
@@ -109,14 +106,14 @@ static void wait_bar(double from) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_MSEC / 2), dispatch_get_main_queue(), ^{ wait_bar(from); });
 }
 
-/// Moves the mouse in the page on screen, and clicks.
-static void page_mouse(NSPoint at, bool click) {
+/// Moves the mouse in the page on screen, and clicks. `what` = move, click or rclick.
+static void page_mouse(NSPoint at, NSString *what) {
     cef_browser_host_t *h = shown_host();
     if (!h) return;
     NSPoint p = [g_host convertPoint:at fromView:nil];
     cef_mouse_event_t e = {(int)p.x, (int)(g_host.isFlipped ? p.y : g_host.bounds.size.height - p.y), 0};
     h->send_mouse_move_event(h, &e, 0);
-    for (int up = 0; click && up < 2; up++) h->send_mouse_click_event(h, &e, MBT_LEFT, up, 1);
+    for (int up = 0; ![what isEqualToString:@"move"] && up < 2; up++) h->send_mouse_click_event(h, &e, [what isEqualToString:@"rclick"] ? MBT_RIGHT : MBT_LEFT, up, 1);
     REL(h);
 }
 
@@ -142,12 +139,11 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"click"] || [w[0] isEqualToString:@"rclick"] || [w[0] isEqualToString:@"move"]) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
         NSView *hit = [g_win.contentView hitTest:at];
-        if ([hit isDescendantOf:g_host]) { page_mouse(at, [w[0] isEqualToString:@"click"]); printf("ok %s\n", line.UTF8String); fflush(stdout); return; }
+        if ([hit isDescendantOf:g_host]) { page_mouse(at, w[0]); printf("ok %s\n", line.UTF8String); fflush(stdout); return; }
         // A window without the keyboard uses the first click to activate.
         if (hit) class_replaceMethod(hit.class, @selector(acceptsFirstMouse:), imp_implementationWithBlock(^BOOL(id v, id e) { return YES; }), "c@:@");
-        BOOL right = [w[0] isEqualToString:@"rclick"];
-        NSEventType types[] = {NSEventTypeMouseMoved, right ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown, right ? NSEventTypeRightMouseUp : NSEventTypeLeftMouseUp};
-        for (int i = 0; i < ([w[0] isEqualToString:@"move"] ? 1 : 3); i++)
+        NSEventType types[] = {NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp};
+        for (int i = 0; i < ([w[0] isEqualToString:@"click"] ? 3 : 1); i++)
             [NSApp postEvent:[NSEvent mouseEventWithType:types[i] location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                 windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:i > 0 pressure:i == 1] atStart:NO];
     } else if ([w[0] isEqualToString:@"look"]) {
@@ -205,9 +201,6 @@ void vein_background(void) {
         usingBlock:^(id n) { printf("ACTIVE\n"); fflush(stdout); [NSApp deactivate]; }];
     swap(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id a, BOOL force) {});
     swap(NSApplication.class, @selector(activate), ^(id a) {});
-    // An active test app would take the user's keys.
-    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil
-        usingBlock:^(id n) { printf("ACTIVE\n"); fflush(stdout); [NSApp deactivate]; }];
     void (^show)(NSWindow *, id) = ^(NSWindow *w, id from) {
         w.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
         w.collectionBehavior = NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
