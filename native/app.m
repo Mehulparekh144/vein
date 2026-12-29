@@ -97,8 +97,15 @@ static void CEF_CALLBACK on_schedule(cef_browser_process_handler_t *s, int64_t m
     });
 }
 static cef_browser_process_handler_t g_proc = {.base = BASE(cef_browser_process_handler_t), .on_schedule_message_pump_work = on_schedule};
+static void CEF_CALLBACK on_arguments(cef_app_t *s, const cef_string_t *process, cef_command_line_t *line) {
+    // Else Chromium wants to ask for passwords in a window of its own, which Vein does not have. See sheet.m.
+    NSData *d = utf16(@"disable-chrome-login-prompt");
+    cef_string_t name = cstr(d);
+    line->append_switch(line, &name);
+    REL(line);
+}
 static cef_browser_process_handler_t *CEF_CALLBACK get_proc(cef_app_t *s) { return &g_proc; }
-static cef_app_t g_app = {.base = BASE(cef_app_t), .get_browser_process_handler = get_proc};
+static cef_app_t g_app = {.base = BASE(cef_app_t), .get_browser_process_handler = get_proc, .on_before_command_line_processing = on_arguments};
 
 // ---- Called from Blood
 

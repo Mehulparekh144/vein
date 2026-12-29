@@ -1,7 +1,7 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
-//   download ID WHAT | permit ID ALLOW
+//   download ID WHAT | permit ID ALLOW | sheet
 //   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png
 // `panel` prints the text of the last window that is not the main window, and makes a picture of it.
 // VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
@@ -123,6 +123,27 @@ static void page_mouse(NSPoint at, int button) {
     REL(h);
 }
 
+static void press(NSView *v, NSString *key) {
+    if ([v isKindOfClass:NSButton.class] && [((NSButton *)v).keyEquivalent isEqualToString:key]) [(NSButton *)v performClick:nil];
+    for (NSView *x in v.subviews) press(x, key);
+}
+
+/// AppKit gives no typed keys to an app that cannot be active, so this does in the sheet what the keys do.
+static bool sheet_key(NSString *key, NSString *text) {
+    NSWindow *w = g_win.attachedSheet;
+    if (!w) return false;
+    if (text) [(NSTextView *)w.firstResponder insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
+    else if ([key isEqualToString:@"tab"]) [w selectNextKeyView:nil];
+    else if ([key isEqualToString:@"return"]) [w.defaultButtonCell performClick:nil];
+    else press(w.contentView, @"\e");
+    return true;
+}
+
+static void print_labels(NSView *v) {
+    if ([v isKindOfClass:NSTextField.class] && !((NSTextField *)v).editable) printf(" | %s", [((NSTextField *)v).stringValue stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String);
+    for (NSView *x in v.subviews) print_labels(x);
+}
+
 /// The AppKit events of a mouse command.
 static NSArray<NSNumber *> *mouse_types(NSString *command) {
     return @{@"move": @[@(NSEventTypeMouseMoved)], @"press": @[@(NSEventTypeLeftMouseDown)], @"drag": @[@(NSEventTypeLeftMouseDragged)], @"release": @[@(NSEventTypeLeftMouseUp)],
@@ -149,7 +170,9 @@ static void open_url(NSString *url) {
 static void run(NSString *line) {
     NSArray<NSString *> *w = [line componentsSeparatedByString:@" "];
     NSString *rest = line.length > w[0].length ? [line substringFromIndex:w[0].length + 1] : @"";
-    if ([w[0] isEqualToString:@"key"]) {
+    if ([w[0] isEqualToString:@"key"] && sheet_key(rest, nil)) {
+    } else if ([w[0] isEqualToString:@"text"] && sheet_key(nil, rest)) {
+    } else if ([w[0] isEqualToString:@"key"]) {
         NSDictionary *codes = @{@"return": @36, @"tab": @48, @"escape": @53, @"delete": @51, @"left": @123, @"right": @124, @"down": @125, @"up": @126,
             @"t": @17, @"w": @13, @"l": @37, @"d": @2, @"g": @5, @"n": @45, @"s": @1, @"r": @15, @"[": @33, @"]": @30,
             @"f": @3, @"=": @24, @"-": @27, @"0": @29, @"p": @35, @".": @47, @"u": @32, @"i": @34, @"a": @0, @"y": @16};
@@ -188,8 +211,10 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"shot"]) {
         // The SDK hides this function, but it needs no permission for the app's own window.
         CGImageRef (*grab)(CGRect, CFArrayRef, uint32_t) = dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
-        const void *ids[] = {(void *)g_win.windowNumber, (void *)g_wall.windowNumber};
-        CFArrayRef list = CFArrayCreate(NULL, ids, g_wall ? 2 : 1, NULL);
+        const void *ids[3];
+        int n = 0;
+        for (NSWindow *x in @[g_win.attachedSheet ?: NSNull.null, g_win, g_wall ?: NSNull.null]) if ((id)x != NSNull.null) ids[n++] = (void *)x.windowNumber;
+        CFArrayRef list = CFArrayCreate(NULL, ids, n, NULL);
         CGImageRef img = grab ? grab(CGRectNull, list, 1u) : NULL;
         CFRelease(list);
         if (img) {
@@ -203,6 +228,10 @@ static void run(NSString *line) {
         vein_download(w[1].longLongValue, w[2].intValue);
     } else if ([w[0] isEqualToString:@"permit"]) {
         vein_permit(w[1].intValue, w[2].intValue);
+    } else if ([w[0] isEqualToString:@"sheet"]) {
+        printf("sheet");
+        if (g_win.attachedSheet) print_labels(g_win.attachedSheet.contentView);
+        printf("\n");
     } else if ([w[0] isEqualToString:@"clip"]) {
         NSString *types = [NSPasteboard.generalPasteboard.types componentsJoinedByString:@" "];
         printf("clip %s %s\n", types.UTF8String ?: "", [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].UTF8String ?: "");

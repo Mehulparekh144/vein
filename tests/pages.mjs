@@ -21,6 +21,8 @@ const body = {
 const web = createServer((q, r) => {
   hits.push(q);
   if (q.url.startsWith("/flaky") && broken) return q.socket.destroy();
+  if (q.url === "/vault" && q.headers.authorization !== `Basic ${btoa("me:pa55 word")}`)
+    return r.writeHead(401, { "www-authenticate": 'Basic realm="Vault & Co"', "content-type": "text/html" }).end("<title>T denied</title>");
   r.setHeader("cache-control", "max-age=999");
   if (q.url === "/dot.svg") return r.setHeader("content-type", "image/svg+xml").end(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>`);
   if (/^\/file(\?|$)/.test(q.url)) {
@@ -87,6 +89,8 @@ async function js(path, expression) {
   d.close();
   return d.result.result.value;
 }
+/// Waits until the text of the sheet on the window fits. No sheet = no text.
+const sheet = (re) => until(`sheet ${re}`, async () => { await send("sheet"); return re.test(out.slice(mark).match(/^sheet(.*)$/m)[1]); });
 async function open(path) {
   await send("key cmd+t", `text ${site}${path}`, "key return");
   return (await line(new RegExp(`^event 1 (\\d+) 0 T ${path}$`, "m")))[1];
@@ -350,6 +354,69 @@ const checks = {
     await send("key cmd+r");
     await event(1, three, 0, "T /words");
     await send("key cmd+w");
+  },
+
+  async "sign in"() {
+    // A picture from another site must not ask for a password.
+    await event(5, await open("/words"), 0);
+    await js("/words", `new Promise((r) => { const i = new Image(); i.onerror = r; i.src = "${site.replace("127.0.0.1", "localhost")}/vault"; }).then(() => 1)`);
+    await sheet(/^$/);
+
+    await send("key cmd+t", `text ${site}/vault`, "key return");
+    await sheet(/Sign in to 127\.0\.0\.1:\d+ \| The site says: “Vault & Co” This connection is not encrypted/);
+    await send("text me", "key tab", "text wr0ng", "key return");
+    await sheet(/The user name or the password was not correct/);
+    await send("text me", "key tab", "text pa55 word", "key return");
+    await event(1, "\\d+", 0, "T /vault");
+    await sheet(/^$/);
+    assert.doesNotMatch(out.replace(/^ok text .*$/gm, "") + err, /wr0ng|pa55/, "a password is in the output");
+    await send("key cmd+w", "key cmd+w");
+  },
+  async "sign in, cancel"() {
+    // Another realm path needs its own answer, because Chromium keeps the good one for this server.
+    const other = createServer((q, r) => r.writeHead(401, { "www-authenticate": 'Basic realm="Other"', "content-type": "text/html" }).end("<title>T denied</title>")).listen(0, "127.0.0.1");
+    await new Promise((r) => other.once("listening", r));
+    await send("key cmd+t", `text 127.0.0.1:${other.address().port}/`, "key return");
+    await sheet(/Sign in/);
+    await send("key escape");
+    await event(1, "\\d+", 0, "T denied");
+    await send("key cmd+w");
+    other.close();
+  },
+
+  async "page dialogs"() {
+    const id = await open("/words");
+    /// Runs code that opens a sheet, uses the keys on it, and gives the result of the code.
+    const ask = async (code, re, ...keys) => {
+      const result = js("/words", code);
+      await sheet(re);
+      await send(...keys);
+      return result;
+    };
+    assert.equal(await ask(`alert("<b>hi</b>"), "done"`, /127\.0\.0\.1 says \| <b>hi<\/b>/, "key return"), "done");
+    assert.equal(await ask(`confirm("Go on?")`, /Go on\?/, "key return"), true);
+    assert.equal(await ask(`confirm("Go on?")`, /Go on\?/, "key escape"), false);
+    assert.equal(await ask(`prompt("Name?", "old")`, /Name\?/, "key return"), "old");
+    assert.equal(await ask(`prompt("Name?", "old")`, /Name\?/, "text new", "key return"), "new");
+    assert.equal(await ask(`prompt("Name?")`, /Name\?/, "key escape"), null);
+
+    // A page with changes asks before it goes away.
+    await js("/words", `window.kept = 1; addEventListener("beforeunload", (e) => e.preventDefault()); 0`);
+    await send("key cmd+r");
+    await sheet(/Reload this page\?/);
+    await send("key escape");
+    await sheet(/^$/);
+    assert.equal(await js("/words", "window.kept"), 1);
+    js("/words", `location.href = "/words2"; 0`);
+    await sheet(/Leave this page\?/);
+    await send("key return");
+    await event(1, id, 0, "T /words2");
+    await sheet(/^$/);
+    // A sheet goes away with its tab.
+    js("/words2", `alert("last")`).catch(() => {});
+    await sheet(/last/);
+    await send("menu File/Close Tab");
+    await sheet(/^$/);
   },
 
   async "view source and DevTools"() {
