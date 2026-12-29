@@ -1,3 +1,34 @@
+/// Vein: a browser with a Blood UI and Chromium pages.
 namespace vein
 
-pub fn main() {}
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let home = std.sys.Env.var("VEIN_HOME") ?? std.sys.Env.var("HOME") ?? "/tmp"
+    let paths = Paths.of_home(home)
+    let data = std.path.parent(paths.session) ?? home
+    provide { Web, ui.WindowHost } {
+        let wake = Web.init()
+        if wake < 0 { std.sys.Stdio.eprintln("vein: Chromium did not load"); return 1 }
+        let s = App { b: load_browser(paths.session)?, past: load_history(paths.history)?, binds: Binds.load(""), paths: move paths, busy: Set.new<u64>() }
+        s.use_binds()
+        let r = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer r.close()
+        let up = false
+        while r.next(mut s, { _s, mut sh =>
+            sh.window_with(ui.app.MAIN, "Vein", ui.app.WindowSpec { kind: .Standard {
+                initial_size: ui.app.Size.new(1280.0, 820.0), min: .Some(ui.app.Size.new(640.0, 420.0)), toolbar: .Unified { sidebar_w: 0.0 } } })
+            sh.on_change({ i => .Window { focused: i.focused } })
+            sh.fd(wake, .Web)
+        }, { _w, s, mut v => draw(s, mut v) }, { mut s, move m, mut c => update(mut s, move m, mut c) }) {
+            Web.turn()
+            // The window is on the screen before Chromium starts, so the start feels faster.
+            if !up {
+                up = true
+                if Web.start("$data/Chromium", s.left()) == 0 { std.sys.Stdio.eprintln("vein: Chromium did not start"); return 1 }
+                s.sync()
+            }
+        }
+        s.save()
+        Web.stop()
+    }
+    0
+}
