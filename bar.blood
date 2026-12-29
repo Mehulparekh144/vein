@@ -12,21 +12,29 @@ pub const PANEL_NONE: Panel = Panel {}
 
 /// Where the bar is, for the native glass below it.
 pub fn App.panel(s: App, size: ui.Size) -> Panel {
-    let .Some(bar) = s.bar else { return PANEL_NONE }
+    let .Some(bar) = s.bar else { return if s.set is .Some(_) { settings_panel(size) } else { PANEL_NONE } }
     let n = bar.hits.len()
     let w = std.num.min(BAR_W, size.w - 48.0)
     Panel { x: (size.w - w) / 2.0, y: size.h * 0.16, w, h: FIELD + (if n == 0 { 0.0 } else { HIT * n.to_f32() + 8.0 }) }
 }
 
+/// Behind a panel in the middle of the window.
+pub fn Look.shade(l: Look) -> ui.Style { ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, if l.dark { 0.24 } else { 0.1 })), fade_enter: true, fade_exit: true } }
+
+/// The panel itself. Native glass is below it.
+pub fn Look.sheet(l: Look) -> ui.Style {
+    ui.Style { overlay: true, bg: .Some(l.panel()), border_w: 0.5, border: .Some(l.fill(if l.dark { 0.16 } else { 0.1 })), radius: BAR_RADIUS, squircle: true
+        shadow_blur: 44.0, shadow_dy: 16.0, shadow_alpha: if l.dark { 0.5 } else { 0.24 }, clip_children: true, fade_enter: true, fade_exit: true }
+}
+
 pub fn command_bar(s: App, bar: Bar, l: Look, mut v: ui.View<Msg>) {
     let at = s.panel(v.vp())
-    let shade = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, if l.dark { 0.24 } else { 0.1 })), fade_enter: true, fade_exit: true })
+    let shade = v.style(l.shade())
     v.stack("bar", ui.Box { style: shade, w: .Fill, h: .Fill }) { mut v =>
         v.rect("back", ui.Box { w: .Fill, h: .Fill })
         v.on_click(.Dismiss)
         v.col("mid", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 24.0, top: at.y, right: 24.0, bottom: 0.0 } }) { mut v =>
-            let panel = v.style(ui.Style { overlay: true, bg: .Some(l.panel()), border_w: 0.5, border: .Some(l.fill(if l.dark { 0.16 } else { 0.1 })), radius: BAR_RADIUS, squircle: true
-                shadow_blur: 44.0, shadow_dy: 16.0, shadow_alpha: if l.dark { 0.5 } else { 0.24 }, clip_children: true, fade_enter: true, fade_exit: true })
+            let panel = v.style(l.sheet())
             v.col("panel", ui.Box { style: panel, w: .Fixed { pt: at.w }, h: .Fixed { pt: at.h } }) { mut v =>
                 v.describe_dialog()
                 v.row("top", ui.Box { w: .Fill, h: .Fixed { pt: FIELD }, gap: 4.0, align: .Center, pad: ui.Insets { left: 20.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
@@ -57,7 +65,7 @@ pub fn Action.icon(a: Action) -> str {
         .NewGroup => "folder.badge.plus", .Ungroup => "folder.badge.minus", .NewSpace => "plus.square.on.square", .NewPrivateSpace => "eyeglasses", .DeleteSpace => "trash"
         .NextTab => "arrow.down", .PreviousTab => "arrow.up", .NextSpace => "arrow.right.square", .PreviousSpace => "arrow.left.square"
         .ToggleSidebar => "sidebar.left", .Reload => "arrow.clockwise", .Back => "chevron.left", .Forward => "chevron.right"
-        .CopyAddress => "link", .EditBinds => "keyboard", .Find => "text.magnifyingglass", .FindNext => "chevron.down", .FindPrevious => "chevron.up"
+        .CopyAddress => "link", .EditBinds => "keyboard", .Settings => "gearshape", .Find => "text.magnifyingglass", .FindNext => "chevron.down", .FindPrevious => "chevron.up"
         .ZoomIn => "plus.magnifyingglass", .ZoomOut => "minus.magnifyingglass", .ZoomReset => "1.magnifyingglass", .Print => "printer"
         .HardReload => "arrow.clockwise.circle", .Stop => "xmark", .ViewSource => "chevron.left.forwardslash.chevron.right", .DevTools => "hammer"
         .MuteTab => "speaker.slash", .PictureInPicture => "pip.enter", .OpenElsewhere => "arrow.up.right.square", .ToggleBlocker | .ToggleAllBlocking => "shield.slash"

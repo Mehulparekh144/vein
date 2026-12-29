@@ -7,7 +7,7 @@ namespace vein
 priv fn menus() -> Vec<(str, str, str, str)> {
     [
         ("Vein", "About Vein", "showAbout:", ""), ("Vein", "-", "", "")
-        ("Vein", "Settings…", "edit-binds", ""), ("Vein", "Set as Default Browser…", "setDefaultBrowser:", ""), ("Vein", "-", "", "")
+        ("Vein", "Settings…", "settings", ""), ("Vein", "Set as Default Browser…", "setDefaultBrowser:", ""), ("Vein", "-", "", "")
         ("Vein", "Services", "services:", ""), ("Vein", "-", "", "")
         ("Vein", "Hide Vein", "hide:", "cmd+h"), ("Vein", "Hide Others", "hideOtherApplications:", "cmd+alt+h")
         ("Vein", "Show All", "unhideAllApplications:", ""), ("Vein", "-", "", "")
@@ -33,7 +33,7 @@ priv fn menus() -> Vec<(str, str, str, str)> {
         ("Window", "Next Tab", "next-tab", ""), ("Window", "Previous Tab", "previous-tab", ""), ("Window", "Pin or Unpin Tab", "pin-tab", "")
         ("Window", "New Tab Group…", "new-group", ""), ("Window", "Ungroup Tabs", "ungroup", ""), ("Window", "-", "", "")
         ("Window", "Bring All to Front", "arrangeInFront:", "")
-        ("Help", "Keyboard Shortcuts", "edit-binds", "")
+        ("Help", "Edit Quick Words and Shortcuts as Text", "edit-binds", "")
         ("Dock", "New Tab", "command-bar", ""), ("Dock", "New Space…", "new-space", "")
     ]
 }

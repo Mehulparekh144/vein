@@ -9,6 +9,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
         let wake = Web.init()
         if wake < 0 { std.sys.Stdio.eprintln("vein: Chromium did not load"); return 1 }
         let s = App { b: load_browser(paths.session)?, past: load_history(paths.history)?, binds: Binds.load(""), paths: move paths, busy: Set.new<u64>(), bits: Web.look(), icons: Map.new<str, Icon>(), live: Live.new() }
+        Web.appearance(s.b.look)
+        s.bits = Web.look()
         for t in s.b.tabs { s.want.push(site(t.url)) }
         s.use_binds()
         let at = read_json<Frame>("$data/window.json")?

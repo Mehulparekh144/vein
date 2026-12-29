@@ -84,7 +84,7 @@ try {
 
   // Menu bar: the items, the user's shortcut, and no item for an action that does not exist.
   let menu = await app.send("menu");
-  for (const item of ["Vein/Settings…|⌘,|", "Vein/Quit Vein|⌘Q|", "File/New Tab|⌘T|", "File/Close Tab|⇧⌘Y|", "Edit/Copy|⌘C|", "Edit/Find…|⌘F|", "Spaces/Next Space|⌥⌘→|", "Window/Minimize|⌘M|", "Help/Keyboard Shortcuts||"])
+  for (const item of ["Vein/Settings…|⌘,|", "Vein/Quit Vein|⌘Q|", "File/New Tab|⌘T|", "File/Close Tab|⇧⌘Y|", "Edit/Copy|⌘C|", "Edit/Find…|⌘F|", "Spaces/Next Space|⌥⌘→|", "Window/Minimize|⌘M|", "Help/Edit Quick Words and Shortcuts as Text||"])
     assert.ok(menu.includes(`item ${item}`), item);
   assert.doesNotMatch(menu, /\|⌘W\|/);
   if (pics) await app.send(`menushot ${join(pics, "menu-bar.png")}`);
