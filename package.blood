@@ -3,4 +3,17 @@ Package {
     version: "0.1.0"
     entry: "vein.main"
     toolchain: "0.0.25"
+    ffi: Ffi {
+        symbols: ["vein_*"]
+        macos: Link {
+            c_sources: ["native/app.m", "native/page.m", "native/drive.m"]
+            include_dirs: ["vendor/cef"]
+            c_flags: ["-fobjc-arc", "-DCEF_API_VERSION=15800"]
+            frameworks: ["AppKit"]
+        }
+    }
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
 }
