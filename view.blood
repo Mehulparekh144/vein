@@ -178,7 +178,7 @@ pub fn site_icon(s: App, l: Look, mut v: ui.View<Msg>, url: str, busy: bool, siz
     if s.icons.lookup(host) is .Some(icon) {
         if !icon.id.is_none() {
             // A white icon needs a dark plate on light, and a black icon a white plate on dark.
-            let plate = if l.dark { icon.tone < 0.12 } else { icon.tone > 0.88 }
+            let plate = if l.dark { icon.tone < 0.2 } else { icon.tone > 0.88 }
             let px = if plate { size * 0.72 } else { size }
             let back = v.style(ui.Style { bg: .Some(if plate { ui.Color.from_rgb(if l.dark { 0xFFFFFF } else { 0x2A2A2E }, a) } else { ui.Color.clear() }), radius: size / 4.0, squircle: true })
             v.col("plate", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style: back }) { mut v =>
