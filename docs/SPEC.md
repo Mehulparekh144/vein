@@ -49,7 +49,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 
 ## 3. Binds file
 
-Path: `~/.config/vein/binds`. Vein writes the default file on the first start.
+Path: `~/.config/vein/binds`. Vein writes the default file on the first start. One comment line says that the shortcuts of an old Vein were changed. It stops a second change.
 
 ```
 # word  address. {} = your text as a path. {q} = your text as a search value.

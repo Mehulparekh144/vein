@@ -17,7 +17,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
 - **Mac:** icon, menus, links from other apps, disk image.
 
-`PRODUCT.md` = for whom and why. `DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique.
+`PRODUCT.md` = for whom and why. `DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open.
 
 ## How to run
 
@@ -127,8 +127,14 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These
 - **A test must not ask macOS for the default browser.** The driver replaces that call. A test of a release build once opened the macOS question.
 - **Rows that stay on the page.** A row in a panel with `fade_exit` also fades when it goes away. The list of the command bar has `transition: .Snap` for that.
 
+- **An extension could read the files of the Mac.** Chromium gives this right to each extension that it loads from a folder. `install()` in `ext.m` takes it away after each load.
+- **The keyboard goes to the page at each `App.sync`.** Many clicks need that. The command bar, the settings and an open extension popup keep the keyboard. See `vein_show` and `App.sync`.
+- **The settings must close through `open_settings(.None)`.** `s.set = .None` leaves the recording of a shortcut on.
+
 ## Known issues
 
+- `docs/AUDIT.md` lists the open defects. The first ones to fix: 9 (quit with an open popup), 10 (a page that breaks off), 11 (delete a space without a question).
+- With the find bar open, the page gets the keyboard when an extension closes a tab.
 - **No H.264 and no AAC.** The free CEF build has only VP9, AV1 and Opus. Some videos, for example on X and nytimes.com, do not play. YouTube plays. A CEF build with codecs needs Xcode, about 100 GB and many hours.
 - **No Widevine.** Netflix and similar sites do not play.
 - No password manager, no passkeys, no sync. An extension of a password manager can fill passwords, but none was tested.
@@ -152,6 +158,7 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 
 ## Next steps
 
+0. Run the security audit of the whole code (skill `security-audit`). It needs a yes for its plan and its cost.
 1. Use the app for a day. Write down what is missing.
 2. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
 3. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
