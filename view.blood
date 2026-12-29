@@ -17,7 +17,7 @@ pub fn fit(mut v: ui.View<Msg>, text: str, f: ui.Font, max: f32) -> str {
 
 /// Where the site name starts and ends. The text before `@` is a user name, and a page can write any site there. `.None` = the address has no site.
 pub fn site_at(url: str) -> Option<(u64, u64)> {
-    let i = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { return .None }
+    let i = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else if url.starts_with("chrome-extension://") { 19 } else { return .None }
     let end = url.len()
     for c in ["/", "?", "#"] { end = std.num.min(end, url.find_from(c, i) ?? end) }
     for k in i..end { if url.byte(k) == '@' { i = k + 1 } }

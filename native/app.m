@@ -295,16 +295,18 @@ void vein_edit(const uint8_t *p, size_t n) {
                                      configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
 }
 
-void vein_sure(uint64_t ident, const uint8_t *p, size_t n) {
-    POOL;
-    NSArray<NSString *> *f = [utf8(p, n) componentsSeparatedByString:@"\t"];
+void vein_sure(uint64_t ident, const uint8_t *p, size_t n) { POOL; sure(utf8(p, n), ^{ push(EV_SURE, ident, 0, nil); }); }
+
+/// The text is "question, text, button" with tab characters between them.
+void sure(NSString *text, void (^yes)(void)) {
+    NSArray<NSString *> *f = [text componentsSeparatedByString:@"\t"];
     NSAlert *a = [NSAlert new];
     a.messageText = f[0];
     a.informativeText = f[1];
     [a addButtonWithTitle:f[2]].hasDestructiveAction = YES;
     a.buttons[0].keyEquivalent = @""; // Return must not start this.
     [a addButtonWithTitle:@"Cancel"].keyEquivalent = @"\e";
-    [a beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) { if (r == NSAlertFirstButtonReturn) push(EV_SURE, ident, 0, nil); }];
+    [a beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) { if (r == NSAlertFirstButtonReturn) yes(); }];
 }
 
 /// Quits: the files of the pages can go only when Chromium does not use them. `vein_stop` tells that they must go.

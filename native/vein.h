@@ -24,7 +24,7 @@ enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, 
 enum { FROM_PRIVATE = 2 }; // EV_OPEN and EV_SEARCH. EV_OPEN also has 1 = in the background, and from bit 2 the CEF identifier of a page that waits for `vein_adopt`.
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent. EV_SEARCH: the selected text. EV_UPDATE: the version of a newer Chromium.
-// EV_ADDRESS: 1 = the site did not open, 2 = the certificate proves the site. EV_FULL: the page fills the screen. EV_SWITCH: the user let go of the keys, 1 = pressed Escape. EV_FOCUS: the user went to the page beside the active one. EV_HOME: a profile is ready. EV_SURE: the user said yes to `vein_sure`. EV_CHROME: the file of `vein_import` is ready. EV_EXT: 1 = the profile in place of the tab has a new extension, "id\tname\tpopup page\toptions page". 0 = the text tells the problem.
+// EV_ADDRESS: 1 = the site did not open, 2 = the certificate proves the site. EV_FULL: the page fills the screen. EV_SWITCH: the user let go of the keys, 1 = pressed Escape. EV_FOCUS: the user went to the page beside the active one. EV_HOME: a profile is ready. EV_SURE: the user said yes to `vein_sure`. EV_CHROME: the file of `vein_import` is ready. EV_EXT: 1 = the profile in place of the tab has a new extension, "id\tname\tpopup page\toptions page". 2 = the user removed the one with this id. 0 = the text tells the problem.
 
 extern __typeof__(&cef_string_userfree_utf16_free) p_free;
 // Borrows the characters of `d`, which must live as long as the result.
@@ -56,6 +56,7 @@ extern __typeof__(&cef_string_list_append) p_list_add;
 extern __typeof__(&cef_string_list_free) p_list_free;
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text);
 void copy_text(NSString *text);
+void sure(NSString *text, void (^yes)(void));
 bool testing(void);
 void quiet_forms(cef_request_context_t *c);
 void drop_homes(void);
@@ -65,6 +66,7 @@ void drop_homes(void);
 static inline CGFloat page_radius(void) { if (@available(macOS 26, *)) return 18; return 12; }
 uint32_t vein_look(void);
 void icon_dir(NSString *dir);
+bool save_icon(CGImageRef in, NSString *path);
 void CEF_CALLBACK on_icons(cef_display_handler_t *s, cef_browser_t *b, cef_string_list_t list);
 
 // page.m

@@ -2,7 +2,7 @@
 namespace vein
 
 @derive(Copy, Eq)
-pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 }, Profile { id: u64 } }
+pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 }, Profile { id: u64 }, Extension { ix: u64 } }
 
 /// What a menu line does.
 pub enum Choice {
@@ -11,6 +11,7 @@ pub enum Choice {
     Fill { group: u64 }, Ungroup { group: u64 }
     Tint { group: u64, hue: Option<u64> }, Hue { space: u64, hue: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
     Profile { space: u64, profile: u64 }, NewProfile { space: u64 }, DeleteProfile { profile: u64 }
+    Options { ix: u64 }, Power { ix: u64 }, Uninstall { ix: u64 }
 }
 
 /// Menu title, SF Symbol and the space names that get this icon at once.
@@ -104,6 +105,13 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
             out.push(("New Private Space\teyeglasses", .NewPrivate))
             out.push(("Delete Space\ttrash\t${if s.b.can_remove(id) { "" } else { "d" }}", .DeleteSpace { space: id }))
         }
+        .Extension { ix } => {
+            let off = s.b.extensions[ix].off
+            out.push(("Options\tgearshape\t${if off || s.b.extensions[ix].options.is_empty() { "d" } else { "" }}", .Options { ix }))
+            out.push((if off { "Turn On\tplay" } else { "Turn Off\tpause" }, .Power { ix }))
+            out.push(("-", .None))
+            out.push(("Remove “${s.b.extensions[ix].name}”…\ttrash", .Uninstall { ix }))
+        }
         .Profile { .. } => {}
     }
     move out
@@ -153,6 +161,12 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .DeleteSpace { space } => s.delete_space(space)
         .Profile { space, profile } => s.use_profile(space, profile)
         .NewProfile { space } => s.ask(.Profile { space }, "", mut c)
+        .Options { ix } => { let _ = s.b.open(s.b.extensions[ix].page(s.b.extensions[ix].options), s.b.extensions[ix].name); s.sync() }
+        .Power { ix } => {
+            s.b.extensions[ix].off = !s.b.extensions[ix].off
+            Web.extension(s.b.extensions[ix].profile, "${s.b.extensions[ix].id}\t", if s.b.extensions[ix].off { 0 } else { 1 })
+        }
+        .Uninstall { ix } => Web.extension(s.b.extensions[ix].profile, "${s.b.extensions[ix].id}\t${s.b.extensions[ix].name}", 2)
         .DeleteProfile { profile } => Web.sure(profile, "Delete the profile “${s.b.profile_name(profile)}”?\tVein removes its history, cookies and saved page data. Sites sign you out.\n\nIts spaces and tabs stay, and use the profile “Personal”.\tDelete")
     }
     s.touch(mut c)
@@ -163,7 +177,7 @@ priv fn App.name(s: App, of: Of) -> str {
         .Group { id } => if s.b.group_ix(id) is .Some(i) { s.b.groups[i].name.clone() } else { "" }
         .Space { id } => if s.b.space_ix(id) is .Some(i) { s.b.spaces[i].name.clone() } else { "" }
         .Profile { id } => s.b.profile_name(id)
-        .Tab { .. } => ""
+        .Tab { .. } | .Extension { .. } => ""
     }
 }
 
@@ -172,6 +186,6 @@ pub fn App.rename(mut s: App, of: Of, name: str) {
         .Group { id } => if s.b.group_ix(id) is .Some(i) { s.b.groups[i].name = name.clone() }
         .Space { id } => if s.b.space_ix(id) is .Some(i) { s.b.spaces[i].name = name.clone() }
         .Profile { id } => for p in mut s.b.profiles { if p.id == id { p.name = name.clone() } }
-        .Tab { .. } => {}
+        .Tab { .. } | .Extension { .. } => {}
     }
 }

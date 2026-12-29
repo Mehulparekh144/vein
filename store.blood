@@ -58,27 +58,30 @@ priv fn save_text(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoE
 
 priv fn set_aside(path: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.rename(path, "$path.bad")? }
 
-/// Removes the files of the profiles that the user deleted. Chromium does not run any more.
+/// False = it is still there.
+priv fn remove(path: str) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    try { if std.sys.Fs.exists(path)? { std.sys.Fs.remove_tree(path)? }; true } catch { std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("vein: $path is still there: ${kind.message()}"); false } }
+}
+
+/// Removes the files of the extensions and the profiles that the user deleted. Chromium does not run any more.
 pub fn App.sweep(mut s: App, data: str) needs { std.sys.Fs, std.sys.Stdio } {
-    if s.b.gone.is_empty() { return }
-    for id in std.mem.take(mut s.b.gone) {
-        let p = "$data/Chromium/Vein-$id"
-        try { if std.sys.Fs.exists(p)? { std.sys.Fs.remove_tree(p)? } } catch { std.sys.IoError { kind, .. } => {
-            std.sys.Stdio.eprintln("vein: $p is still there: ${kind.message()}")
-            s.b.gone.push(id)
-        } }
+    for f in try { std.sys.Fs.list("$data/Extensions")? } catch { std.sys.IoError { .. } => [] } {
+        if !s.b.extensions.any({ e => e.id == f.name }) { let _ = remove("$data/Extensions/${f.name}") }
     }
+    if s.b.gone.is_empty() { return }
+    for id in std.mem.take(mut s.b.gone) { if !remove("$data/Chromium/Vein-$id") { s.b.gone.push(id) } }
     s.dirty = true
     s.save()
 }
 
-/// Removes what pages left on this Mac. Tabs, spaces, Quick Words and settings stay.
+/// Removes what pages left on this Mac, and the extensions: Chromium keeps them together. Tabs, spaces, Quick Words and settings stay.
 pub fn App.wipe(mut s: App, data: str, cache: str) needs { std.sys.Fs, std.sys.Stdio } {
     s.past = []
     s.b.closed = []
+    s.b.extensions = []
     s.dirty = true
     s.save()
-    for p in ["$data/Chromium", "$data/Icons", s.import_file(), "${s.paths.history}.bad", cache.clone()] { try { if std.sys.Fs.exists(p)? { std.sys.Fs.remove_tree(p)? } } catch { std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("vein: $p is still there: ${kind.message()}") } }
+    for p in ["$data/Chromium", "$data/Icons", "$data/Extensions", s.import_file(), "${s.paths.history}.bad", cache.clone()] { let _ = remove(p) }
 }
 
 /// `.None` when the file is missing or bad.
@@ -96,6 +99,7 @@ pub fn load_icons(mut s: App, mut w: ui.Window, data: str) needs { Web, std.sys.
         // The host comes from a page. It must stay a plain file name.
         if host.is_empty() || host.contains("/") || host.starts_with(".") || s.icons.contains(host) { continue }
         let px = try { std.sys.Fs.read("$data/Icons/$host")? } catch { std.sys.IoError { .. } => [] }
+        if px.is_empty() { px = try { std.sys.Fs.read("$data/Extensions/$host/vein.rgba")? } catch { std.sys.IoError { .. } => [] } }
         if px.is_empty() {
             px = Vec.filled<u8>(64 * 64 * 4, 0)
             if Web.picture("icons/$host", mut px) == 0 { px = [] }

@@ -128,6 +128,21 @@ static int CEF_CALLBACK job_release(cef_base_ref_counted_t *s) {
 static int CEF_CALLBACK job_one(cef_base_ref_counted_t *s) { return ((IconJob *)s)->refs == 1; }
 static int CEF_CALLBACK job_any(cef_base_ref_counted_t *s) { return ((IconJob *)s)->refs > 0; }
 
+/// Writes a picture as a site icon.
+bool save_icon(CGImageRef in, NSString *path) {
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:64 pixelsHigh:64 bitsPerSample:8 samplesPerPixel:4
+        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bitmapFormat:0 bytesPerRow:256 bitsPerPixel:32];
+    if (!in || !rep) return false;
+    CGContextRef c = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep].CGContext;
+    // 16 and 32 pixel icons grow by a whole number, so they stay sharp at 16 points.
+    CGContextSetInterpolationQuality(c, 64 % CGImageGetWidth(in) == 0 ? kCGInterpolationNone : kCGInterpolationHigh);
+    CGContextDrawImage(c, CGRectMake(0, 0, 64, 64), in);
+    NSMutableData *px = [NSMutableData dataWithBytes:rep.bitmapData length:64 * 64 * 4];
+    uint8_t *p = px.mutableBytes;
+    for (int i = 0; i < 64 * 64 * 4; i += 4) if (p[i + 3]) for (int k = 0; k < 3; k++) p[i + k] = MIN(255, p[i + k] * 255 / p[i + 3]);
+    return [px writeToFile:path atomically:YES];
+}
+
 static void CEF_CALLBACK on_icon(cef_download_image_callback_t *s, const cef_string_t *url, int status, cef_image_t *image) {
     POOL;
     if (!image) return;
@@ -139,19 +154,8 @@ static void CEF_CALLBACK on_icon(cef_download_image_callback_t *s, const cef_str
     NSMutableData *data = [NSMutableData dataWithLength:png->get_size(png)];
     png->get_data(png, data.mutableBytes, data.length, 0);
     REL(png);
-    CGImageRef in = [NSBitmapImageRep imageRepWithData:data].CGImage;
-    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:64 pixelsHigh:64 bitsPerSample:8 samplesPerPixel:4
-        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bitmapFormat:0 bytesPerRow:256 bitsPerPixel:32];
-    if (!in || !rep) return;
-    CGContextRef c = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep].CGContext;
-    // 16 and 32 pixel icons grow by a whole number, so they stay sharp at 16 points.
-    CGContextSetInterpolationQuality(c, 64 % w == 0 ? kCGInterpolationNone : kCGInterpolationHigh);
-    CGContextDrawImage(c, CGRectMake(0, 0, 64, 64), in);
-    NSMutableData *px = [NSMutableData dataWithBytes:rep.bitmapData length:64 * 64 * 4];
-    uint8_t *p = px.mutableBytes;
-    for (int i = 0; i < 64 * 64 * 4; i += 4) if (p[i + 3]) for (int k = 0; k < 3; k++) p[i + k] = MIN(255, p[i + k] * 255 / p[i + 3]);
     [NSFileManager.defaultManager createDirectoryAtPath:g_icons withIntermediateDirectories:YES attributes:nil error:nil];
-    if ([px writeToFile:[g_icons stringByAppendingPathComponent:host] atomically:YES]) push(EV_ICON, 0, 0, host);
+    if (save_icon([NSBitmapImageRep imageRepWithData:data].CGImage, [g_icons stringByAppendingPathComponent:host])) push(EV_ICON, 0, 0, host);
 }
 
 void icon_dir(NSString *dir) { g_icons = dir; }
