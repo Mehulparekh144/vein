@@ -1,10 +1,12 @@
 #!/bin/sh
 # Puts the newest stable Chromium in Vein, tests it, and installs Vein in /Applications.
+# `update.sh beta` takes a beta too: a stable build of CEF can be weeks behind the security fixes of Chrome.
 # After an error, the pinned Chromium and the installed Vein stay as they are. The old Vein goes to build/Vein.old.
 set -eu
 cd "$(dirname "$0")/.."
 APPS=${VEIN_APPS:-/Applications}
 export CEF_HOST="${CEF_HOST:-https://cef-builds.spotifycdn.com}"
+CHROME_LIST="https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64/channels/stable/versions/all/releases?filter=endtime=none&order_by=fraction%20desc&pageSize=1"
 APP=$APPS/Vein.app; NEW=$APPS/.Vein.new
 mkdir -p build
 cp tools/cef.pin build/cef.pin.old
@@ -14,13 +16,16 @@ trap '[ "$done" ] || { cp build/cef.pin.old tools/cef.pin; echo "The update stop
 tools/fetch-cef.sh
 clang -fobjc-arc -Ivendor/cef -framework Foundation tools/newest.m -o build/newest
 curl -fsSL --compressed -o build/cef.json "$CEF_HOST/index.json"
-NAME=$(build/newest < build/cef.json)
+NAME=$(build/newest "${1:-stable}" < build/cef.json)
 if [ "$NAME" ]; then
-    SHA=$(curl -fsSL "$CEF_HOST/$(printf %s "$NAME" | sed 's/+/%2B/g').tar.bz2.sha256")
+    SHA=$(curl -fsSL "$CEF_HOST/$(printf %s "$NAME" | sed 's/+/%2B/g').sha256")
     echo "$NAME $SHA" > tools/cef.pin
 else
-    echo "Vein has the newest Chromium already. This installs the Vein of this folder."
+    echo "There is no newer build of Chromium for Vein. This installs the Vein of this folder."
 fi
+# Chrome gets its security fixes first. The user must know when Vein cannot have them.
+CHROME=$(curl -fsS "$CHROME_LIST" | sed -n 's/.*"version": "\([0-9.]*\)".*/\1/p' | head -1) || CHROME=
+echo "Vein gets Chromium $(sed 's/.*chromium-\([0-9.]*\)_.*/\1/' tools/cef.pin). Google Chrome has ${CHROME:-an unknown version}."
 tools/bundle.sh
 echo "Testing"
 node tests/e2e.mjs

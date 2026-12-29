@@ -7,10 +7,10 @@ read -r NAME SHA < tools/cef.pin
 mkdir -p vendor
 T=$(mktemp -d vendor/new.XXXXXX); trap 'rm -rf "$T"' EXIT
 echo "Downloading $NAME"
-curl -fsSL -o "$T/cef.tar.bz2" "${CEF_HOST:-https://cef-builds.spotifycdn.com}/$(printf %s "$NAME" | sed 's/+/%2B/g').tar.bz2"
-echo "$SHA  $T/cef.tar.bz2" | shasum -a 256 -c - >/dev/null
+curl -fsSL -o "$T/cef.tar" "${CEF_HOST:-https://cef-builds.spotifycdn.com}/$(printf %s "$NAME" | sed 's/+/%2B/g')"
+echo "$SHA  $T/cef.tar" | shasum -a 256 -c - >/dev/null
 mkdir "$T/cef"
-tar -xjf "$T/cef.tar.bz2" -C "$T/cef" --strip-components 1
+tar -xf "$T/cef.tar" -C "$T/cef" --strip-components 1
 echo "$SHA" > "$T/cef/.sha"
 rm -rf vendor/cef
 mv "$T/cef" vendor/cef

@@ -2,7 +2,7 @@
 // Run: node tests/update.mjs
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 
@@ -10,7 +10,7 @@ const top = new URL("..", import.meta.url).pathname;
 const pin = () => readFileSync(join(top, "tools/cef.pin"), "utf8");
 const was = pin();
 const now = was.split(" ")[0];
-const file = (chromium, kind = "minimal") => `cef_binary_1.2.3+gabc12+chromium-${chromium}_macosarm64_${kind}.tar.bz2`;
+const file = (chromium, kind = "minimal", end = "xz") => `cef_binary_1.2.3+gabc12+chromium-${chromium}_macosarm64_${kind}.tar.${end}`;
 const build = (channel, name) => ({ channel, files: [{ type: "minimal", name }] });
 let list, body = "not an archive";
 const web = createServer((q, r) => {
@@ -23,13 +23,15 @@ await new Promise((r) => web.once("listening", r));
 mkdirSync(join(top, "build"), { recursive: true });
 execFileSync(join(top, "tools/fetch-cef.sh"));
 execFileSync("clang", ["-fobjc-arc", "-Ivendor/cef", "-framework", "Foundation", "tools/newest.m", "-o", "build/newest"], { cwd: top });
-const pick = (versions) => execFileSync(join(top, "build/newest"), { input: JSON.stringify({ macosarm64: { versions } }) }).toString().trim() || null;
+const pick = (versions, ...how) => execFileSync(join(top, "build/newest"), how, { input: JSON.stringify({ macosarm64: { versions } }) }).toString().trim() || null;
 const chromium = now.match(/chromium-([\d.]+)/)[1];
-assert.equal(pick([build("stable", file("100.0.1.1")), build("stable", `${now}.tar.bz2`)]), null, "an old Chromium");
-assert.equal(pick([build("beta", file("999.0.1.1"))]), null, "a beta");
+assert.equal(pick([build("stable", file("100.0.1.1")), build("stable", now)]), null, "an old Chromium");
+assert.equal(pick([build("beta", file("999.0.1.1", "beta_minimal"))]), null, "a beta");
+assert.equal(pick([build("beta", file("999.0.1.1", "beta_minimal")), build("stable", now)], "beta"), file("999.0.1.1", "beta_minimal"), "a beta that the user wants");
+assert.equal(pick([build("stable", file("999.0.1.1", "minimal", "bz2"))]), file("999.0.1.1", "minimal", "bz2"), "the old archive format");
 assert.equal(pick([build("stable", file("999.0.1.1", "client"))]), null, "another kind of file");
 assert.equal(pick([build("stable", file("999.0.1.1;id"))]), null, "a name that is a command");
-assert.equal(pick([build("stable", file("999.0.9.9")), build("stable", file("999.0.10.1")), build("stable", file("999.0.8.1"))]), file("999.0.10.1").slice(0, -8), "10 is more than 9");
+assert.equal(pick([build("stable", file("999.0.9.9")), build("stable", file("999.0.10.1")), build("stable", file("999.0.8.1"))]), file("999.0.10.1"), "10 is more than 9");
 for (const bad of ["", "[]", "{}", '{"macosarm64":{"versions":[]}}', "<html>"]) assert.throws(() => execFileSync(join(top, "build/newest"), { input: bad, stdio: "pipe" }), `not a list: ${bad}`);
 
 // A program with the name of the installed Vein. It runs until the test ends it.
@@ -57,7 +59,7 @@ assert.ok(!existsSync(join(apps, "Vein.app/Contents/Info.plist")));
 
 // The full way. The open Vein keeps its files until it quits.
 const vein = spawn(join(old, "Vein"));
-list = { macosarm64: { versions: [build("stable", `${now}.tar.bz2`)] } };
+list = { macosarm64: { versions: [build("stable", now)] } };
 run = update();
 while (!run.out.includes("Quit the open Vein")) {
   if (await Promise.race([run.done, new Promise((r) => setTimeout(r, 200, "runs"))]) !== "runs") throw new Error(run.out);
@@ -72,6 +74,6 @@ assert.ok(existsSync(join(top, "build/Vein.old/Contents/MacOS/Vein")), "the old 
 assert.equal(pin(), was);
 
 web.close();
-renameSync(join(apps, "Vein.app"), join(top, "build/Vein.app"));
+// The installed copy shows its window, so no other test may find it. `tools/bundle.sh` makes the test copy again.
 console.log(`ok: update of Chromium ${chromium}`);
 process.exit(0);
