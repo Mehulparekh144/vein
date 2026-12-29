@@ -1,0 +1,143 @@
+// How the window looks: light or dark, less motion, the glass panel under the command bar, and site icons.
+#import "vein.h"
+#import <QuartzCore/QuartzCore.h>
+#include "include/capi/cef_image_capi.h"
+
+static NSView *g_glass;
+static NSString *g_icons; // folder of the icon files
+
+@interface Watcher : NSObject
+@end
+@implementation Watcher
+- (void)observeValueForKeyPath:(NSString *)k ofObject:(id)o change:(NSDictionary *)c context:(void *)x { push(EV_LOOK, 0, vein_look(), nil); }
+- (void)changed:(NSNotification *)n { push(EV_LOOK, 0, vein_look(), nil); }
+@end
+
+/// Bits: 1 = dark, 2 = less motion, 4 = less transparency.
+uint32_t vein_look(void) {
+    POOL;
+    static Watcher *watch;
+    NSNotificationCenter *center = NSWorkspace.sharedWorkspace.notificationCenter;
+    if (!watch) {
+        watch = [Watcher new];
+        [NSApp addObserver:watch forKeyPath:@"effectiveAppearance" options:0 context:NULL];
+        [center addObserver:watch selector:@selector(changed:) name:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil];
+    }
+    BOOL dark = [[NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+    NSWorkspace *w = NSWorkspace.sharedWorkspace;
+    return (dark ? 1 : 0) | (w.accessibilityDisplayShouldReduceMotion ? 2 : 0) | (w.accessibilityDisplayShouldReduceTransparency ? 4 : 0);
+}
+
+/// 0 = as macOS, 1 = light, 2 = dark. Pages follow it too.
+void vein_appearance(uint32_t mode) {
+    POOL;
+    NSApp.appearance = mode == 0 ? nil : [NSAppearance appearanceNamed:mode == 1 ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
+}
+
+/// Puts native glass between the page and the Blood overlay. `w` = 0 removes it.
+void vein_glass(float x, float y, float w, float h, float radius, uint32_t dark) {
+    POOL;
+    NSView *root = g_host.superview;
+    if (!root) return;
+    if (w <= 0) {
+        NSView *old = g_glass;
+        g_glass = nil;
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.12; old.animator.alphaValue = 0; }
+                            completionHandler:^{ [old removeFromSuperview]; }];
+        return;
+    }
+    NSRect to = NSMakeRect(x, root.bounds.size.height - y - h, w, h);
+    BOOL fresh = !g_glass;
+    if (fresh) {
+        Class glass = NSClassFromString(@"NSGlassEffectView");
+        if (glass) {
+            g_glass = [[glass alloc] initWithFrame:to];
+            [g_glass setValue:@(radius) forKey:@"cornerRadius"];
+        } else {
+            NSVisualEffectView *v = [[NSVisualEffectView alloc] initWithFrame:to];
+            v.material = NSVisualEffectMaterialPopover;
+            v.blendingMode = NSVisualEffectBlendingModeWithinWindow;
+            v.state = NSVisualEffectStateActive;
+            v.wantsLayer = YES;
+            v.layer.cornerRadius = radius;
+            v.layer.masksToBounds = YES;
+            g_glass = v;
+        }
+        g_glass.alphaValue = 0;
+        [root addSubview:g_glass positioned:NSWindowAbove relativeTo:g_host];
+    }
+    g_glass.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) {
+        c.duration = 0.14;
+        c.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        g_glass.animator.alphaValue = 1;
+        if (!fresh) g_glass.animator.frame = to;
+    }];
+}
+
+// ---- Site icons. Each one is a file with 64 x 64 RGBA pixels, named by the host.
+
+typedef struct { cef_download_image_callback_t cb; _Atomic int refs; void *host; } IconJob;
+static void CEF_CALLBACK job_add(cef_base_ref_counted_t *s) { ((IconJob *)s)->refs++; }
+static int CEF_CALLBACK job_release(cef_base_ref_counted_t *s) {
+    IconJob *j = (IconJob *)s;
+    if (--j->refs) return 0;
+    CFRelease(j->host);
+    free(j);
+    return 1;
+}
+static int CEF_CALLBACK job_one(cef_base_ref_counted_t *s) { return ((IconJob *)s)->refs == 1; }
+static int CEF_CALLBACK job_any(cef_base_ref_counted_t *s) { return ((IconJob *)s)->refs > 0; }
+
+static void CEF_CALLBACK on_icon(cef_download_image_callback_t *s, const cef_string_t *url, int status, cef_image_t *image) {
+    POOL;
+    if (!image) return;
+    NSString *host = (__bridge NSString *)((IconJob *)s)->host;
+    int w = 0, h = 0;
+    cef_binary_value_t *png = image->get_as_png(image, 2, 1, &w, &h);
+    REL(image);
+    if (!png) return;
+    NSMutableData *data = [NSMutableData dataWithLength:png->get_size(png)];
+    png->get_data(png, data.mutableBytes, data.length, 0);
+    REL(png);
+    CGImageRef in = [NSBitmapImageRep imageRepWithData:data].CGImage;
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:64 pixelsHigh:64 bitsPerSample:8 samplesPerPixel:4
+        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bitmapFormat:0 bytesPerRow:256 bitsPerPixel:32];
+    if (!in || !rep) return;
+    CGContextRef c = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep].CGContext;
+    // 16 and 32 pixel icons grow by a whole number, so they stay sharp at 16 points.
+    CGContextSetInterpolationQuality(c, 64 % w == 0 ? kCGInterpolationNone : kCGInterpolationHigh);
+    CGContextDrawImage(c, CGRectMake(0, 0, 64, 64), in);
+    NSMutableData *px = [NSMutableData dataWithBytes:rep.bitmapData length:64 * 64 * 4];
+    uint8_t *p = px.mutableBytes;
+    for (int i = 0; i < 64 * 64 * 4; i += 4) if (p[i + 3]) for (int k = 0; k < 3; k++) p[i + k] = MIN(255, p[i + k] * 255 / p[i + 3]);
+    [NSFileManager.defaultManager createDirectoryAtPath:g_icons withIntermediateDirectories:YES attributes:nil error:nil];
+    if ([px writeToFile:[g_icons stringByAppendingPathComponent:host] atomically:YES]) push(EV_ICON, 0, 0, host);
+}
+
+void icon_dir(NSString *dir) { g_icons = dir; }
+
+/// Chromium found the icon addresses of a page.
+void CEF_CALLBACK on_icons(cef_display_handler_t *s, cef_browser_t *b, cef_string_list_t list) {
+    POOL;
+    cef_frame_t *f = b->get_main_frame(b);
+    NSURL *page = [NSURL URLWithString:f ? take(f->get_url(f)) : @""];
+    REL(f);
+    NSString *host = page.host.lowercaseString;
+    if (host.length && [page.scheme hasPrefix:@"http"]) {
+        if ([host hasPrefix:@"www."]) host = [host substringFromIndex:4];
+        if (page.port) host = [host stringByAppendingFormat:@":%@", page.port];
+        cef_string_t first = {0};
+        if (p_list_value(list, 0, &first)) {
+            IconJob *j = calloc(1, sizeof *j);
+            j->cb = (cef_download_image_callback_t){.base = {sizeof j->cb, job_add, job_release, job_one, job_any}, .on_download_image_finished = on_icon};
+            j->refs = 1;
+            j->host = (void *)CFBridgingRetain(host);
+            cef_browser_host_t *h = b->get_host(b);
+            h->download_image(h, &first, 1, 64, 0, &j->cb);
+            REL(h);
+        }
+        if (first.dtor) first.dtor(first.str);
+    }
+    REL(b);
+}

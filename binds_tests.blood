@@ -31,4 +31,6 @@ test "user lines win and bad lines are reported" {
 test "a shortcut has one name for each modifier order" {
     let .Some(c) = Chord.parse("Shift+Option+cmd+Right") else { assert false; return }
     assert c.name() == "cmd+alt+shift+right"
+    assert c.symbols() == "⌥⇧⌘→"
+    assert Binds.load("").keys_of(.CommandBar) == "⌘T"
 }

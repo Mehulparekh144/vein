@@ -65,3 +65,25 @@ priv fn read_json<T: std.Json>(path: str) -> Option<T> needs { std.sys.Fs } fail
         _ => ?
     }
 }
+
+/// Loads the icon files that the app asked for. A host without a file keeps its letter.
+pub fn load_icons(mut s: App, mut w: ui.Window, data: str) needs { std.sys.Fs, ui.WindowHost } {
+    for host in std.mem.take(mut s.want) {
+        // The host comes from a page. It must stay a plain file name.
+        if host.is_empty() || host.contains("/") || host.starts_with(".") || s.icons.contains(host) { continue }
+        let px = try { std.sys.Fs.read("$data/Icons/$host")? } catch { std.sys.IoError { .. } => [] }
+        s.icons.insert(host.clone(), if px.len() == 64 * 64 * 4 { Icon { id: w.upload_image(px, 64, 64), tone: tone(px) } } else { Icon { id: ui.ImageId.none() } })
+    }
+}
+
+/// How light the visible part of an RGBA picture is, 0 to 1.
+pub fn tone(px: [u8]) -> f32 {
+    let sum = 0u64
+    let all = 0u64
+    for i in 0..px.len() / 4 {
+        let a = px[i * 4 + 3].to_u64()
+        sum += (px[i * 4].to_u64() * 2 + px[i * 4 + 1].to_u64() * 7 + px[i * 4 + 2].to_u64()) * a
+        all += a
+    }
+    if all == 0 { 0.5 } else { sum.to_f32() / (all.to_f32() * 2550.0) }
+}
