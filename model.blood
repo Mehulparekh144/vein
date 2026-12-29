@@ -51,7 +51,8 @@ pub fn Browser.tab_ix(b: Browser, id: u64) -> Option<u64> { b.tabs.find_index { 
 pub fn Browser.group_ix(b: Browser, id: u64) -> Option<u64> { b.groups.find_index { g => g.id == id } }
 pub fn Browser.space_ix(b: Browser, id: u64) -> Option<u64> { b.spaces.find_index { s => s.id == id } }
 
-pub fn Browser.is_pinned(b: Browser, id: u64) -> bool { if b.tab_ix(id) is .Some(i) { b.tabs[i].place == Place.Pinned } else { false } }
+pub fn Browser.place(b: Browser, id: u64) -> Place { if b.tab_ix(id) is .Some(i) { b.tabs[i].place } else { Place.Loose } }
+pub fn Browser.is_pinned(b: Browser, id: u64) -> bool { b.place(id) == Place.Pinned }
 
 pub fn Browser.active(b: Browser) -> Option<u64> {
     match b.space_ix(b.space) {
@@ -98,6 +99,73 @@ pub fn Browser.rows(b: Browser) -> Vec<Row> {
     }
     for t in b.tabs { if t.space == b.space && t.place == Place.Loose { out.push(.Tab { id: t.id }) } }
     out
+}
+
+/// The rows below the pinned tabs.
+pub fn Browser.list(b: Browser) -> Vec<Row> { [r for r in b.rows() if !(r is .Tab { id } && b.is_pinned(id))] }
+
+/// The pinned tabs of the current space.
+pub fn Browser.pins(b: Browser) -> Vec<u64> { [t.id for t in b.tabs if t.space == b.space && t.place == Place.Pinned] }
+
+/// Moves a tab to a place, before the tab `next` or to the end.
+priv fn Browser.insert(mut b: Browser, id: u64, place: Place, next: Option<u64>) {
+    b.put(id, place)
+    let .Some(n) = next else { return }
+    let t = b.tabs.pop() ?? return
+    b.tabs.insert(b.tab_ix(n) ?? b.tabs.len(), move t) ?? return
+}
+
+/// Moves a tab to row `ix` of the list. The rows around it decide its group. More than the last row = below all groups.
+pub fn Browser.drop(mut b: Browser, id: u64, ix: u64) {
+    let .Some(i) = b.tab_ix(id) else { return }
+    let own = b.tabs[i].place
+    let rows = [r for r in b.list() if r != (Row.Tab { id })]
+    let at = std.num.min(ix, rows.len())
+    let below = if at < rows.len() { Option.Some(rows[at]) } else { Option<Row>.None }
+    let group_below = below is .Some(.Group { .. })
+    let place = if ix > rows.len() { Place.Loose } else if at == 0 { if group_below { return } else { Place.Loose } } else {
+        match rows[at - 1] {
+            .Group { id: g } => {
+                let near = Place.Group { id: g }
+                let gi = b.group_ix(g) ?? return
+                if !b.groups[gi].open && (group_below || own == near) { return }
+                if b.groups[gi].open { near } else { Place.Loose }
+            }
+            .Tab { id: t } => {
+                let near = b.place(t)
+                let same = if below is .Some(.Tab { id: u }) { b.place(u) == near } else { false }
+                // After the last tab of a group, a tab from outside stays outside.
+                if same || group_below || own == near { near } else { Place.Loose }
+            }
+        }
+    }
+    let next = Option<u64>.None
+    for r in rows[at..] { if next is .None && r is .Tab { id: u } && b.place(u) == place { next = .Some(u) } }
+    b.insert(id, place, next)
+}
+
+/// Moves a pinned tab to tile `ix`.
+pub fn Browser.drop_pin(mut b: Browser, id: u64, ix: u64) {
+    let rest = [p for p in b.pins() if p != id]
+    b.insert(id, .Pinned, if ix < rest.len() { .Some(rest[ix]) } else { .None })
+}
+
+/// Moves a group to row `ix`. It passes another group when it is over the middle of that group.
+pub fn Browser.drop_group(mut b: Browser, id: u64, ix: u64) {
+    let .Some(from) = b.group_ix(id) else { return }
+    // The other groups with their number of rows.
+    let sizes: Vec<(u64, u64)> = []
+    for r in b.list() {
+        match r {
+            .Group { id: g } => if g != id { sizes.push((g, 1)) }
+            .Tab { id: t } => if !sizes.is_empty() && b.place(t) == (Place.Group { id: sizes[sizes.len() - 1].0 }) { sizes[sizes.len() - 1].1 += 1 }
+        }
+    }
+    let next = Option<u64>.None
+    let at = 0u64
+    for (g, n) in sizes { if next is .None && ix * 2 < at * 2 + n { next = .Some(g) }; at += n }
+    let g = b.groups.remove(from) ?? return
+    b.groups.insert(if next is .Some(x) { b.group_ix(x) ?? from } else { b.groups.len() }, move g) ?? return
 }
 
 /// Tab ids in sidebar order.

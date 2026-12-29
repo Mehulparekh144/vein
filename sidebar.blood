@@ -2,8 +2,14 @@
 namespace vein
 
 pub const ROW: f32 = 34.0
-priv const STEP: f32 = 36.0
-priv const IN: f32 = SIDE_W - 16.0
+pub const STEP: f32 = 36.0
+pub const IN: f32 = SIDE_W - 16.0
+/// Pinned tiles in one row, their size and their distance.
+pub const PINS: u64 = 4
+pub const PIN_GAP: f32 = 6.0
+pub const PIN_W: f32 = (IN - 3.0 * PIN_GAP) / 4.0
+pub const PIN_H: f32 = 44.0
+pub const PIN_STEP: f32 = 50.0
 
 pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
     let clip = v.style(ui.Style { clip_children: true })
@@ -56,19 +62,26 @@ priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {
 
 /// Pinned tabs, four in a row. A pinned tab is a place, so its icon is enough.
 priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
-    let ids = [t.id for t in s.b.tabs if t.space == s.b.space && t.place == Place.Pinned]
-    let w = (IN - 18.0) / 4.0
+    let ids = s.b.pins()
+    let drop = if s.held is .Some(d) { d.pins() } else { false }
+    let n = ids.len() + (if drop { 1 } else { 0 })
     v.spacer("gap", .Fill, .Fixed { pt: 8.0 })
-    for r in 0..(ids.len() + 3) / 4 {
-        v.row_at("pins", r, ui.Box { w: .Fill, h: .Fixed { pt: 50.0 }, gap: 6.0 }) { mut v =>
-            for i in r * 4..std.num.min(ids.len(), r * 4 + 4) {
-                let id = ids[i]
-                let t = s.b.tab_ix(id) ?? 0
-                let on = s.b.active() == .Some(id)
+    if n == 0 { return }
+    v.stack("pins", ui.Box { w: .Fill, h: .Fixed { pt: ((n + PINS - 1) / PINS).to_f32() * PIN_STEP } }) { mut v =>
+        for i in 0..n {
+            let id = if i < ids.len() { ids[i] } else { 0 }
+            let on = s.b.active() == .Some(id)
+            let at = ui.Insets { left: (i % PINS).to_f32() * (PIN_W + PIN_GAP), top: (i / PINS).to_f32() * PIN_STEP, right: 0.0, bottom: 0.0 }
+            v.col("p$id", ui.Box { w: .Hug, h: .Hug, pad: at }) { mut v =>
                 let st = v.style(ui.Style { bg: .Some(if on { l.raised() } else { l.field(false) }), hover_bg: .Some(if on { l.raised() } else { l.field(true) }), pressed_bg: .Some(l.fill(0.16))
-                    radius: 12.0, squircle: true, animate: true, fade_enter: true, shadow_blur: if on { 6.0 } else { 0.0 }, shadow_dy: 1.0, shadow_alpha: if on { 0.14 } else { 0.0 } })
-                v.col("p$id", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+                    radius: 12.0, squircle: true, animate: true, fade_enter: true, shadow_blur: if on { 6.0 } else { 0.0 }, shadow_dy: 1.0, shadow_alpha: if on { 0.14 } else { 0.0 }
+                    border_w: if id == 0 { 1.5 } else { 0.0 }, border: .Some(if id == 0 { l.accent } else { ui.Color.clear() }) })
+                v.col("tile", ui.Box { w: .Fixed { pt: PIN_W }, h: .Fixed { pt: PIN_H }, align: .Center, justify: .Center, style: st }) { mut v =>
+                    // The place for the tab in the hand.
+                    if id == 0 { symbol(mut v, "i", "pin.fill", 18.0, 12.0, l.accent); return }
+                    let t = s.b.tab_ix(id) ?? return
                     v.on_click(.Show { id })
+                    v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
                     v.describe_click_label(s.b.tabs[t].title)
                     site_icon(s, l, mut v, s.b.tabs[t].url, s.busy.contains(id), 20.0, 1.0)
                 }
@@ -88,7 +101,7 @@ priv fn space_name(s: App, l: Look, mut v: ui.View<Msg>) {
 
 /// Groups and tabs. The raised surface is one box behind the rows, so it can flow from row to row.
 priv fn list(s: App, l: Look, mut v: ui.View<Msg>) {
-    let rows = [r for r in s.b.rows() if !(r is .Tab { id } && s.b.is_pinned(id))]
+    let rows = s.b.list()
     v.stack("list", ui.Box { w: .Fill, h: .Hug }) { mut v =>
         if s.b.active() is .Some(id) {
             if rows.find_index({ r => r == (Row.Tab { id }) }) is .Some(i) {
@@ -96,7 +109,8 @@ priv fn list(s: App, l: Look, mut v: ui.View<Msg>) {
                 // The edge in the direction of travel leads. The other edge follows.
                 let a = v.spring("a${s.b.space}", y, motion.LEAD)
                 let b = v.spring("b${s.b.space}", y, motion.TRAIL)
-                let st = v.style(ui.Style { bg: .Some(l.raised()), radius: 9.0, squircle: true, shadow_blur: 5.0, shadow_dy: 1.0, shadow_alpha: if l.dark { 0.2 } else { 0.12 } })
+                let empty = s.holds(rows[i])
+                let st = v.style(ui.Style { bg: .Some(if empty { l.fill(0.06) } else { l.raised() }), radius: 9.0, squircle: true, shadow_blur: 5.0, shadow_dy: 1.0, shadow_alpha: if empty { 0.0 } else if l.dark { 0.2 } else { 0.12 } })
                 v.col("pill", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 0.0, top: std.num.min(a, b), right: 0.0, bottom: 0.0 } }) { mut v =>
                     v.rect("p", ui.Box { w: .Fill, h: .Fixed { pt: ROW + std.f32.abs(a - b) }, style: st })
                     v.decorative()
@@ -129,6 +143,8 @@ priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if on { 0.0 } else { 0.07 })), pressed_bg: .Some(l.fill(if on { 0.0 } else { 0.12 })), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
     v.row("t$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 10.0 + inset, top: 0.0, right: 3.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Show { id })
+        v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
+        if s.holds(.Tab { id }) { return }
         site_icon(s, l, mut v, s.b.tabs[i].url, s.busy.contains(id), 16.0, 1.0)
         let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if on { MAIN } else { BODY })) })
         let room = IN - 10.0 - inset - 16.0 - 9.0 - (if over { 36.0 } else { 10.0 })
@@ -143,6 +159,8 @@ priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.07)), pressed_bg: .Some(l.fill(0.12)), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
     v.row("g$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
         v.on_click(.Fold { id })
+        v.on_drag({ ev => .Some(.Drag { row: .Group { id }, ev }) })
+        if s.holds(.Group { id }) { return }
         symbol(mut v, "i", if open { "folder.fill" } else { "folder" }, 16.0, 12.5, l.ink(DIM))
         let text = v.style(ui.Style { font: bold(13.0), color: .Some(l.ink(BODY)) })
         v.text_box("t", fit(mut v, s.b.groups[i].name, bold(13.0), IN - 70.0), .Fill, .Hug, text)

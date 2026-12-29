@@ -52,6 +52,7 @@ pub struct App {
     /// Tabs that load now.
     pub busy: Set<u64>
     pub live: Live
+    pub held: Option<Drag> = .None
     /// The state changed after the last save.
     pub dirty: bool = false
     /// What `vein_look` told: dark, less motion, less transparency.
@@ -66,7 +67,7 @@ pub struct App {
 
 pub enum Msg {
     Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Fold { id: u64 }, Space { id: u64 }
-    Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
+    Drag { row: Row, ev: ui.DragEvent }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
     Live { msg: LiveMsg }
 }
 
@@ -99,7 +100,7 @@ pub fn App.save(mut s: App) needs { std.sys.Fs } {
     } catch { std.sys.IoError { kind, .. } => s.problem = "Tabs are not saved: ${kind.message()}" }
 }
 
-priv fn App.touch(mut s: App, mut c: ui.Cmds<Msg>) {
+pub fn App.touch(mut s: App, mut c: ui.Cmds<Msg>) {
     if !s.dirty { s.dirty = true; c.after(std.time.seconds(1), .Save) }
 }
 
@@ -112,6 +113,7 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
         .Close { id } => s.close(id, mut c)
         .Fold { id } => { s.b.toggle_group(id); s.touch(mut c) }
         .Space { id } => { s.b.space = id; s.sync(); s.touch(mut c) }
+        .Drag { row, ev } => s.drag(row, ev, mut c)
         .Do { action } => s.run(action, mut c)
         .Typed { change } => {
             if s.bar is .Some(_) {
