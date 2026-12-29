@@ -218,18 +218,26 @@ void slide(float seconds) {
     [CATransaction commit];
 }
 
+/// The site of a page in a window without an address. nil = the page is a part of Vein, or of the web app that has this window.
+static NSString *site_in(cef_browser_t *b, NSString **title) {
+    cef_browser_host_t *h = b->get_host(b);
+    cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
+    NSString *url = e ? take(e->get_url(e)) : @"", *own = page_with(b).scope;
+    if (title) *title = e ? take(e->get_title(e)) : @"";
+    REL(e); REL(h);
+    if (own && [url hasPrefix:own]) return nil;
+    NSURL *at = [NSURL URLWithString:[url hasPrefix:@"blob:"] ? [url substringFromIndex:5] : url];
+    if ([at.scheme hasPrefix:@"http"]) return at.host;
+    if ([at.scheme isEqual:@"devtools"]) return nil;
+    // The page that opened an empty window writes in it, so its title can be a lie.
+    return [at.scheme isEqual:@"chrome-extension"] ? @"Extension" : at.scheme && ![at.scheme isEqual:@"about"] ? [at.scheme stringByAppendingString:@":"] : @"about:blank";
+}
 /// A popup or DevTools: its own window has no address, so the title starts with the site.
 static void name_window(cef_browser_t *b) {
     NSWindow *w = window_of(b);
     if (tab_of(b) || w == g_host.window) return;
-    cef_browser_host_t *h = b->get_host(b);
-    cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
-    NSURL *at = e ? [NSURL URLWithString:take(e->get_url(e))] : nil;
-    NSString *title = e ? take(e->get_title(e)) : @"";
-    REL(e); REL(h);
-    NSString *own = page_with(b).scope;
-    // An app names its site only when it shows another one.
-    w.title = [at.scheme hasPrefix:@"http"] && !(own && [at.absoluteString hasPrefix:own]) ? [NSString stringWithFormat:@"%@ — %@", at.host, title] : title;
+    NSString *title, *site = site_in(b, &title);
+    w.title = site ? [NSString stringWithFormat:@"%@ — %@", site, title] : title;
 }
 static void CEF_CALLBACK on_title(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *t) {
     push(EV_TITLE, tab_of(b), 0, str(t));
@@ -270,6 +278,31 @@ static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, 
     REL(f); REL(b);
 }
 static bool is_full(cef_browser_t *b) { return g_full && g_full->get_identifier(g_full) == b->get_identifier(b); }
+static __weak NSView *g_told;
+/// A page that fills the screen can draw a false Vein. This is the notice for a window without a tab. For a tab, Blood shows it.
+static void tell_full(NSWindow *w, NSString *site) {
+    NSTextField *t = [NSTextField labelWithString:[NSString stringWithFormat:@"%@ fills the screen. Press Escape to leave.", site ?: w.title]];
+    t.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    t.lineBreakMode = NSLineBreakByTruncatingHead; // The end is the warning.
+    NSSize s = t.fittingSize;
+    // The window grows after this, so its width of now must not cut the name of the site.
+    CGFloat wide = MIN(s.width + 32, w.screen.frame.size.width - 32);
+    NSVisualEffectView *v = [NSVisualEffectView new];
+    v.material = NSVisualEffectMaterialHUDWindow;
+    v.state = NSVisualEffectStateActive;
+    v.appearance = [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
+    v.translatesAutoresizingMaskIntoConstraints = NO;
+    v.wantsLayer = YES;
+    v.layer.cornerRadius = 19;
+    t.frame = NSMakeRect(16, (38 - s.height) / 2, wide - 32, s.height);
+    [v addSubview:t];
+    [w.contentView addSubview:v];
+    [NSLayoutConstraint activateConstraints:@[[v.centerXAnchor constraintEqualToAnchor:w.contentView.centerXAnchor], [v.bottomAnchor constraintEqualToAnchor:w.contentView.bottomAnchor constant:-24],
+        [v.widthAnchor constraintEqualToConstant:wide], [v.heightAnchor constraintEqualToConstant:38]]];
+    [g_told removeFromSuperview];
+    g_told = v;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [v removeFromSuperview]; });
+}
 static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int full) {
     NSWindow *w = window_of(b);
     if (full && !is_full(b)) { leave_full(); g_full = b; b->base.add_ref(&b->base); }
@@ -278,7 +311,9 @@ static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int
     bool wide = w.styleMask & NSWindowStyleMaskFullScreen;
     // A window that the user made full screen stays so after the video.
     if (full ? !wide : wide && !g_full && w == g_wide) { g_wide = full ? w : nil; [w toggleFullScreen:nil]; }
-    if (full) push(EV_FULL, tab_of(b), 0, nil);
+    if (full && tab_of(b)) push(EV_FULL, tab_of(b), 0, nil);
+    else if (full) tell_full(w, site_in(b, NULL));
+    else [g_told removeFromSuperview];
     REL(b);
 }
 /// Escape always leaves full screen. Chromium has this only for its own windows.
@@ -358,7 +393,7 @@ static void CEF_CALLBACK on_created(cef_life_span_handler_t *s, cef_browser_t *b
     if (!b->is_popup(b)) { REL(b); return; }
     Page *p = page_new(b);
     g_popups[@(p.ident)] = p;
-    if (!p.view) return;
+    if (!p.view) { name_window(b); return; }
     cef_browser_host_t *h = b->get_host(b);
     // The page that opened it can write in the empty page. So it gets the address of the site only when the site is there.
     push(EV_OPEN, tab_with(h->get_opener_identifier(h)) ?: APART | home_of(b), p.ident << 2 | (is_private(b) ? FROM_PRIVATE : 0), @"about:blank");
