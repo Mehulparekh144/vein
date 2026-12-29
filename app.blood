@@ -182,10 +182,11 @@ pub fn App.sync(s: App) needs { Web } {
                 Web.beside(o, s.b.tabs[s.b.tab_ix(o) ?? 0].url, home, if p.right == o { 1 } else { 0 }, p.part)
             } else { Web.beside(0, "", 0, 0, 0.0) }
             Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url, home)
-            if !s.b.own_extensions().is_empty() { Web.helper(home) }
         }
         .None => Web.show(0, "", 0)
     }
+    // An extension works also in a space without a tab. This starts the profile too.
+    if !s.b.own_extensions().is_empty() { Web.helper(s.b.home(s.b.space)) }
 }
 
 pub fn App.use_binds(mut s: App) needs { Web, std.sys.Fs } {
