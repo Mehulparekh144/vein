@@ -1,7 +1,7 @@
 // The page that a tab shows when a site does not open, or when its page crashed.
 #import "vein.h"
 
-static NSMutableDictionary<NSNumber *, NSString *> *g_waiting; // by CEF identifier: the HTML that the next empty error page gets
+static NSMutableDictionary<NSNumber *, NSString *> *g_waiting; // by CEF identifier: the JavaScript for the next error page of Chromium
 static NSMutableDictionary<NSNumber *, NSString *> *g_crashed; // by CEF identifier: the address of a page that crashed
 
 static NSString *safe(NSString *s) { return CFBridgingRelease(CFXMLCreateStringByEscapingEntities(NULL, (__bridge CFStringRef)s, NULL)); }
@@ -41,21 +41,23 @@ static NSString *html_of(int code, NSString *url, NSString *detail) {
 void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code, const cef_string_t *text, const cef_string_t *url) {
     if (!g_waiting) g_waiting = [NSMutableDictionary new];
     if (f->is_main(f) && code != ERR_ABORTED) {
-        // For a wrong certificate Chromium has its own warning, which knows when the user can go on.
-        if (code > ERR_CERT_COMMON_NAME_INVALID || code <= ERR_CERT_END) g_waiting[@(b->get_identifier(b))] = html_of(code, str(url), str(text));
+        // For a wrong certificate Chromium has its own warning, which knows when the user can go on. Only the advertisement for Chrome goes.
+        bool warning = code <= ERR_CERT_COMMON_NAME_INVALID && code > ERR_CERT_END;
+        NSData *html = warning ? nil : [NSJSONSerialization dataWithJSONObject:html_of(code, str(url), str(text)) options:NSJSONWritingFragmentsAllowed error:nil];
+        g_waiting[@(b->get_identifier(b))] = warning ? @"document.getElementById('enhanced-protection-message')?.remove()"
+            : [NSString stringWithFormat:@"document.open();document.write(%@);document.close()", [[NSString alloc] initWithData:html encoding:NSUTF8StringEncoding]];
         push(EV_ADDRESS, tab_of(b), 1, str(url));
     }
     REL(f); REL(b);
 }
 
-/// Fills the empty page that Chromium made for the failed address. "Back" and "Reload" then work as on each other page.
+/// Changes the page that Chromium made for the failed address. "Back" and "Reload" then work as on each other page.
 void fail_fill(cef_browser_t *b) {
     NSNumber *ident = @(b->get_identifier(b));
-    NSString *html = g_waiting[ident];
-    if (!html) return;
+    NSString *js = g_waiting[ident];
+    if (!js) return;
     [g_waiting removeObjectForKey:ident];
-    NSString *json = [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:html options:NSJSONWritingFragmentsAllowed error:nil] encoding:NSUTF8StringEncoding];
-    NSData *d = utf16([NSString stringWithFormat:@"document.open();document.write(%@);document.close()", json]);
+    NSData *d = utf16(js);
     cef_string_t code = cstr(d), none = {0};
     cef_frame_t *f = b->get_main_frame(b);
     if (f) { f->execute_java_script(f, &code, &none, 0); REL(f); }
