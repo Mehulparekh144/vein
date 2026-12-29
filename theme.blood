@@ -56,6 +56,8 @@ pub fn Look.fill(l: Look, a: f32) -> ui.Color {
     let ink = l.full()
     ink.with_alpha((to.g - l.base.g) / (ink.g - l.base.g))
 }
+/// Text in a field. The hint of an empty field has the same color as its text, so it changes here.
+pub fn Look.typed(l: Look, f: ui.TextField) -> ui.Color { l.ink(if f.value.is_empty() { DIM } else { MAIN }) }
 pub const MAIN: f32 = 0.94
 pub const BODY: f32 = 0.78
 pub const DIM: f32 = 0.62

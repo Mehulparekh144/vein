@@ -39,7 +39,7 @@ pub fn command_bar(s: App, bar: Bar, l: Look, mut v: ui.View<Msg>) {
                 v.describe_dialog()
                 v.row("top", ui.Box { w: .Fill, h: .Fixed { pt: FIELD }, gap: 4.0, align: .Center, pad: ui.Insets { left: 20.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
                     symbol(mut v, "i", bar.ask.icon(), 22.0, 17.0, l.ink(DIM))
-                    let field = v.style(ui.Style { font: ui.Font.sized(19.0, ui.FACE_REGULAR), bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), color: .Some(l.ink(MAIN)), pad: ui.Insets.xy(8.0, 8.0), caret_ink: .Some(l.accent) })
+                    let field = v.style(ui.Style { font: ui.Font.sized(19.0, ui.FACE_REGULAR), bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), color: .Some(l.typed(bar.field)), pad: ui.Insets.xy(8.0, 8.0), caret_ink: .Some(l.accent) })
                     v.text_field("field", bar.ask.prompt(), bar.field, ui.FieldSpec { h: .Fixed { pt: 46.0 }, font: .Some(ui.Font.sized(19.0, ui.FACE_REGULAR)), style: field }) { move change => .Typed { change: move change } }
                     v.on_key(.Down, NO_MODS, .Move { down: true })
                     v.on_key(.Up, NO_MODS, .Move { down: false })

@@ -15,6 +15,8 @@ pub fn App.open_settings(mut s: App, pane: Option<Pane>) needs { Web } {
     s.bar = .None
     s.shelf = false
     s.set = pane
+    s.edit = Edit {}
+    Web.record(0)
     Web.focus(if pane is .Some(_) || s.b.active() is .None { 0 } else { 1 })
 }
 
@@ -39,6 +41,7 @@ pub fn settings(s: App, pane: Pane, l: Look, mut v: ui.View<Msg>) {
                     v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 64.0 }, align: .Center }) { mut v =>
                         let t = v.style(ui.Style { font: bold(17.0), color: .Some(l.ink(MAIN)) })
                         v.text_box("t", match pane { .General => "General", .Words => "Quick Words", .Keys => "Shortcuts" }, .Fill, .Hug, t)
+                        if pane != Pane.General { text_button(mut v, l, "text", "Edit as Text", false, .Do { action: .EditBinds }); v.spacer("gap", .Fixed { pt: 6.0 }, .Hug) }
                         icon_button(mut v, l, "close", "xmark", "Close the settings", true, .Set { pane: .None })
                     }
                     match pane {
@@ -188,41 +191,153 @@ pub fn toggle(mut v: ui.View<Msg>, l: Look, key: str, label: str, on: bool, move
 
 // ---- Quick words and shortcuts
 
-priv const LINE: f32 = 40.0
+/// What the user writes or records in the settings now.
+pub struct Edit {
+    pub word: ui.TextField = ui.TextField {}
+    pub url: ui.TextField = ui.TextField {}
+    /// The word before the change. "" = a new word.
+    pub old: str = ""
+    /// The next shortcut is for this action.
+    pub rec: Option<Action> = .None
+    pub note: str = ""
+}
 
-/// A list that scrolls below a line of help.
-priv fn lines(mut v: ui.View<Msg>, l: Look, key: str, help: str, body: |mut ui.View<Msg>|) {
-    let soft = v.style(ui.Style { fade_enter: true })
-    v.col(key, ui.Box { w: .Fill, h: .Fill, gap: 12.0, style: soft }) { mut v =>
-        let t = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
-        v.text("help", help, t)
-        v.scroll("list", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 16.0 } }) { mut v => body(mut v) }
+pub enum EditMsg { Word { change: ui.FieldChange }, Url { change: ui.FieldChange }, Load { ix: u64 }, Put, Drop { word: str }, Record { action: Action }, Unbind { action: Action } }
+
+priv fn entry_id(name: str) -> ui.Id { ui.key("app").child("set").child("mid").child("panel").child("body").child("words").child("form").child(name) }
+
+pub fn App.edit_msg(mut s: App, move m: EditMsg, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs } {
+    s.edit.note = ""
+    match move m {
+        .Word { change } => { let _ = s.edit.word.apply_change(change) }
+        .Url { change } => { let _ = s.edit.url.apply_change(change) }
+        .Load { ix } => {
+            s.edit.old = s.binds.words[ix].word.clone()
+            s.edit.word.set(s.edit.old)
+            s.edit.url.set(s.binds.words[ix].url)
+            c.focus(entry_id("url"))
+        }
+        .Put => {
+            let word = s.edit.word.value.trim()
+            let url = s.edit.url.value.trim()
+            if !url.is_empty() && !url.contains("://") { url = "https://$url" }
+            s.edit.note = check_word(word, url)
+            if !s.edit.note.is_empty() { return }
+            let old = s.edit.old.clone()
+            s.edit_binds({ t => set_word(if old.is_empty() || old == word { t.clone() } else { drop_word(t, old) }, word, url) })
+            s.edit = Edit { note: s.problem.clone() }
+            c.focus(entry_id("word"))
+        }
+        .Drop { word } => {
+            s.edit_binds({ t => drop_word(t, word) })
+            s.edit = Edit { note: s.problem.clone() }
+        }
+        .Record { action } => {
+            s.edit.rec = if s.edit.rec == .Some(action) { .None } else { .Some(action) }
+            Web.record(if s.edit.rec is .Some(_) { 1 } else { 0 })
+        }
+        .Unbind { action } => { s.edit_binds({ t => drop_key(t, action) }); s.edit.note = s.problem.clone() }
     }
 }
 
+/// The user pressed a shortcut for an action. "" = Escape.
+pub fn App.recorded(mut s: App, text: str) needs { Web, std.sys.Fs } {
+    let .Some(action) = s.edit.rec else { return }
+    s.edit.note = ""
+    let .Some(chord) = Chord.parse(text) else { s.edit.rec = .None; return }
+    if !chord.is_free() {
+        s.edit.note = "${chord.symbols()} belongs to macOS. Press other keys."
+        Web.record(1)
+        return
+    }
+    let was = s.binds.action(chord)
+    s.edit.rec = .None
+    s.edit_binds({ t => set_key(t, action, chord) })
+    if was is .Some(a) { if a != action { s.edit.note = "${a.title()} had ${chord.symbols()}. Now it has no shortcut." } }
+    if !s.problem.is_empty() { s.edit.note = s.problem.clone() }
+}
+
+priv const LINE: f32 = 40.0
+
+/// A line of help, a list that scrolls, and a line that says what is wrong.
+priv fn lines(mut v: ui.View<Msg>, l: Look, help: str, note: str, w: f32, body: |mut ui.View<Msg>|) {
+    let t = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
+    v.text("help", help, t)
+    v.scroll("list", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 12.0 } }) { mut v => body(mut v) }
+    if !note.is_empty() {
+        let soft = v.style(ui.Style { fade_enter: true, enter_dy: 4.0 })
+        v.row("note", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, style: soft }) { mut v =>
+            symbol(mut v, "i", "exclamationmark.circle.fill", 16.0, 12.5, l.accent)
+            let n = v.style(ui.Style { font: font(12.5), color: .Some(l.ink(MAIN)) })
+            v.text("t", fit(mut v, note, font(12.5), w - 24.0), n)
+            v.describe_live_polite()
+        }
+    }
+}
+
+priv fn entry(mut v: ui.View<Msg>, l: Look, key: str, prompt: str, f: ui.TextField, w: ui.Sizing, send: |move ui.FieldChange| -> EditMsg) {
+    let st = v.style(ui.Style { font: font(13.0), bg: .Some(l.fill(0.06)), hover_bg: .Some(l.fill(0.09)), pressed_bg: .Some(l.fill(0.09)), radius: 9.0, squircle: true, color: .Some(l.typed(f)), pad: ui.Insets.xy(10.0, 7.0), caret_ink: .Some(l.accent) })
+    v.text_field(key, prompt, f, ui.FieldSpec { w, h: .Fixed { pt: 32.0 }, font: .Some(font(13.0)), style: st }) { move change => .Edit { msg: send(move change) } }
+    v.on_key(.Enter, NO_MODS, .Edit { msg: .Put })
+    v.on_key(.Escape, NO_MODS, .Set { pane: .None })
+}
+
 priv fn words(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
-    lines(mut v, l, "words", "Type a word, a space and your text in the command bar: gh torvalds/linux") { mut v =>
-        for x in s.binds.words {
-            if x.word == "?" { continue }
-            v.row(x.word, ui.Box { w: .Fill, h: .Fixed { pt: LINE }, gap: 12.0, align: .Center }) { mut v =>
-                v.row("k", ui.Box { w: .Fixed { pt: 72.0 }, h: .Hug }) { mut v => keycap(mut v, l, "key", x.word) }
-                let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(BODY)) })
-                v.text("url", fit(mut v, short(x.url), font(13.0), w - 84.0), t)
+    let soft = v.style(ui.Style { fade_enter: true })
+    v.col("words", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: soft }) { mut v =>
+        lines(mut v, l, "Type the word and your text in the command bar, for example gh torvalds/linux", s.edit.note, w) { mut v =>
+            for i in 0..s.binds.words.len() {
+                let word = s.binds.words[i].word
+                if word == "?" { continue }
+                let on = s.edit.old == word
+                let over = v.hover_within(v.scope_id().child(word))
+                let st = v.style(ui.Style { bg: .Some(if on { l.fill(0.09) } else { ui.Color.clear() }), hover_bg: .Some(l.fill(0.06)), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
+                v.row(word, ui.Box { w: .Fill, h: .Fixed { pt: LINE }, gap: 12.0, align: .Center, style: st, pad: ui.Insets { left: 8.0, top: 0.0, right: 6.0, bottom: 0.0 } }) { mut v =>
+                    v.on_click(.Edit { msg: .Load { ix: i } })
+                    v.row("k", ui.Box { w: .Fixed { pt: 64.0 }, h: .Hug }) { mut v => keycap(mut v, l, "key", word) }
+                    let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(BODY)) })
+                    v.text_box("url", fit(mut v, short(s.binds.words[i].url), font(13.0), w - 130.0), .Fill, .Hug, t)
+                    if over { icon_button(mut v, l, "drop", "trash", "Delete $word", true, .Edit { msg: .Drop { word: word.clone() } }) }
+                }
             }
+        }
+        v.row("form", ui.Box { w: .Fill, h: .Fixed { pt: 52.0 }, gap: 8.0, align: .Start }) { mut v =>
+            entry(mut v, l, "word", "Word", s.edit.word, .Fixed { pt: 84.0 }) { move change => .Word { change: move change } }
+            entry(mut v, l, "url", "github.com/{}   {} is the place of your text", s.edit.url, .Fill) { move change => .Url { change: move change } }
+            v.row("put", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, align: .Center }) { mut v => text_button(mut v, l, "b", if s.edit.old.is_empty() { "Add" } else { "Save" }, true, .Edit { msg: .Put }) }
         }
     }
 }
 
 priv fn keys(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
-    lines(mut v, l, "keys", "Each command also works by name in the command bar.") { mut v =>
-        for x in actions() {
-            v.row(x.0, ui.Box { w: .Fill, h: .Fixed { pt: LINE }, gap: 11.0, align: .Center }) { mut v =>
-                symbol(mut v, "i", x.1.icon(), 18.0, 13.5, l.ink(DIM))
-                let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(MAIN)) })
-                v.text_box("t", title_case(x.0.replace("-", " ")), .Fill, .Hug, t)
-                let have = s.binds.keys_of(x.1)
-                if !have.is_empty() { keycap(mut v, l, "key", have) }
+    let soft = v.style(ui.Style { fade_enter: true })
+    v.col("keys", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: soft, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: if s.edit.note.is_empty() { 0.0 } else { 10.0 } } }) { mut v =>
+        lines(mut v, l, "Click a shortcut to change it. The command bar also finds each command.", s.edit.note, w) { mut v =>
+            for x in actions() {
+                let over = v.hover_within(v.scope_id().child(x.0))
+                let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.05)), radius: 9.0, squircle: true })
+                v.row(x.0, ui.Box { w: .Fill, h: .Fixed { pt: LINE }, gap: 6.0, align: .Center, style: st, pad: ui.Insets { left: 8.0, top: 0.0, right: 6.0, bottom: 0.0 } }) { mut v =>
+                    symbol(mut v, "i", x.1.icon(), 18.0, 13.5, l.ink(DIM))
+                    v.spacer("s", .Fixed { pt: 4.0 }, .Hug)
+                    let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(MAIN)) })
+                    v.text_box("t", x.1.title(), .Fill, .Hug, t)
+                    let have = s.binds.keys_of(x.1)
+                    let rec = s.edit.rec == .Some(x.1)
+                    if over && !rec && !have.is_empty() { icon_button(mut v, l, "drop", "xmark", "Remove the shortcut of ${x.1.title()}", true, .Edit { msg: .Unbind { action: x.1 } }) }
+                    if rec || over || !have.is_empty() { key_button(mut v, l, x.1, have, rec) }
+                }
             }
         }
+    }
+}
+
+/// The shortcut of an action. A click records a new one.
+priv fn key_button(mut v: ui.View<Msg>, l: Look, a: Action, have: str, rec: bool) {
+    let st = v.style(ui.Style { bg: .Some(if rec { l.accent.with_alpha(0.18) } else { l.fill(0.08) }), hover_bg: .Some(if rec { l.accent.with_alpha(0.24) } else { l.fill(0.14) }), radius: 8.0, squircle: true, border_w: if rec { 1.0 } else { 0.0 }, border: .Some(l.accent) })
+    v.row("key", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, style: st, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+        v.on_click(.Edit { msg: .Record { action: a } })
+        v.describe_click_label("Change the shortcut of ${a.title()}")
+        let t = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(if rec { MAIN } else { BODY })) })
+        v.text("t", if rec { "Press the keys" } else if have.is_empty() { "Add" } else { have }, t)
     }
 }

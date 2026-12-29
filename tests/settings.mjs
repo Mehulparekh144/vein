@@ -54,13 +54,42 @@ try {
   await send(at(670, 340));
   await until("blocker", () => session().unblocked?.includes("*"));
   await shot("changed");
+  // Quick words: add one, change it, delete one.
+  const file = () => readFileSync(binds, "utf8");
   await send(at(90, 69));
+  await settle();
+  await send(at(250, 484), "text so", at(400, 484), "text stackoverflow.com/search?q={q}");
   await shot("words");
+  await send("key return");
+  await until("add", () => /^so https:\/\/stackoverflow\.com\/search\?q=\{q\}$/m.test(file()));
+  await settle();
+  // The new word is the last row. A word without an address says what is wrong.
+  await send(at(250, 484), "text bad word", "key return");
+  await shot("wrong");
+  assert.doesNotMatch(file(), /bad/);
+  await send("move 900 264", at(664, 114));
+  await until("delete", () => /^gh off$/m.test(file()));
+  // Shortcuts: record one, take one from another command, remove one.
   await send(at(90, 105));
+  await settle();
+  await send(at(650, 114));
+  await shot("record");
+  await send("key cmd+q");
+  await sleep(200);
+  await settle();
+  await send("key cmd+shift+y");
+  await until("record", () => /^key cmd\+shift\+y command-bar$/m.test(file()));
+  await settle();
+  await send(at(660, 154), "key cmd+w");
+  await until("take", () => /^key cmd\+w edit-address$/m.test(file()) && !/ close-tab$/m.test(file()));
   await shot("keys");
   // Escape and a click outside close the panel. The second command opens it again.
   await send("click 100 700");
   await settle();
+  // The new shortcut works. The page gets the keys back.
+  await send("key cmd+shift+y");
+  await settle();
+  await shot("after");
   await send("quit");
   assert.equal(await Promise.race([done, sleep(8000)]), 0);
   assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus");
