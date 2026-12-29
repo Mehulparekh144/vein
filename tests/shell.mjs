@@ -1,6 +1,7 @@
 // Integration test of the Mac parts: menus, window, links from other apps. It drives the real Vein.app in the background.
 // Run: node tests/shell.mjs [folder for pictures]
 import { execFileSync, spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,15 @@ import assert from "node:assert/strict";
 const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
 const home = mkdtempSync(join(tmpdir(), "vein-shell-"));
 const pics = process.argv[2];
+const hits = [];
+// Each load of a page gets a new number, so a test can see that a page did not load again.
+const web = createServer((q, r) => {
+  if (q.url !== "/favicon.ico") hits.push(q.url);
+  r.setHeader("content-type", "text/html");
+  r.end(`<title>${q.url} load ${hits.length}</title><p>${q.url}`);
+}).listen(0, "127.0.0.1");
+await new Promise((r) => web.once("listening", r));
+const site = `127.0.0.1:${web.address().port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f) {
   const end = Date.now() + 8000;
@@ -103,6 +113,39 @@ try {
   await until("space from the Dock", () => state().spaces.at(-1).name === "Play");
   assert.ok((await app.send("menu")).includes("item File/Close Tab|⇧⌘U|"));
 
+  // Close hides the window. The page goes on, and Vein still runs actions. The Dock icon shows the window again.
+  await app.send("menu File/New Tab");
+  await app.send(`text ${site}/keep`);
+  await app.send("key return");
+  await until("page", () => state().tabs.at(-1).title === "/keep load 1");
+  await app.send("frame 60 70 900 600");
+  assert.match(await app.send("close"), /visible 0/);
+  await sleep(500);
+  assert.equal(app.p.exitCode, null);
+  assert.match(await app.send("dockclick"), /visible 1/);
+  assert.match(await app.send("menu File/Close Window"), /^done$/m);
+  assert.match(await app.send("dock New Tab"), /event 40 0 0 command-bar/);
+  assert.match(await app.send("dockclick"), /visible 1/);
+  await app.send(`text ${site}/more`);
+  await app.send("key return");
+  await until("page after close", () => state().tabs.at(-1).title === "/more load 2");
+  assert.deepEqual(hits, ["/keep", "/more"]);
+
+  // Quit works while the window is hidden, and the next start has the same place, size and tabs.
+  await app.send("close");
+  const tabs = state().tabs.length;
+  await app.quit();
+  app = start();
+  await app.line(/ready/);
+  assert.match(await app.send("frame"), /frame \{\{60, 70\}, \{900, 600\}\}/);
+  assert.equal(state().tabs.length, tabs);
+  // A place on a screen that is gone: Vein opens in the middle of the screen.
+  await app.quit();
+  writeFileSync(join(home, "Library/Application Support/Vein/window.json"), `{"x":90000,"y":90000,"w":800,"h":500}`);
+  app = start();
+  await app.line(/ready/);
+  const [, x] = (await app.send("frame")).match(/frame \{\{(\d+), \d+\}, \{800, 500\}\}/);
+  assert.ok(x < 9000);
   await app.quit();
   console.log("shell: ok");
 } catch (e) {
@@ -110,4 +153,6 @@ try {
   throw e;
 } finally {
   app.p.kill("SIGKILL");
+  web.close();
+  web.closeAllConnections();
 }
