@@ -32,6 +32,12 @@ test "site names and icon tones" {
     assert site("https://www.github.com/a/b") == "github.com"
     assert site("http://127.0.0.1:80/") == "127.0.0.1:80"
     assert site("about") == "about"
+    // A page can write the name of another site in its address.
+    assert site("https://bank.example@evil.example/") == "evil.example"
+    assert site("https://a:b@bank.example@evil.example?@bank.example/#@bank.example") == "evil.example"
+    assert site("about:blank#://bank.example/") == "about:blank#://bank.example/"
+    assert site("file:///Users/me/a.html") == "file:///Users/me/a.html"
+    assert short("https://bank.example@evil.example/x") == "evil.example/x"
     assert short("https://www.a.dev/x/") == "a.dev/x"
     assert tone([255u8, 255u8, 255u8, 255u8, 0u8, 0u8, 0u8, 0u8]) > 0.99
     assert tone([0u8, 0u8, 0u8, 255u8]) < 0.01

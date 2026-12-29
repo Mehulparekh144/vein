@@ -136,7 +136,7 @@ priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {
         let icon = if url.is_empty() { "magnifyingglass" } else if url.starts_with("https://") { "lock.fill" } else { "globe" }
         symbol(mut v, "lock", icon, 16.0, if url.is_empty() { 12.0 } else { 10.0 }, l.ink(BODY))
         let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if url.is_empty() { BODY } else { MAIN })) })
-        v.text_box("t", fit(mut v, if url.is_empty() { "Search or enter address" } else { site(url) }, font(13.0), IN - 77.0 - (if off || n > 0 { 40.0 } else { 0.0 })), .Fill, .Hug, text)
+        v.text_box("t", if url.is_empty() { "Search or enter address" } else { fit_site(mut v, url, font(13.0), IN - 77.0 - (if off || n > 0 { 40.0 } else { 0.0 })) }, .Fill, .Hug, text)
         if over && !url.is_empty() { icon_button(mut v, l, "copy", "link", "Copy the address", true, .Do { action: .CopyAddress }) }
         // Last, so it stays in its place below the mouse.
         if off || n > 0 { shield(mut v, l, off, n) }

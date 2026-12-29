@@ -46,7 +46,7 @@ void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t 
         NSData *html = warning ? nil : [NSJSONSerialization dataWithJSONObject:html_of(code, str(url), str(text)) options:NSJSONWritingFragmentsAllowed error:nil];
         g_waiting[@(b->get_identifier(b))] = warning ? @"document.getElementById('enhanced-protection-message')?.remove()"
             : [NSString stringWithFormat:@"document.open();document.write(%@);document.close()", [[NSString alloc] initWithData:html encoding:NSUTF8StringEncoding]];
-        push(EV_ADDRESS, tab_of(b), 1, str(url));
+        push(EV_ADDRESS, tab_of(b), 1, without_user(str(url)));
     }
     REL(f); REL(b);
 }

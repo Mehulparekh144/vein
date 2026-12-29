@@ -66,6 +66,8 @@ bool is_private(cef_browser_t *b); // true for its popups too
 bool is_gone(cef_browser_t *b);    // The tab is closed. Its page can still wait for a download, and nobody answers its questions.
 void vein_drop(uint64_t tab);
 void load_page(cef_browser_t *b, NSString *url);
+NSString *without_user(NSString *url);
+void open_link(cef_browser_t *b, NSString *url, bool back); // in a new tab
 void page_unused(int ident); // the address of the page is only a file
 void page_done(int ident); // closes a page that waited for its downloads
 cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The caller releases it.
