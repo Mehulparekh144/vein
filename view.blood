@@ -32,25 +32,53 @@ pub fn short(url: str) -> str {
 
 pub fn draw(s: App, mut v: ui.View<Msg>) {
     let l = s.look()
-    let open = v.spring("side", if s.side { 1.0 } else { 0.0 }, motion.GLIDE)
+    let open = v.spring("side${s.cuts}", if s.side { 1.0 } else { 0.0 }, motion.GLIDE)
+    let peek = v.spring("peek${s.cuts}", if s.peek { 1.0 } else { 0.0 }, motion.GLIDE)
     let wash = v.style(ui.Style { bg: .Some(l.wash), animate: true })
     v.stack("app", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         v.rect("wash", ui.Box { w: .Fill, h: .Fill, style: wash })
         v.decorative()
-        // Light falls on the glass from above.
-        let glow = v.style(ui.Style { gradient: .Some(ui.Gradient { from: l.accent.with_alpha(if l.dark { 0.1 } else { 0.16 }), to: l.accent.with_alpha(0.0), vertical: true }), fade_enter: true, fade_exit: true })
-        v.rect("glow${s.b.space}", ui.Box { w: .Fill, h: .Fixed { pt: 420.0 }, style: glow })
-        v.decorative()
+        glow(s, l, mut v)
         v.row("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             if open > 0.004 { sidebar(s, l, open, mut v) }
-            v.col("page", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 8.0 * (1.0 - open), top: 8.0, right: 8.0, bottom: 8.0 } }) { mut v =>
+            v.col("page", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: EDGE * (1.0 - open), top: EDGE, right: EDGE, bottom: EDGE } }) { mut v =>
                 let card = v.style(ui.Style { bg: .Some(l.card()), radius: 12.0, squircle: true, shadow_blur: 14.0, shadow_dy: 2.0, shadow_alpha: if l.dark { 0.38 } else { 0.16 } })
                 v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v => if s.b.active() is .None { empty(l, mut v) } }
             }
         }
-        held(s, l, mut v)
-        over_page(s, l, mut v)
+        if !s.side { edge(mut v) }
+        if peek < 0.004 { held(s, l, mut v) }
+        over_page(s, l, EDGE + (SIDE_W - EDGE) * open, mut v)
+        if peek > 0.004 { above(s, l, peek, mut v) }
         if s.bar is .Some(bar) { command_bar(s, bar, l, mut v) }
+    }
+}
+
+/// Light falls on the glass from above.
+priv fn glow(s: App, l: Look, mut v: ui.View<Msg>) {
+    let st = v.style(ui.Style { gradient: .Some(ui.Gradient { from: l.accent.with_alpha(if l.dark { 0.1 } else { 0.16 }), to: l.accent.with_alpha(0.0), vertical: true }), fade_enter: true, fade_exit: true })
+    v.rect("glow${s.b.space}", ui.Box { w: .Fill, h: .Fixed { pt: 420.0 }, style: st })
+    v.decorative()
+}
+
+/// The mouse at the left window edge shows the hidden sidebar.
+priv fn edge(mut v: ui.View<Msg>) {
+    v.rect("edge", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill })
+    v.decorative()
+    v.on_input({ move e => if e.kind is .Move { .Send(.Peek { on: true }) } else { .Pass } })
+}
+
+/// The hidden sidebar above the page. There is no glass below it, so it is solid.
+priv fn above(s: App, l: Look, peek: f32, mut v: ui.View<Msg>) {
+    let clear = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("peek", ui.Box { w: .Fill, h: .Fill, style: clear }) { mut v =>
+        let st = v.style(ui.Style { overlay: true, bg: .Some(l.base), clip_children: true, shadow_blur: 28.0, shadow_dy: 0.0, shadow_alpha: (if l.dark { 0.5 } else { 0.24 }) * peek })
+        v.stack("panel", ui.Box { w: .Fixed { pt: SIDE_W * peek }, h: .Fill, style: st }) { mut v =>
+            glow(s, l, mut v)
+            sidebar(s, l, peek, mut v)
+        }
+        v.on_input({ move e => if e.kind is .Leave { .Send(.Peek { on: false }) } else { .Pass } })
+        held(s, l, mut v)
     }
 }
 

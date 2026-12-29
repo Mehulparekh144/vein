@@ -58,6 +58,7 @@ void CEF_CALLBACK on_icons(cef_display_handler_t *s, cef_browser_t *b, cef_strin
 // page.m
 extern int g_live;       // open pages and popups
 void layout(void);
+void slide(float seconds); // `layout` with motion
 void drop_all(void);
 uint64_t tab_of(cef_browser_t *b);
 bool is_private(cef_browser_t *b); // true for its popups too

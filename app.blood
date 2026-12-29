@@ -15,7 +15,10 @@ pub extern service Web {
     fn drop(tab: u64) = "vein_drop";
     fn nav(tab: u64, what: u32) = "vein_nav";
     fn focus(page: i32) = "vein_focus";
-    fn layout(left: f32) = "vein_layout";
+    /// Moves the left edge of the page in `seconds`.
+    fn layout(left: f32, seconds: f32) = "vein_layout";
+    /// The red, yellow and green button. They belong to the sidebar.
+    fn buttons(on: i32) = "vein_buttons";
     fn chords(list: [u8]) = "vein_chords";
     fn find(tab: u64, text: [u8], forward: i32, next: i32) = "vein_find";
     fn find_stop(tab: u64) = "vein_find_stop";
@@ -47,6 +50,21 @@ pub struct Bar { pub ask: Ask, pub field: ui.TextField, pub hits: Vec<Hit> = [],
 @derive(Copy)
 pub struct Icon { pub id: ui.ImageId, pub tone: f32 = 0.5 }
 
+/// Two fingers that move sideways on the sidebar. One gesture changes one space.
+@derive(Copy)
+pub struct Swipe { pub sum: f32 = 0.0, pub at: u64 = 0, pub done: bool = false }
+
+/// Adds one scroll step. The answer is the direction, when the gesture is long enough now.
+pub fn Swipe.add(mut w: Swipe, dx: f32, now_ns: u64) -> i32 {
+    // The fingers were off the trackpad, so this is a new gesture.
+    if now_ns - w.at > 150_000_000 { w = Swipe {} }
+    w.at = now_ns
+    w.sum += dx
+    if w.done || std.f32.abs(w.sum) < 60.0 { return 0 }
+    w.done = true
+    if w.sum > 0.0 { 1 } else { -1 }
+}
+
 pub struct App {
     pub b: Browser
     pub past: Vec<Visit>
@@ -54,6 +72,11 @@ pub struct App {
     pub paths: Paths
     pub bar: Option<Bar> = .None
     pub side: bool = true
+    /// The hidden sidebar is above the page while the mouse is at the window edge.
+    pub peek: bool = false
+    /// Counts the changes of the sidebar without motion.
+    pub cuts: u64 = 0
+    pub swipe: Swipe = Swipe {}
     /// Tabs that load now.
     pub busy: Set<u64>
     pub live: Live
@@ -75,6 +98,7 @@ pub struct App {
 pub enum Msg {
     Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Fold { id: u64 }, Space { id: u64 }
     Drag { row: Row, ev: ui.DragEvent }, Menu { of: Of }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
+    Peek { on: bool }, Swipe { dx: f32, at: u64 }
     Live { msg: LiveMsg }
 }
 
@@ -140,6 +164,11 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
         .Pick { ix } => { s.pick(ix); s.enter(mut c) }
         .Enter => s.enter(mut c)
         .Dismiss => s.dismiss()
+        .Peek { on } => { s.peek = on && !s.side; Web.buttons(if s.side || s.peek { 1 } else { 0 }) }
+        .Swipe { dx, at } => {
+            let way = s.swipe.add(dx, at)
+            if way != 0 { s.run(if way > 0 { .NextSpace } else { .PreviousSpace }, mut c) }
+        }
         .Live { msg } => s.live_msg(move msg)
     }
 }
@@ -247,7 +276,14 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .PreviousTab => { s.b.step(false); s.sync() }
         .NextSpace => { s.b.step_space(true); s.sync() }
         .PreviousSpace => { s.b.step_space(false); s.sync() }
-        .ToggleSidebar => { s.side = !s.side; Web.layout(s.left()) }
+        .ToggleSidebar => {
+            s.side = !s.side
+            // The sidebar above the page is already in its place.
+            if s.peek { s.cuts += 1 }
+            Web.layout(s.left(), if s.peek || s.bits & 2 != 0 { 0.0 } else if s.side { motion.GLIDE.enter.duration } else { motion.GLIDE.exit.duration })
+            s.peek = false
+            Web.buttons(if s.side { 1 } else { 0 })
+        }
         .Reload => Web.nav(id, 2)
         .Back => Web.nav(id, 0)
         .Forward => Web.nav(id, 1)
