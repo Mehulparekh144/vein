@@ -84,6 +84,12 @@ void page_unused(int ident); // the address of the page is only a file
 void page_done(int ident); // closes a page that waited for its downloads
 cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The caller releases it.
 
+// crx.m
+NSData *crx_archive(NSData *file, NSString *ident, NSData **key);
+NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir);
+NSString *ext_text(NSString *dir, NSDictionary *m, NSString *what);
+NSArray<NSString *> *ext_powers(NSDictionary *m);
+
 // tools.m
 enum { EV_MUTE = 28 }; // 1 = the page has no sound
 cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);
