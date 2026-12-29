@@ -152,6 +152,27 @@ pub fn Chord.name(c: Chord) -> str {
     s
 }
 
+/// The form on a keycap: `⇧⌘T`, in the macOS order.
+pub fn Chord.symbols(c: Chord) -> str {
+    let s = ""
+    if c.ctrl { s.push("⌃") }
+    if c.alt { s.push("⌥") }
+    if c.shift { s.push("⇧") }
+    if c.cmd { s.push("⌘") }
+    s.push(match c.key {
+        "tab" => "⇥", "return" => "↩", "escape" => "⎋", "space" => "␣", "delete" => "⌫"
+        "left" => "←", "right" => "→", "up" => "↑", "down" => "↓"
+        k => std.text.upper(k)
+    })
+    s
+}
+
+/// The shortcut of an action as text for a keycap, or "".
+pub fn Binds.keys_of(b: Binds, a: Action) -> str {
+    for k in b.keys { if k.action == a { return k.chord.symbols() } }
+    ""
+}
+
 pub fn Binds.action(b: Binds, c: Chord) -> Option<Action> {
     for k in b.keys { if k.chord == c { return .Some(k.action) } }
     .None

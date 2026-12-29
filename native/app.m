@@ -24,6 +24,7 @@ static __typeof__(&cef_shutdown) p_shutdown;
 static __typeof__(&cef_do_message_loop_work) p_work;
 __typeof__(&cef_browser_host_create_browser_sync) p_create;
 __typeof__(&cef_string_userfree_utf16_free) p_free;
+__typeof__(&cef_string_list_value) p_list_value;
 
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text) {
     static int test = -1;
@@ -63,7 +64,8 @@ static NSString *chord_of(NSEvent *e) {
     // The Blood UI takes 64 events a turn and loses text after that (a text expander does this), so pass a few keys a turn.
     if (g_hold || g_keys >= 12) mask &= ~(NSEventMaskKeyDown | NSEventMaskKeyUp);
     NSEvent *e = [super nextEventMatchingMask:mask untilDate:until inMode:mode dequeue:take];
-    if (take && (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp)) g_keys++;
+    // The empty event starts the next turn. Without it, the rest of the text waits for the next key press.
+    if (take && (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && ++g_keys == 12) push(0, 0, 0, nil);
     if (!take || e.type != NSEventTypeKeyDown || e.window != g_host.window) return e;
     NSString *chord = chord_of(e);
     if (!chord || ![g_chords containsObject:chord]) return e;
@@ -115,7 +117,8 @@ int32_t vein_init(void) {
     p_work = dlsym(lib, "cef_do_message_loop_work");
     p_create = dlsym(lib, "cef_browser_host_create_browser_sync");
     p_free = dlsym(lib, "cef_string_userfree_utf16_free");
-    if (!hash || !p_initialize || !p_shutdown || !p_work || !p_create || !p_free) return -1;
+    p_list_value = dlsym(lib, "cef_string_list_value");
+    if (!hash || !p_initialize || !p_shutdown || !p_work || !p_create || !p_free || !p_list_value) return -1;
     if (strcmp(hash(CEF_API_VERSION, 0), CEF_API_HASH_PLATFORM) != 0) { fprintf(stderr, "vein: wrong CEF version\n"); return -1; }
 
     [VeinApp sharedApplication];
@@ -136,6 +139,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     for (NSWindow *w in NSApp.windows) if (w.isVisible && w.canBecomeMainWindow) win = w;
     if (!win) return 0;
 
+    icon_dir([[utf8(dir, n) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"Icons"]);
     NSData *data = utf16(utf8(dir, n)), *name = utf16(@"Vein Safe Storage"), *who = utf16(@"Vein");
     cef_settings_t s = {.size = sizeof s, .external_message_pump = 1, .persist_session_cookies = 1, .log_severity = LOGSEVERITY_ERROR};
     s.root_cache_path = s.cache_path = cstr(data);

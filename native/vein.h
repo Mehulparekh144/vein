@@ -19,12 +19,12 @@ static inline int CEF_CALLBACK ref_no(cef_base_ref_counted_t *s) { return 0; }
 static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 #define BASE(T) {sizeof(T), ref_add, ref_no, ref_no, ref_yes}
 
+enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_ACTION = 40, EV_PICK };
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent.
-enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_ACTION = 40, EV_PICK };
 
-// Borrows the characters of `d`, which must live as long as the result.
 extern __typeof__(&cef_string_userfree_utf16_free) p_free;
+// Borrows the characters of `d`, which must live as long as the result.
 static inline cef_string_t cstr(NSData *d) { return (cef_string_t){(char16_t *)d.bytes, d.length / 2, NULL}; }
 static inline NSData *utf16(NSString *s) { return [s dataUsingEncoding:NSUTF16LittleEndianStringEncoding]; }
 static inline NSString *str(const cef_string_t *s) {
@@ -45,7 +45,13 @@ extern NSView *g_host;   // holds the pages
 extern CGFloat g_left;   // width of the sidebar
 extern bool g_ready;     // Chromium runs
 extern __typeof__(&cef_browser_host_create_browser_sync) p_create;
+extern __typeof__(&cef_string_list_value) p_list_value;
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text);
+
+// look.m
+uint32_t vein_look(void);
+void icon_dir(NSString *dir);
+void CEF_CALLBACK on_icons(cef_display_handler_t *s, cef_browser_t *b, cef_string_list_t list);
 
 // page.m
 extern int g_live;       // open pages and popups
