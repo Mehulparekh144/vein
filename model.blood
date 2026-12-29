@@ -22,6 +22,12 @@ pub struct Group { pub id: u64, pub space: u64, pub name: str, pub open: bool = 
 /// Nothing of a private space goes to the disk.
 pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None, pub hue: u64 = 0, pub icon: str = "circle.fill", pub private: bool = false }
 
+@derive(Copy, Eq, Show, std.Json)
+/// Two tabs that show side by side. `part` = how much of the width the left one has.
+pub struct Split { pub left: u64, pub right: u64, pub part: f32 = 0.5 }
+
+pub fn Split.other(p: Split, id: u64) -> u64 { if p.left == id { p.right } else { p.left } }
+
 @derive(Copy, Eq, Show)
 pub enum Row { Tab { id: u64 }, Group { id: u64 } }
 
@@ -39,6 +45,7 @@ pub struct Browser {
     pub unblocked: Vec<str> = []
     /// The same for sites that the user chose in the private space.
     pub unblocked_private: Vec<str> = []
+    pub splits: Vec<Split> = []
     /// 0 = as macOS, 1 = light, 2 = dark.
     pub look: u32 = 0
 }
@@ -84,6 +91,10 @@ pub fn Browser.repair(mut b: Browser) {
         if b.space_ix(b.tabs[i].space) is .None { b.tabs[i].space = b.space }
         if b.tabs[i].place is .Group { id } { if !b.groups.any({ g => g.id == id && g.space == b.tabs[i].space }) { b.tabs[i].place = .Loose } }
     }
+    for p in std.mem.take(mut b.splits) {
+        b.split(p.left, p.right)
+        if b.split_of(p.left) is .Some(q) && q.left == p.left && q.right == p.right { b.resize(p.left, p.part) }
+    }
     for i in 0..b.spaces.len() { if b.spaces[i].active is .Some(id) { if !b.tabs.any({ t => t.id == id && t.space == b.spaces[i].id }) { b.spaces[i].active = .None } } }
 }
 
@@ -120,6 +131,7 @@ pub fn Browser.saved(b: Browser) -> Browser {
     c.groups.retain { g => !b.is_private(g.space) }
     c.tabs.retain { t => !b.is_private(t.space) }
     c.closed.retain { t => !b.is_private(t.space) }
+    c.splits.retain { p => b.tab_ix(p.left) is .Some(i) && !b.is_private(b.tabs[i].space) }
     c.unblocked_private = []
     move c
 }
@@ -154,6 +166,28 @@ pub fn Browser.activate(mut b: Browser, id: u64) {
         b.space = space
         b.set_active(space, .Some(id))
     }
+}
+
+/// The pair that a tab is in.
+pub fn Browser.split_of(b: Browser, id: u64) -> Option<Split> {
+    for p in b.splits { if p.left == id || p.right == id { return .Some(p) } }
+    .None
+}
+
+/// Shows two tabs of one space side by side. A tab is in one pair only.
+pub fn Browser.split(mut b: Browser, left: u64, right: u64) {
+    let (a, z) = (b.tab_ix(left) ?? return, b.tab_ix(right) ?? return)
+    if a == z || b.tabs[a].space != b.tabs[z].space { return }
+    b.unsplit(left)
+    b.unsplit(right)
+    b.splits.push(Split { left, right })
+}
+
+pub fn Browser.unsplit(mut b: Browser, id: u64) { b.splits.retain { p => p.left != id && p.right != id } }
+
+/// Moves the line between the two pages of a pair.
+pub fn Browser.resize(mut b: Browser, id: u64, part: f32) {
+    if b.splits.find_index({ p => p.left == id || p.right == id }) is .Some(i) { b.splits[i].part = std.num.clamp(part, 0.2, 0.8) }
 }
 
 /// Sidebar rows of the current space. A collapsed group shows only its active tab.
@@ -273,10 +307,11 @@ pub fn Browser.close(mut b: Browser, id: u64) {
     let space = b.tabs[i].space
     if b.space_ix(space) is .Some(s) {
         if b.spaces[s].active == .Some(id) {
-            let next = if space == b.space { b.neighbor(id) } else { Option<u64>.None }
+            let next = if b.split_of(id) is .Some(p) { Option.Some(p.other(id)) } else if space == b.space { b.neighbor(id) } else { Option<u64>.None }
             b.spaces[s].active = next
         }
     }
+    b.unsplit(id)
     if b.tabs[i].place == Place.Pinned { return }
     let gone = b.tabs.remove(i) ?? return
     if b.is_private(space) { return }
@@ -329,6 +364,7 @@ pub fn Browser.send(mut b: Browser, id: u64, space: u64) {
     let from = b.tabs[i].space
     if from == space || b.space_ix(space) is .None || b.is_private(from) || b.is_private(space) { return }
     if b.space_ix(from) is .Some(s) && b.spaces[s].active == .Some(id) { b.spaces[s].active = if from == b.space { b.neighbor(id) } else { Option<u64>.None } }
+    b.unsplit(id)
     b.put(id, if b.tabs[i].place == Place.Pinned { .Pinned } else { .Loose })
     b.tabs[b.tabs.len() - 1].space = space
     if b.space_ix(space) is .Some(s) && b.spaces[s].active is .None { b.spaces[s].active = .Some(id) }
@@ -397,4 +433,6 @@ pub fn Browser.remove_space(mut b: Browser, id: u64) {
     let kept: Vec<Tab> = []
     for t in move std.mem.take(mut b.tabs) { if t.space != id { kept.push(move t) } else if !private { b.closed.push(move t) } }
     b.tabs = move kept
+    let left = [t.id for t in b.tabs]
+    b.splits.retain { p => left.contains(p.left) }
 }

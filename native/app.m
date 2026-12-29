@@ -13,6 +13,13 @@ typedef struct { uint32_t kind, flag; uint64_t tab; uint32_t len, pad; } VeinEve
 static NSMutableArray<NSArray *> *g_events;
 static NSSet<NSString *> *g_chords;
 NSView *g_host;
+@interface Pages : NSView
+@end
+@implementation Pages
+/// The space between two pages belongs to the Blood UI.
+- (NSView *)hitTest:(NSPoint)p { NSView *v = [super hitTest:p]; return v == self ? nil : v; }
+- (void)resizeSubviewsWithOldSize:(NSSize)old { place_pages(); }
+@end
 CGFloat g_left;
 bool g_ready;
 static bool g_quit, g_hold, g_record, g_switching;
@@ -222,7 +229,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     if (!p_initialize(&args, &s, &g_app, NULL)) return 0;
     quiet_forms();
 
-    g_host = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
+    g_host = [[Pages alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
     g_host.wantsLayer = YES;
     g_host.layer.masksToBounds = YES;
     g_host.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;

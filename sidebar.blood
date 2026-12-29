@@ -22,8 +22,8 @@ pub struct Scroll {
     pub jumps: f32 = 0.0
     /// The tab and the space of the last jump.
     tab: u64 = 0, space: u64 = 0
-    /// The height of the window.
-    pub tall: f32 = 0.0
+    /// The size of the window.
+    pub tall: f32 = 0.0, pub wide: f32 = 0.0
 }
 
 /// Brings a new active tab into view, with one more row above or below it, and keeps the list inside its ends.
@@ -246,13 +246,17 @@ priv fn list(s: App, l: Look, mut v: ui.View<Msg>) {
 priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let .Some(i) = s.b.tab_ix(id) else { return }
     let on = s.b.active() == .Some(id)
+    let pair = s.b.split_of(id)
+    // The other half of the split view on the screen.
+    let half = if pair is .Some(p) { s.b.active() == .Some(p.other(id)) } else { false }
     // The tabs of a group hang on a line in its color.
     let tint: Option<ui.Color> = if s.b.tabs[i].place is .Group { id: g } { .Some(s.group_ink(l, g)) } else { .None }
     let inset: f32 = if tint is .Some(_) { 18.0 } else { 0.0 }
     let over = v.hover_within(v.scope_id().child("t$id"))
-    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if on { 0.0 } else { 0.07 })), pressed_bg: .Some(l.fill(if on { 0.0 } else { 0.12 })), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
+    let st = v.style(ui.Style { bg: .Some(if half { l.fill(0.07) } else { ui.Color.clear() }), hover_bg: .Some(l.fill(if on { 0.0 } else { 0.07 })), pressed_bg: .Some(l.fill(if on { 0.0 } else { 0.12 })), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
     // A page in the background that asks for something, or a page without sound.
     let mark = if s.live.questions.find_index({ q => q.tab == id }) is .Some(q) { s.live.questions[q].about().1 } else if s.live.page_ix(id) is .Some(p) { if s.live.pages[p].muted { "speaker.slash.fill" } else { "" } } else { "" }
+    if mark.is_empty() && pair is .Some(_) { mark = "rectangle.split.2x1" }
     v.row("t$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: if inset > 0.0 { 17.0 } else { 10.0 }, top: 0.0, right: if over || mark.is_empty() { 3.0 } else { 9.0 }, bottom: 0.0 } }) { mut v =>
         v.on_click(.Show { id })
         v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
@@ -267,7 +271,7 @@ priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
         let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if on { MAIN } else { BODY })) })
         let room = IN - 10.0 - inset - 16.0 - 9.0 - (if over { 36.0 } else { 10.0 }) - (if mark.is_empty() { 0.0 } else { 25.0 })
         v.text_box("title", fit(mut v, s.b.tabs[i].title, font(13.0), room), .Fill, .Hug, text)
-        if !mark.is_empty() { symbol(mut v, "mark", mark, 16.0, 11.0, if mark.starts_with("speaker") { l.ink(DIM) } else { l.accent }) }
+        if !mark.is_empty() { symbol(mut v, "mark", mark, 16.0, 11.0, if mark.starts_with("speaker") || mark.starts_with("rect") { l.ink(DIM) } else { l.accent }) }
         if over { icon_button(mut v, l, "close", "xmark", "Close the tab", true, .Close { id }) }
     }
     more(mut v, .Tab { id })

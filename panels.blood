@@ -60,14 +60,14 @@ pub fn App.stolen(s: App, m: Msg, now: u64) -> bool {
     now - from < 500_000_000
 }
 
-/// `left` is the left edge of the page.
-pub fn panels(s: App, l: Look, left: f32, mut v: ui.View<Msg>) {
+/// `left` and `right` are the edges of the active page.
+pub fn panels(s: App, l: Look, left: f32, right: f32, mut v: ui.View<Msg>) {
     let clear = v.style(ui.Style { overlay: true, blocks_input: false })
     if s.asked() is .Some(i) {
         v.col("ask", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: left + 12.0, top: EDGE + 12.0, right: 0.0, bottom: 0.0 } }) { mut v => question(s.live.questions[i], l, mut v) }
     }
     if s.note is .Some(n) {
-        v.col("note", ui.Box { w: .Fill, h: .Fill, style: clear, align: .Center, justify: .End, pad: ui.Insets { left, top: 0.0, right: EDGE, bottom: EDGE + 16.0 } }) { mut v => notice(n, l, mut v) }
+        v.col("note", ui.Box { w: .Fill, h: .Fill, style: clear, align: .Center, justify: .End, pad: ui.Insets { left, top: 0.0, right: v.vp().w - right, bottom: EDGE + 16.0 } }) { mut v => notice(n, l, mut v) }
     }
     if s.shelf { shelf(s, l, mut v) }
 }
