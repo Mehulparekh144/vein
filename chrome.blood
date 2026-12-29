@@ -1,0 +1,104 @@
+/// Bookmarks and history from Google Chrome, and a file with the tabs that Chrome can read.
+namespace vein
+
+/// `folder` = "" for a link that is directly in the bookmarks bar.
+@derive(std.Json)
+pub struct Link { pub folder: str, pub title: str, pub url: str }
+
+/// What `native/chrome.m` read from one profile of Chrome. `first` = the profile that Chrome made itself.
+@derive(std.Json)
+pub struct Chrome { pub name: str, pub first: bool, pub links: Vec<Link>, pub visits: Vec<Visit> }
+
+/// Links become tabs of the space `name`, and folders become closed groups. Links that the profile has already stay out, so a second import adds only what is new. The answer is the number of new tabs.
+pub fn Browser.take_links(mut b: Browser, name: str, profile: u64, links: Vec<Link>) -> u64 {
+    let seen = Set.new<str>()
+    for t in b.tabs { if b.home(t.space) == profile { let _ = seen.insert(t.url.clone()) } }
+    let fresh = [l.clone() for l in links if seen.insert(l.url.clone())]
+    if fresh.is_empty() { return 0 }
+    if b.spaces.find_index({ s => s.name == name && !s.private && s.profile == profile }) is .Some(i) { b.space = b.spaces[i].id } else {
+        let id = b.add_space(name)
+        let _ = b.set_profile(id, profile)
+    }
+    let space = b.space
+    let groups = Map.new<str, u64>()
+    for g in b.groups { if g.space == space { let _ = groups.insert(g.name.clone(), g.id) } }
+    let n = fresh.len()
+    for l in fresh {
+        let place = Place.Loose
+        if !l.folder.is_empty() {
+            let id = groups.get(l.folder) ?? 0
+            if id == 0 {
+                id = b.add_group(l.folder)
+                b.toggle_group(id)
+                let _ = groups.insert(l.folder.clone(), id)
+            }
+            place = .Group { id }
+        }
+        let id = b.take_id()
+        b.tabs.push(Tab { id, space, place, title: if l.title.is_empty() { l.url.clone() } else { l.title.clone() }, url: l.url.clone() })
+    }
+    n
+}
+
+/// Adds the pages that the profile does not have, and keeps the newest `MAX_VISITS`.
+pub fn take_visits(mut past: Vec<Visit>, profile: u64, visits: Vec<Visit>) -> u64 {
+    let seen = Set.new<str>()
+    for v in past { if v.profile == profile { let _ = seen.insert(v.url.clone()) } }
+    let n = 0u64
+    for v in visits {
+        if !seen.insert(v.url.clone()) { continue }
+        past.push(Visit { url: v.url.clone(), title: if v.title.is_empty() { v.url.clone() } else { v.title.clone() }, count: v.count, last: v.last, profile })
+        n += 1
+    }
+    past.sort_by({ a, b => b.last.cmp(a.last) })
+    past.truncate(MAX_VISITS)
+    n
+}
+
+pub fn App.import_file(s: App) -> str { "${std.path.parent(s.paths.session) ?? "/tmp"}/import.json" }
+
+/// Reads the file that `vein_import` wrote and removes it.
+pub fn App.take_chrome(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs } {
+    let all: Vec<Chrome> = try {
+        let x = read_json<Vec<Chrome>>(s.import_file())? ?? []
+        std.sys.Fs.remove(s.import_file())?
+        move x
+    } catch { std.sys.IoError { .. } => [] }
+    let (tabs, pages) = (0u64, 0u64)
+    let first = s.b.space
+    for p in all {
+        let profile = if p.first { 0 } else if s.b.profiles.find_index({ x => x.name == p.name }) is .Some(i) { s.b.profiles[i].id } else { s.b.add_profile(p.name) }
+        let n = s.b.take_links(p.name, profile, p.links)
+        if tabs == 0 && n > 0 { first = s.b.space }
+        tabs += n
+        pages += take_visits(mut s.past, profile, p.visits)
+    }
+    s.b.space = first
+    s.set = .None
+    s.sync()
+    s.touch(mut c)
+    s.say("square.and.arrow.down", if tabs + pages == 0 { "Nothing new in Google Chrome" } else { "Google Chrome: $tabs new tabs, $pages pages of history" }, .None, mut c)
+}
+
+/// The file that all browsers read and write for bookmarks. A space is a folder, and a group is a folder in it. Private tabs stay out.
+pub fn Browser.bookmarks(b: Browser) -> str {
+    let b = b.saved()
+    let out: Vec<str> = ["<!DOCTYPE NETSCAPE-Bookmark-file-1>", "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">", "<TITLE>Vein</TITLE>", "<H1>Vein</H1>", "<DL><p>"]
+    for s in b.spaces {
+        out.push("<DT><H3>${plain(s.name)}</H3>\n<DL><p>")
+        for t in b.tabs { if t.space == s.id && t.place is .Pinned { out.push(anchor(t)) } }
+        for g in b.groups {
+            if g.space != s.id { continue }
+            out.push("<DT><H3>${plain(g.name)}</H3>\n<DL><p>")
+            for t in b.tabs { if t.place == (Place.Group { id: g.id }) { out.push(anchor(t)) } }
+            out.push("</DL><p>")
+        }
+        for t in b.tabs { if t.space == s.id && t.place is .Loose { out.push(anchor(t)) } }
+        out.push("</DL><p>")
+    }
+    out.push("</DL><p>\n")
+    std.text.join(out, "\n")
+}
+
+priv fn anchor(t: Tab) -> str { "<DT><A HREF=\"${plain(t.url)}\">${plain(t.title)}</A>" }
+priv fn plain(s: str) -> str { s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;") }

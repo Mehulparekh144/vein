@@ -398,3 +398,42 @@ test "profiles" {
     b.repair()
     assert b.profiles == [Profile { id: 90, name: "c" }] && b.spaces[0].profile == 0 && b.spaces[1].profile == 90 && b.next_id > 90
 }
+
+test "bookmarks of Chrome become tabs and closed groups, one time only" {
+    let b = Browser.new()
+    let _ = b.open("https://a.com/", "A")
+    let links: Vec<Link> = [Link { folder: "", title: "A", url: "https://a.com/" }, Link { folder: "", title: "", url: "https://b.com/" }, Link { folder: "Work", title: "C", url: "https://c.com/" }, Link { folder: "Work", title: "D", url: "https://d.com/" }]
+    assert b.take_links("Chrome", 0, links) == 3
+    let i = b.space_ix(b.space) ?? 99
+    assert b.spaces[i].name == "Chrome" && b.spaces[i].active is .None
+    assert b.groups.len() == 1 && b.groups[0].name == "Work" && !b.groups[0].open
+    assert [t.title.clone() for t in b.tabs if t.space == b.space] == ["https://b.com/", "C", "D"]
+    assert b.take_links("Chrome", 0, links) == 0 && b.spaces.len() == 2
+    // Another profile has its own tabs.
+    let p = b.add_profile("Work")
+    assert b.take_links("Work", p, links) == 4
+    assert b.profile(b.space) == p
+}
+
+test "history of Chrome comes in without a change of the own history" {
+    let past: Vec<Visit> = [Visit { url: "https://a.com/", title: "Own", count: 7, last: 50 }]
+    let new: Vec<Visit> = [Visit { url: "https://a.com/", title: "A", count: 1, last: 90 }, Visit { url: "https://b.com/", title: "", count: 2, last: 60 }]
+    assert take_visits(mut past, 0, new) == 1
+    assert [v.title.clone() for v in past] == ["https://b.com/", "Own"]
+    assert take_visits(mut past, 3, new) == 2
+    assert past[0].profile == 3 && past.len() == 4
+}
+
+test "the bookmarks file has no private tabs and no open HTML" {
+    let b = Browser.new()
+    let _ = b.open("https://a.com/?x=1&y=\"2\"", "<b>A</b>")
+    let g = b.add_group("Work")
+    let id = b.open("https://b.com/", "B")
+    b.put(id, .Group { id: g })
+    let _ = b.add_private()
+    let _ = b.open("https://secret.com/", "S")
+    let text = b.bookmarks()
+    assert text.contains("<DT><A HREF=\"https://a.com/?x=1&amp;y=&quot;2&quot;\">&lt;b&gt;A&lt;/b&gt;</A>")
+    assert text.contains("<DT><H3>Work</H3>\n<DL><p>\n<DT><A HREF=\"https://b.com/\">B</A>\n</DL><p>")
+    assert !text.contains("secret")
+}

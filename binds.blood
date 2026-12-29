@@ -59,7 +59,7 @@ pub enum Action {
     CommandBar, EditAddress, CloseTab, ReopenTab, PinTab, NewGroup, Ungroup, NewSpace, NewPrivateSpace, DeleteSpace, NextTab, PreviousTab
     NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds, Settings
     Find, FindNext, FindPrevious, ZoomIn, ZoomOut, ZoomReset, Print, HardReload, Stop, ViewSource, DevTools
-    MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking, Update, ClearData, SwitchTab, SwitchTabBack, SplitView, NewProfile
+    MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking, Update, ClearData, SwitchTab, SwitchTabBack, SplitView, NewProfile, ImportChrome, ExportTabs
 }
 
 /// The name in the binds file, the action, and the title for people. The menus use the same titles.
@@ -79,6 +79,7 @@ pub fn actions() -> Vec<(str, Action, str)> {
         ("view-source", .ViewSource, "View Source"), ("devtools", .DevTools, "Developer Tools"), ("mute-tab", .MuteTab, "Mute or Unmute Tab")
         ("picture-in-picture", .PictureInPicture, "Picture in Picture"), ("open-elsewhere", .OpenElsewhere, "Open in Another Browser"), ("toggle-blocker", .ToggleBlocker, "Block or Allow Ads on This Site")
         ("toggle-all-blocking", .ToggleAllBlocking, "Block or Allow Ads on All Sites"), ("update", .Update, "Update Vein"), ("clear-data", .ClearData, "Clear Browsing Data")
+        ("import-chrome", .ImportChrome, "Import from Google Chrome"), ("export-tabs", .ExportTabs, "Export Tabs to Google Chrome")
     ]
 }
 

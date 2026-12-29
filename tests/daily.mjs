@@ -489,6 +489,57 @@ const checks = {
     assert.deepEqual([app.state().gone, JSON.parse(readFileSync(join(data, "history.json"), "utf8")).filter((v) => v.profile)], [[], []]);
   },
 
+  async "google chrome"() {
+    const home = mkdtempSync(join(tmpdir(), "vein-daily-")), chrome = join(home, "Library/Application Support/Google/Chrome");
+    const link = (name, url) => ({ type: "url", name, url }), folder = (name, ...children) => ({ type: "folder", name, children });
+    const profile = (dir, bar, other, rows) => {
+      mkdirSync(join(chrome, dir), { recursive: true });
+      writeFileSync(join(chrome, dir, "Bookmarks"), JSON.stringify({ roots: { bookmark_bar: folder("Bookmarks bar", ...bar), other: folder("Other", ...other), synced: folder("Mobile") } }));
+      const sql = "CREATE TABLE urls(id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, last_visit_time INTEGER, hidden INTEGER);" + rows.map((r) => `INSERT INTO urls(url, title, visit_count, last_visit_time, hidden) VALUES(${r});`).join("");
+      assert.equal(spawnSync("/usr/bin/sqlite3", [join(chrome, dir, "History"), sql]).status, 0);
+    };
+    const app = await start(home), data = join(home, "Library/Application Support/Vein"), menu = (x) => app.send(`menu File/${x}`);
+    // Without Chrome, Vein tells it.
+    await menu("Import from Google Chrome…");
+    assert.match((await app.send("sheet")).match(/^sheet(.*)$/m)[1], /^$/);
+    const at = 13400000000000000;
+    profile("Default", [link("One", `${site}/next`), link("Bad", "javascript:alert(1)"), link("File", "file:///etc/passwd"), folder("Work", link("Two", "https://me:pw@two.test/"), folder("Deep", link("Three", "https://three.test/")))], [link("Four", "https://four.test/")],
+      [`'https://old.test/', 'Old', 9, ${at}, 0`, `'https://hidden.test/', 'Hidden', 1, ${at}, 1`, `'chrome://settings/', 'Settings', 1, ${at}, 0`]);
+    profile("Profile 1", [link("Five", "https://five.test/")], [], [`'https://job.test/', 'Job', 2, ${at}, 0`]);
+    writeFileSync(join(chrome, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Me" }, "Profile 1": { name: "Job" }, "../x": { name: "Bad" } } } }));
+    const files = () => ["Local State", "Default/Bookmarks", "Default/History", "Profile 1/History"].map((f) => readFileSync(join(chrome, f), "base64")).join();
+    const before = files();
+    await menu("Import from Google Chrome…");
+    await app.sheet(/Import from Google Chrome.*Passwords and cookies stay in Chrome/);
+    await app.send("button Import");
+    await until("the tabs", () => app.state().tabs.length === 5);
+    const b = app.state(), space = (id) => b.spaces.find((x) => x.id === id), group = (t) => b.groups.find((g) => g.id === t.place.Group?.id)?.name;
+    assert.deepEqual(b.tabs.map((t) => [space(t.space).name, group(t), t.title, t.url.replace(site, "")]), [
+      ["Me", undefined, "One", "/next"], ["Me", "Work", "Two", "https://two.test/"], ["Me", "Work / Deep", "Three", "https://three.test/"], ["Me", "Other Bookmarks", "Four", "https://four.test/"], ["Job", undefined, "Five", "https://five.test/"]]);
+    assert.equal(space(b.space).name, "Me");
+    assert.deepEqual([b.profiles.map((p) => p.name), space(b.tabs[0].space).profile, space(b.tabs[4].space).profile], [["Job"], 0, b.profiles[0].id]);
+    const past = JSON.parse(readFileSync(join(data, "history.json"), "utf8"));
+    assert.deepEqual(past.map((v) => [v.url, v.title, v.count, v.last, v.profile]).sort(), [["https://job.test/", "Job", 2, (at - 11644473600000000) * 1000, b.profiles[0].id], ["https://old.test/", "Old", 9, (at - 11644473600000000) * 1000, 0]]);
+    // Nothing loads before the user opens it, Chrome's files stay, and no copy stays.
+    assert.deepEqual(await app.paths(), []);
+    assert.equal(files(), before);
+    assert.ok(!existsSync(join(data, "import.json")));
+    // The second time there is nothing new.
+    await menu("Import from Google Chrome…");
+    await app.sheet(/Import from Google Chrome/);
+    await app.send("button Import");
+    await sleep(1500);
+    assert.equal(app.state().tabs.length, 5);
+
+    const out = join(home, "tabs.html");
+    await app.send(`choose ${out}`);
+    await menu("Export Tabs to Google Chrome…");
+    const html = await until("the file", () => readFileSync(out, "utf8"));
+    assert.match(html, /^<!DOCTYPE NETSCAPE-Bookmark-file-1>/);
+    assert.match(html, /<H3>Me<\/H3>\n<DL><p>\n<DT><H3>Work<\/H3>\n<DL><p>\n<DT><A HREF="https:\/\/two.test\/">Two<\/A>/);
+    await app.quit();
+  },
+
   async "two copies"() {
     const app = await start();
     await app.open("/type");

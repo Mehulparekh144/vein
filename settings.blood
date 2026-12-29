@@ -125,6 +125,11 @@ priv fn general(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
             heading(mut v, l, "h", "Browsing data", "History, cookies and the data that sites keep on this Mac.")
             text_button(mut v, l, "clear", "Clear…", false, SMALL, .Do { action: .ClearData })
         }
+        v.row("chrome", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            heading(mut v, l, "h", "Google Chrome", "Bring your bookmarks and history here, or take your tabs there.")
+            text_button(mut v, l, "import", "Import…", false, SMALL, .Do { action: .ImportChrome })
+            text_button(mut v, l, "export", "Export…", false, SMALL, .Do { action: .ExportTabs })
+        }
     }
 }
 
