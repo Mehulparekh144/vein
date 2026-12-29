@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
 const home = mkdtempSync(join(tmpdir(), "vein-pages-"));
 const hits = [];
+let broken = true;
 const body = {
   "/words": `<body style="margin:0"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
   "/slow": `<p>slow`,
@@ -19,8 +20,7 @@ const body = {
 };
 const web = createServer((q, r) => {
   hits.push(q);
-  // The first request gets no answer.
-  if (q.url.startsWith("/flaky") && hits.filter((h) => h.url === q.url).length === 1) return q.socket.destroy();
+  if (q.url.startsWith("/flaky") && broken) return q.socket.destroy();
   if (q.url === "/vault" && q.headers.authorization !== `Basic ${btoa("me:pa55 word")}`)
     return r.writeHead(401, { "www-authenticate": 'Basic realm="Vault & Co"', "content-type": "text/html" }).end("<title>T denied</title>");
   r.setHeader("cache-control", "max-age=999");
@@ -89,6 +89,8 @@ async function js(path, expression) {
   d.close();
   return d.result.result.value;
 }
+/// Waits until the text of the sheet on the window fits. No sheet = no text.
+const sheet = (re) => until(`sheet ${re}`, async () => { await send("sheet"); return re.test(out.slice(mark).match(/^sheet(.*)$/m)[1]); });
 async function open(path) {
   await send("key cmd+t", `text ${site}${path}`, "key return");
   return (await line(new RegExp(`^event 1 (\\d+) 0 T ${path}$`, "m")))[1];
@@ -283,23 +285,34 @@ const checks = {
     // Try Again and Reload ask the site again.
     await go("/flaky?1");
     await event(1, id, 0, "Page did not open");
+    broken = false;
     await read("document.querySelector('a').click()");
     await event(1, id, 0, "T /flaky\\?1");
     await send(`key cmd+w`);
     const two = await open("/words");
+    broken = true;
     await go("/flaky?2");
     await event(1, two, 0, "Page did not open");
+    broken = false;
     await send("key cmd+r");
     await event(1, two, 0, "T /flaky\\?2");
     await send(`key cmd+w`);
 
-    // A certificate that nobody trusts.
+    // A certificate that nobody trusts: the warning of Chromium.
     execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-keyout", join(home, "key"), "-out", join(home, "cert")], { stdio: "ignore" });
     const tls = createTls({ key: readFileSync(join(home, "key")), cert: readFileSync(join(home, "cert")) }, (q, r) => r.end("secret")).listen(0, "127.0.0.1");
     await new Promise((r) => tls.once("listening", r));
     const three = await open("/words");
     await go(`https://127.0.0.1:${tls.address().port}/`);
-    await event(1, three, 0, "Connection is not private");
+    await event(2, three, 1, `https://127.0.0.1:${tls.address().port}/`);
+    await event(1, three, 0, "Privacy error");
+    await until("the warning", () => read("!!document.getElementById('proceed-link')"));
+    await send("key cmd+[");
+    await event(1, three, 0, "T /words");
+    await go(`https://127.0.0.1:${tls.address().port}/`);
+    await until("the warning", () => read("!!document.getElementById('proceed-link')"));
+    await read("document.getElementById('details-button').click(), document.getElementById('proceed-link').click()");
+    await until("the page itself", async () => (await read("document.body.innerText")) === "secret");
     await send("key cmd+[");
     await event(1, three, 0, "T /words");
     tls.close();
@@ -322,7 +335,6 @@ const checks = {
   },
 
   async "sign in"() {
-    const sheet = (re) => until(`sheet ${re}`, async () => { await send("sheet"); return re.test(out.slice(mark).match(/^sheet(.*)$/m)[1]); });
     // A picture from another site must not ask for a password.
     await event(5, await open("/words"), 0);
     await js("/words", `new Promise((r) => { const i = new Image(); i.onerror = r; i.src = "${site.replace("127.0.0.1", "localhost")}/vault"; }).then(() => 1)`);
@@ -343,11 +355,46 @@ const checks = {
     const other = createServer((q, r) => r.writeHead(401, { "www-authenticate": 'Basic realm="Other"', "content-type": "text/html" }).end("<title>T denied</title>")).listen(0, "127.0.0.1");
     await new Promise((r) => other.once("listening", r));
     await send("key cmd+t", `text 127.0.0.1:${other.address().port}/`, "key return");
-    await until("sheet", async () => { await send("sheet"); return /^sheet \| Sign in/m.test(out.slice(mark)); });
+    await sheet(/Sign in/);
     await send("key escape");
     await event(1, "\\d+", 0, "T denied");
     await send("key cmd+w");
     other.close();
+  },
+
+  async "page dialogs"() {
+    const id = await open("/words");
+    /// Runs code that opens a sheet, uses the keys on it, and gives the result of the code.
+    const ask = async (code, re, ...keys) => {
+      const result = js("/words", code);
+      await sheet(re);
+      await send(...keys);
+      return result;
+    };
+    assert.equal(await ask(`alert("<b>hi</b>"), "done"`, /127\.0\.0\.1 says \| <b>hi<\/b>/, "key return"), "done");
+    assert.equal(await ask(`confirm("Go on?")`, /Go on\?/, "key return"), true);
+    assert.equal(await ask(`confirm("Go on?")`, /Go on\?/, "key escape"), false);
+    assert.equal(await ask(`prompt("Name?", "old")`, /Name\?/, "key return"), "old");
+    assert.equal(await ask(`prompt("Name?", "old")`, /Name\?/, "text new", "key return"), "new");
+    assert.equal(await ask(`prompt("Name?")`, /Name\?/, "key escape"), null);
+
+    // A page with changes asks before it goes away.
+    await js("/words", `window.kept = 1; addEventListener("beforeunload", (e) => e.preventDefault()); 0`);
+    await send("key cmd+r");
+    await sheet(/Reload this page\?/);
+    await send("key escape");
+    await sheet(/^$/);
+    assert.equal(await js("/words", "window.kept"), 1);
+    js("/words", `location.href = "/words2"; 0`);
+    await sheet(/Leave this page\?/);
+    await send("key return");
+    await event(1, id, 0, "T /words2");
+    await sheet(/^$/);
+    // A sheet goes away with its tab.
+    js("/words2", `alert("last")`).catch(() => {});
+    await sheet(/last/);
+    await send("key cmd+w");
+    await sheet(/^$/);
   },
 
   async "view source and DevTools"() {

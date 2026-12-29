@@ -6,7 +6,7 @@ Package {
     ffi: Ffi {
         symbols: ["vein_*"]
         macos: Link {
-            c_sources: ["native/app.m", "native/page.m", "native/look.m", "native/tools.m", "native/menu.m", "native/download.m", "native/ask.m", "native/fail.m", "native/sign.m", "native/shell.m", "native/drive.m"]
+            c_sources: ["native/app.m", "native/page.m", "native/look.m", "native/tools.m", "native/menu.m", "native/download.m", "native/ask.m", "native/fail.m", "native/sheet.m", "native/shell.m", "native/drive.m"]
             include_dirs: ["vendor/cef"]
             c_flags: ["-fobjc-arc", "-DCEF_API_VERSION=15800"]
             frameworks: ["AppKit"]
