@@ -9,6 +9,7 @@ FW='Chromium Embedded Framework.framework'
 rm -rf "$APP" && mkdir -p "$C/MacOS" "$F" "$C/Resources"
 blood build --release vein.main -o ./build/vein-bin
 mv build/vein-bin "$C/MacOS/Vein"
+cp assets/Vein.icns assets/mark.png assets/mark.rgba "$C/Resources/"
 cp -Rc "vendor/cef/Release/$FW" "$F/"
 clang -O2 -DCEF_API_VERSION=15800 -Ivendor/cef native/helper.c -o build/helper
 
@@ -30,7 +31,7 @@ $4
 </dict></plist>
 P
 }
-plist "$C/Info.plist" Vein dev.vein.browser '<key>NSPrincipalClass</key><string>VeinApp</string>'
+plist "$C/Info.plist" Vein dev.vein.browser '<key>NSPrincipalClass</key><string>VeinApp</string><key>CFBundleIconFile</key><string>Vein</string>'
 for kind in '' ' (GPU)' ' (Renderer)' ' (Plugin)' ' (Alerts)'; do
     H="$F/Vein Helper$kind.app/Contents"
     id=dev.vein.browser.helper$(printf %s "$kind" | tr -d ' ()' | tr A-Z a-z | sed 's/^./.&/')
