@@ -7,7 +7,8 @@ pub struct Note { pub n: u64, pub icon: str, pub text: str, pub file: Option<u64
 pub fn App.say(mut s: App, icon: str, text: str, file: Option<u64>, mut c: ui.Cmds<Msg>) {
     s.notes += 1
     s.note = .Some(Note { n: s.notes, icon: icon.clone(), text: text.clone(), file })
-    c.after(std.time.seconds(if file is .Some(_) { 6 } else { 2 }), .Quiet { n: s.notes })
+    // A long text needs more time to read.
+    c.after(std.time.seconds(if file is .Some(_) || text.len() > 50 { 6 } else { 2 }), .Quiet { n: s.notes })
 }
 
 /// Tells about a download that starts or ends.

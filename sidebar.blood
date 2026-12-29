@@ -125,6 +125,12 @@ priv fn navigation(s: App, l: Look, mut v: ui.View<Msg>) {
     }
 }
 
+/// Other people can read or change this page on its way: `http`, or a certificate that is not good. A page of this Mac does not travel.
+pub fn at_risk(url: str, proven: Option<bool>) -> bool {
+    let name = site(url).split(":")[0].clone()
+    proven == .Some(false) && site_at(url) is .Some(_) && name != "localhost" && !name.ends_with(".localhost") && !name.starts_with("127.") && !site(url).starts_with("[::1]")
+}
+
 priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {
     let url = match s.b.active() { .Some(id) => s.b.tabs[s.b.tab_ix(id) ?? 0].url.clone(), .None => "" }
     let over = v.hover_within(v.scope_id().child("address"))
@@ -133,8 +139,11 @@ priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {
     let st = v.style(ui.Style { bg: .Some(l.field(false)), hover_bg: .Some(l.field(true)), radius: 12.0, squircle: true })
     v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 10.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Do { action: .EditAddress })
-        let icon = if url.is_empty() { "magnifyingglass" } else if url.starts_with("https://") { "lock.fill" } else { "globe" }
-        symbol(mut v, "lock", icon, 16.0, if url.is_empty() { 12.0 } else { 10.0 }, l.ink(BODY))
+        let proven: Option<bool> = if s.live.page_ix(s.b.active() ?? 0) is .Some(p) { s.live.pages[p].proven } else { .None }
+        let risk = at_risk(url, proven)
+        let icon = if url.is_empty() { "magnifyingglass" } else if risk { "lock.slash.fill" } else if url.starts_with("https://") && proven == .Some(true) { "lock.fill" } else { "globe" }
+        symbol(mut v, "lock", icon, 16.0, if url.is_empty() || risk { 12.0 } else { 10.0 }, if risk { l.warn() } else { l.ink(BODY) })
+        if risk { v.describe_click_label("${site(url)}, not secure") }
         let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if url.is_empty() { BODY } else { MAIN })) })
         v.text_box("t", if url.is_empty() { "Search or enter address" } else { fit_site(mut v, url, font(13.0), IN - 77.0 - (if off || n > 0 { 40.0 } else { 0.0 })) }, .Fill, .Hug, text)
         if over && !url.is_empty() { icon_button(mut v, l, "copy", "link", "Copy the address", true, .Do { action: .CopyAddress }) }

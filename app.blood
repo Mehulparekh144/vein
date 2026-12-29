@@ -386,7 +386,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
                 s.b.tabs[i].url = text.clone()
             }
             // Flag 1 = the site did not open.
-            if ev.flag == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.now()) }
+            if ev.flag & 1 == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.now()) }
             s.touch(mut c)
         }
         // From flag 4 on, the page is there already. Its script can also close it at once.
@@ -416,6 +416,8 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         41 => if ev.flag != 0xFFFF_FFFF { s.choose(ev.flag.to_u64(), mut c) }
         43 => s.recorded(text)
         44 => s.newer = text.clone()
+        // A page that fills the screen can draw a false Vein.
+        45 => if at is .Some(i) { let who = site(s.b.tabs[i].url); s.say("arrow.up.left.and.arrow.down.right", "$who fills the screen. Press Escape to leave.", .None, mut c) }
         40 => if Action.from_name(text) is .Some(a) { s.run(a, mut c) }
         // A link from another app. A long address arrives empty.
         42 => if !text.is_empty() { s.bar = .None; let _ = s.open_from(ev, text); s.sync(); s.touch(mut c) }

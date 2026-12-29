@@ -22,6 +22,14 @@ test "a page reports back, forward, progress, link and zoom" {
     assert l.pages.is_empty()
 }
 
+test "only a proven site has the lock" {
+    assert at_risk("http://a.example/", .Some(false)) && at_risk("https://a.example/", .Some(false))
+    assert !at_risk("https://a.example/", .Some(true)) && !at_risk("https://a.example/", .None)
+    assert !at_risk("http://localhost:3000/", .Some(false)) && !at_risk("http://127.0.0.1:80/", .Some(false)) && !at_risk("file:///a", .Some(false))
+    assert at_risk("http://localhost.evil.example/", .Some(false))
+    assert at_risk("http://127.0.0.1@evil.example/", .Some(false))
+}
+
 test "find results belong to the tab of the find bar" {
     let l = Live.new()
     l.find.tab = 7

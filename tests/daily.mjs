@@ -104,6 +104,8 @@ const checks = {
     await app.open("/full");
     await enter("/full");
     assert.equal(await app.place(), FULL);
+    // Vein tells which site fills the screen.
+    assert.match(app.out, /^event 45 \d+ 0 $/m);
 
     // Escape always leaves, and the page does not see the key. The next Escape is for the page.
     await app.send("key escape");

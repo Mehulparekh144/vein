@@ -394,6 +394,8 @@ const checks = {
     await until("the warning", () => read("!!document.getElementById('proceed-link')"));
     await read("document.getElementById('details-button').click(), document.getElementById('proceed-link').click()");
     await until("the page itself", async () => (await read("document.body.innerText")) === "secret");
+    // 2 = the certificate proves the site. This one does not, so Vein must not show the lock.
+    await event(2, three, 0, `https://127.0.0.1:${tls.address().port}/`);
     await send("key cmd+[");
     await event(1, three, 0, "T /words");
     tls.close();
