@@ -109,7 +109,7 @@ priv fn general(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
             }
         }
         v.col("engine", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
-            heading(mut v, l, "h", "Search with", "Used for each text in the command bar that is not an address.")
+            heading(mut v, l, "h", "Search with", "The command bar searches here when you do not type an address.")
             let now = s.binds.search_url()
             v.row("list", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
                 for i in 0..ENGINES.len() { chip(mut v, l, i, ENGINES[i].0, ENGINES[i].1 == now, .Engine { url: ENGINES[i].1.clone() }) }
@@ -200,6 +200,8 @@ pub struct Edit {
     /// The next shortcut is for this action.
     pub rec: Option<Action> = .None
     pub note: str = ""
+    /// The note tells what changed. Nothing is wrong.
+    pub info: bool = false
 }
 
 pub enum EditMsg { Word { change: ui.FieldChange }, Url { change: ui.FieldChange }, Load { ix: u64 }, Put, Drop { word: str }, Record { action: Action }, Unbind { action: Action } }
@@ -208,6 +210,7 @@ priv fn entry_id(name: str) -> ui.Id { ui.key("app").child("set").child("mid").c
 
 pub fn App.edit_msg(mut s: App, move m: EditMsg, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs } {
     s.edit.note = ""
+    s.edit.info = false
     match move m {
         .Word { change } => { let _ = s.edit.word.apply_change(change) }
         .Url { change } => { let _ = s.edit.url.apply_change(change) }
@@ -244,6 +247,7 @@ pub fn App.edit_msg(mut s: App, move m: EditMsg, mut c: ui.Cmds<Msg>) needs { We
 pub fn App.recorded(mut s: App, text: str) needs { Web, std.sys.Fs } {
     let .Some(action) = s.edit.rec else { return }
     s.edit.note = ""
+    s.edit.info = false
     let .Some(chord) = Chord.parse(text) else { s.edit.rec = .None; return }
     if !chord.is_free() {
         s.edit.note = "${chord.symbols()} belongs to macOS. Press other keys."
@@ -253,23 +257,23 @@ pub fn App.recorded(mut s: App, text: str) needs { Web, std.sys.Fs } {
     let was = s.binds.action(chord)
     s.edit.rec = .None
     s.edit_binds({ t => set_key(t, action, chord) })
-    if was is .Some(a) { if a != action { s.edit.note = "${a.title()} had ${chord.symbols()}. Now it has no shortcut." } }
-    if !s.problem.is_empty() { s.edit.note = s.problem.clone() }
+    if was is .Some(a) { if a != action { s.edit.note = "${a.title()} had ${chord.symbols()}. Now it has no shortcut."; s.edit.info = true } }
+    if !s.problem.is_empty() { s.edit.note = s.problem.clone(); s.edit.info = false }
 }
 
 priv const LINE: f32 = 40.0
 
 /// A line of help, a list that scrolls, and a line that says what is wrong.
-priv fn lines(mut v: ui.View<Msg>, l: Look, help: str, note: str, w: f32, body: |mut ui.View<Msg>|) {
+priv fn lines(mut v: ui.View<Msg>, l: Look, help: str, e: Edit, w: f32, body: |mut ui.View<Msg>|) {
     let t = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
     v.text("help", help, t)
     v.scroll("list", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 12.0 } }) { mut v => body(mut v) }
-    if !note.is_empty() {
+    if !e.note.is_empty() {
         let soft = v.style(ui.Style { fade_enter: true, enter_dy: 4.0 })
         v.row("note", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, style: soft }) { mut v =>
-            symbol(mut v, "i", "exclamationmark.circle.fill", 16.0, 12.5, l.accent)
+            symbol(mut v, "i", if e.info { "info.circle.fill" } else { "exclamationmark.triangle.fill" }, 16.0, 12.5, if e.info { l.ink(BODY) } else { l.warn() })
             let n = v.style(ui.Style { font: font(12.5), color: .Some(l.ink(MAIN)) })
-            v.text("t", fit(mut v, note, font(12.5), w - 24.0), n)
+            v.text("t", fit(mut v, e.note, font(12.5), w - 24.0), n)
             v.describe_live_polite()
         }
     }
@@ -285,7 +289,7 @@ priv fn entry(mut v: ui.View<Msg>, l: Look, key: str, prompt: str, f: ui.TextFie
 priv fn words(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
     let soft = v.style(ui.Style { fade_enter: true })
     v.col("words", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: soft }) { mut v =>
-        lines(mut v, l, "Type the word and your text in the command bar, for example gh torvalds/linux", s.edit.note, w) { mut v =>
+        lines(mut v, l, "Type a word, then your text, for example gh torvalds/linux.\n{} puts the text in an address. {q} puts it in a search.", s.edit, w) { mut v =>
             for i in 0..s.binds.words.len() {
                 let word = s.binds.words[i].word
                 if word == "?" { continue }
@@ -303,7 +307,7 @@ priv fn words(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
         }
         v.row("form", ui.Box { w: .Fill, h: .Fixed { pt: 52.0 }, gap: 8.0, align: .Start }) { mut v =>
             entry(mut v, l, "word", "Word", s.edit.word, .Fixed { pt: 84.0 }) { move change => .Word { change: move change } }
-            entry(mut v, l, "url", "github.com/{}   {} is the place of your text", s.edit.url, .Fill) { move change => .Url { change: move change } }
+            entry(mut v, l, "url", "github.com/{}", s.edit.url, .Fill) { move change => .Url { change: move change } }
             v.row("put", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, align: .Center }) { mut v => text_button(mut v, l, "b", if s.edit.old.is_empty() { "Add" } else { "Save" }, true, .Edit { msg: .Put }) }
         }
     }
@@ -312,7 +316,7 @@ priv fn words(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
 priv fn keys(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
     let soft = v.style(ui.Style { fade_enter: true })
     v.col("keys", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: soft, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: if s.edit.note.is_empty() { 0.0 } else { 10.0 } } }) { mut v =>
-        lines(mut v, l, "Click a shortcut to change it. The command bar also finds each command.", s.edit.note, w) { mut v =>
+        lines(mut v, l, "Click a shortcut to change it. The command bar also finds each command.", s.edit, w) { mut v =>
             for x in actions() {
                 let over = v.hover_within(v.scope_id().child(x.0))
                 let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.05)), radius: 9.0, squircle: true })
@@ -338,6 +342,6 @@ priv fn key_button(mut v: ui.View<Msg>, l: Look, a: Action, have: str, rec: bool
         v.on_click(.Edit { msg: .Record { action: a } })
         v.describe_click_label("Change the shortcut of ${a.title()}")
         let t = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(if rec { MAIN } else { BODY })) })
-        v.text("t", if rec { "Press the keys" } else if have.is_empty() { "Add" } else { have }, t)
+        v.text("t", if rec { "Press keys, or Esc" } else if have.is_empty() { "Add" } else { have }, t)
     }
 }

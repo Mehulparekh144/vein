@@ -47,7 +47,7 @@ priv fn find_bar(f: Find, l: Look, mut v: ui.View<Msg>) {
             v.on_key(.Escape, NO_MODS, .Live { msg: .FindClose })
             if !f.field.value.is_empty() {
                 let t = v.style(ui.Style { font: font(11.5), color: .Some(l.ink(DIM)) })
-                v.text("count", if f.total == 0 { "None" } else { "${f.active} of ${f.total}" }, t)
+                v.text("count", if f.total == 0 { "No results" } else { "${f.active} of ${f.total}" }, t)
                 v.describe_live_polite()
             }
             v.spacer("gap", .Fixed { pt: 4.0 }, .Hug)

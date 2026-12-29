@@ -17,3 +17,8 @@ test "each action of the menu exists" {
     let shown = menu_text(Binds.load("")).split("\n")
     assert shown.len() == menus().len()
 }
+
+test "a menu item and its action have the same title" {
+    for r in menus() { if Action.from_name(r.2) is .Some(a) { assert r.1.replace("…", "") == a.title() } }
+    for x in actions() { assert !x.2.is_empty() }
+}

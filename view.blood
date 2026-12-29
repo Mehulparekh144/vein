@@ -58,7 +58,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
 
 /// Light falls on the glass from above.
 priv fn glow(s: App, l: Look, mut v: ui.View<Msg>) {
-    let st = v.style(ui.Style { gradient: .Some(ui.Gradient { from: l.accent.with_alpha(if l.dark { 0.1 } else { 0.16 }), to: l.accent.with_alpha(0.0), vertical: true }), fade_enter: true, fade_exit: true })
+    let st = v.style(ui.Style { gradient: .Some(ui.Gradient { from: l.glow(), to: l.accent.with_alpha(0.0), vertical: true }), fade_enter: true, fade_exit: true })
     v.rect("glow${s.b.space}", ui.Box { w: .Fill, h: .Fixed { pt: 420.0 }, style: st })
     v.decorative()
 }
@@ -85,9 +85,9 @@ priv fn above(s: App, l: Look, peek: f32, mut v: ui.View<Msg>) {
 }
 
 pub fn keycap(mut v: ui.View<Msg>, l: Look, key: str, text: str) {
-    let st = v.style(ui.Style { bg: .Some(l.fill(0.08)), radius: 6.0, squircle: true, pad: ui.Insets.xy(7.0, 3.0), font: font(11.0), color: .Some(l.ink(DIM)) })
+    let st = v.style(ui.Style { bg: .Some(l.fill(0.08)), radius: 6.0, squircle: true, pad: ui.Insets.xy(7.0, 3.0), font: font(11.0) })
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 21.0 }, align: .Center, style: st }) { mut v =>
-        let t = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)) })
+        let t = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(BODY)) })
         v.text("t", text, t)
     }
 }
