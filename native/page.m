@@ -1,0 +1,192 @@
+// Pages: one Chromium browser for each tab, and what Chromium reports about it.
+#import "vein.h"
+
+@interface Page : NSObject
+@property cef_browser_t *browser;
+@property int ident;
+@property (weak) NSView *view;
+@end
+@implementation Page
+@end
+
+static NSMutableDictionary<NSNumber *, Page *> *g_pages; // by tab
+static NSMutableDictionary<NSNumber *, Page *> *g_dying; // by CEF identifier, after `vein_drop`
+static uint64_t g_shown, g_creating;
+static bool g_full;
+int g_live;
+
+__attribute__((constructor)) static void start(void) { g_pages = [NSMutableDictionary new]; g_dying = [NSMutableDictionary new]; }
+
+// 0 = a popup window. A page that is still in `p_create` is not in `g_pages` yet.
+static uint64_t tab_of(cef_browser_t *b) {
+    int ident = b->get_identifier(b);
+    for (NSNumber *k in g_pages) if (g_pages[k].ident == ident) return k.unsignedLongLongValue;
+    return b->is_popup(b) ? 0 : g_creating;
+}
+
+void layout(void) {
+    NSRect r = g_host.superview.bounds;
+    if (!g_full) r = NSMakeRect(g_left, 8, MAX(r.size.width - g_left - 8, 1), MAX(r.size.height - 16, 1));
+    g_host.layer.cornerRadius = g_full ? 0 : 10;
+    g_host.frame = r;
+}
+
+static void CEF_CALLBACK on_title(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *t) {
+    push(EV_TITLE, tab_of(b), 0, str(t));
+    REL(b);
+}
+static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *u) {
+    // The error page is a data: address. The tab keeps the address that failed.
+    if (f->is_main(f) && ![str(u) hasPrefix:@"data:"]) push(EV_ADDRESS, tab_of(b), 0, str(u));
+    REL(f); REL(b);
+}
+static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int full) {
+    g_full = full;
+    layout();
+    if (((g_host.window.styleMask & NSWindowStyleMaskFullScreen) != 0) != (full != 0)) [g_host.window toggleFullScreen:nil];
+    REL(b);
+}
+static void CEF_CALLBACK on_loading(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
+    push(EV_LOADING, tab_of(b), loading, nil);
+    REL(b);
+}
+static void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code,
+                                  const cef_string_t *text, const cef_string_t *url) {
+    if (f->is_main(f) && code != ERR_ABORTED) {
+        CFStringRef safe = CFXMLCreateStringByEscapingEntities(NULL, (__bridge CFStringRef)str(url), NULL);
+        NSString *html = [NSString stringWithFormat:@"<meta charset=utf-8><title>Page did not open</title><body style='font:15px system-ui;"
+            "margin:20vh auto;max-width:34em;color:#444'><h2>This page did not open</h2><p>%@<p><code>%@</code>", safe, str(text)];
+        CFRelease(safe);
+        NSData *w = utf16([@"data:text/html;base64," stringByAppendingString:
+            [[html dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0]]);
+        cef_string_t u = cstr(w);
+        f->load_url(f, &u);
+    }
+    REL(f); REL(b);
+}
+static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, cef_frame_t *f, int popup_id, const cef_string_t *url,
+                                 const cef_string_t *name, cef_window_open_disposition_t how, int gesture, const cef_popup_features_t *pf,
+                                 cef_window_info_t *wi, cef_client_t **c, cef_browser_settings_t *bs, cef_dictionary_value_t **x, int *no_js) {
+    // Sign-in pages need a real popup window that can talk to its opener. All other links become tabs.
+    int block = !(gesture && how == CEF_WOD_NEW_POPUP);
+    if (block && gesture) push(EV_OPEN, tab_of(b), how == CEF_WOD_NEW_BACKGROUND_TAB, str(url));
+    REL(f); REL(b);
+    return block;
+}
+static void CEF_CALLBACK on_created(cef_life_span_handler_t *s, cef_browser_t *b) { g_live++; REL(b); }
+static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b) {
+    Page *p = g_dying[@(b->get_identifier(b))] ?: g_pages[@(tab_of(b))];
+    NSView *v = p.view;
+    if (p) dispatch_async(dispatch_get_main_queue(), ^{ [v removeFromSuperview]; });
+    REL(b);
+    // 0 makes CEF close the whole window, which is right only for a popup.
+    return p != nil;
+}
+static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b) {
+    NSNumber *ident = @(b->get_identifier(b)), *tab = @(tab_of(b));
+    Page *p = g_dying[ident] ?: g_pages[tab];
+    if (!g_dying[ident] && p) { [g_pages removeObjectForKey:tab]; push(EV_GONE, tab.unsignedLongLongValue, 0, nil); }
+    [g_dying removeObjectForKey:ident];
+    if (p) REL(p.browser);
+    g_live--;
+    REL(b);
+}
+static int CEF_CALLBACK can_download(cef_download_handler_t *s, cef_browser_t *b, const cef_string_t *u, const cef_string_t *m) { REL(b); return 1; }
+static int CEF_CALLBACK on_download(cef_download_handler_t *s, cef_browser_t *b, cef_download_item_t *i, const cef_string_t *n, cef_before_download_callback_t *cb) {
+    cef_string_t ask = {0};
+    cb->cont(cb, &ask, 1);
+    REL(cb); REL(i); REL(b);
+    return 1;
+}
+
+// ---- Handlers
+
+static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full};
+static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loading, .on_load_error = on_error};
+static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_before_popup = on_popup, .on_after_created = on_created, .do_close = on_do_close, .on_before_close = on_closed};
+static cef_download_handler_t g_down = {.base = BASE(cef_download_handler_t), .can_download = can_download, .on_before_download = on_download};
+static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return &g_display; }
+static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
+static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
+static cef_download_handler_t *CEF_CALLBACK get_down(cef_client_t *s) { return &g_down; }
+static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down};
+
+// ---- Called from Blood
+
+static cef_browser_host_t *host_of(uint64_t tab) { cef_browser_t *b = g_pages[@(tab)].browser; return b ? b->get_host(b) : NULL; }
+
+/// Gives the keyboard to the page on screen, or to the Blood UI.
+void vein_focus(int32_t page) {
+    POOL;
+    NSView *v = page ? g_pages[@(g_shown)].view : nil;
+    if (!v) for (NSView *x in g_host.superview.subviews) if ([x isKindOfClass:NSClassFromString(@"UiMetalView")]) { v = x; break; }
+    [g_host.window makeFirstResponder:v];
+    cef_browser_host_t *h = host_of(g_shown);
+    if (h) { h->set_focus(h, page); REL(h); }
+}
+
+/// Shows a tab and opens its page on first use. Tab 0 shows no page.
+void vein_show(uint64_t tab, const uint8_t *url, size_t n) {
+    POOL;
+    if (!g_ready) return;
+    if (tab && !g_pages[@(tab)]) {
+        NSData *u = utf16(utf8(url, n));
+        cef_string_t cu = cstr(u);
+        cef_window_info_t wi = {.size = sizeof wi, .parent_view = (__bridge void *)g_host, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
+        wi.bounds = (cef_rect_t){0, 0, g_host.bounds.size.width, g_host.bounds.size.height};
+        cef_browser_settings_t bs = {.size = sizeof bs};
+        g_creating = tab;
+        cef_browser_t *b = p_create(&wi, &g_client, &cu, &bs, NULL, NULL);
+        g_creating = 0;
+        if (!b) return;
+        Page *p = [Page new];
+        p.browser = b;
+        p.ident = b->get_identifier(b);
+        g_pages[@(tab)] = p;
+        cef_browser_host_t *h = host_of(tab);
+        p.view = (__bridge NSView *)h->get_window_handle(h);
+        REL(h);
+        p.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    }
+    g_shown = tab;
+    for (NSNumber *k in g_pages) {
+        NSView *v = g_pages[k].view;
+        BOOL on = k.unsignedLongLongValue == tab;
+        if (on) v.frame = g_host.bounds;
+        v.hidden = !on;
+    }
+    g_host.hidden = tab == 0;
+    vein_focus(tab != 0);
+}
+
+void vein_go(uint64_t tab, const uint8_t *url, size_t n) {
+    POOL;
+    cef_browser_t *b = g_pages[@(tab)].browser;
+    if (!b) return;
+    NSData *u = utf16(utf8(url, n));
+    cef_string_t cu = cstr(u);
+    cef_frame_t *f = b->get_main_frame(b);
+    if (f) { f->load_url(f, &cu); REL(f); }
+}
+
+void vein_drop(uint64_t tab) {
+    POOL;
+    Page *p = g_pages[@(tab)];
+    if (!p) return;
+    [g_pages removeObjectForKey:@(tab)];
+    g_dying[@(p.ident)] = p;
+    p.view.hidden = YES;
+    cef_browser_host_t *h = p.browser->get_host(p.browser);
+    h->close_browser(h, 1);
+    REL(h);
+}
+
+/// 0 = back, 1 = forward, 2 = reload.
+void vein_nav(uint64_t tab, uint32_t what) {
+    POOL;
+    cef_browser_t *b = g_pages[@(tab)].browser;
+    if (!b) return;
+    if (what == 0) b->go_back(b); else if (what == 1) b->go_forward(b); else b->reload(b);
+}
+
+void drop_all(void) { for (NSNumber *k in g_pages.allKeys) vein_drop(k.unsignedLongLongValue); }
