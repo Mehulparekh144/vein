@@ -96,7 +96,7 @@ static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
 static void key(NSString *chars, unsigned short code, NSEventModifierFlags mods) {
     for (int up = 0; up < 2; up++)
         [NSApp postEvent:[NSEvent keyEventWithType:up ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:mods
-            timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:(g_win.attachedSheet ?: g_win).windowNumber context:nil characters:chars
+            timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:g_win.windowNumber context:nil characters:chars
             charactersIgnoringModifiers:chars isARepeat:NO keyCode:code] atStart:NO];
 }
 
@@ -121,6 +121,21 @@ static void page_mouse(NSPoint at, int button) {
     REL(h);
 }
 
+static void press(NSView *v, NSString *key) {
+    if ([v isKindOfClass:NSButton.class] && [((NSButton *)v).keyEquivalent isEqualToString:key]) [(NSButton *)v performClick:nil];
+    for (NSView *x in v.subviews) press(x, key);
+}
+
+/// AppKit gives no typed keys to an app that cannot be active, so this does in the sheet what the keys do.
+static bool sheet_key(NSString *key, NSString *text) {
+    NSWindow *w = g_win.attachedSheet;
+    if (!w) return false;
+    if (text) [(NSTextView *)w.firstResponder insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
+    else if ([key isEqualToString:@"tab"]) [w selectNextKeyView:nil];
+    else press(w.contentView, [key isEqualToString:@"return"] ? @"\r" : @"\e");
+    return true;
+}
+
 static void print_labels(NSView *v) {
     if ([v isKindOfClass:NSTextField.class] && !((NSTextField *)v).editable) printf(" | %s", [((NSTextField *)v).stringValue stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String);
     for (NSView *x in v.subviews) print_labels(x);
@@ -129,7 +144,9 @@ static void print_labels(NSView *v) {
 static void run(NSString *line) {
     NSArray<NSString *> *w = [line componentsSeparatedByString:@" "];
     NSString *rest = line.length > w[0].length ? [line substringFromIndex:w[0].length + 1] : @"";
-    if ([w[0] isEqualToString:@"key"]) {
+    if ([w[0] isEqualToString:@"key"] && sheet_key(rest, nil)) {
+    } else if ([w[0] isEqualToString:@"text"] && sheet_key(nil, rest)) {
+    } else if ([w[0] isEqualToString:@"key"]) {
         NSDictionary *codes = @{@"return": @36, @"tab": @48, @"escape": @53, @"delete": @51, @"left": @123, @"right": @124, @"down": @125, @"up": @126,
             @"t": @17, @"w": @13, @"l": @37, @"d": @2, @"g": @5, @"n": @45, @"s": @1, @"r": @15, @"[": @33, @"]": @30,
             @"f": @3, @"=": @24, @"-": @27, @"0": @29, @"p": @35, @".": @47, @"u": @32, @"i": @34, @"a": @0, @"y": @16};
@@ -274,7 +291,7 @@ void vein_background(void) {
     });
     swap(NSWindow.class, @selector(makeKeyWindow), ^(NSWindow *w) {});
     swap(NSWindow.class, @selector(isKeyWindow), ^BOOL(NSWindow *w) { return w.isVisible; });
-    swap(NSApplication.class, @selector(keyWindow), ^NSWindow *(id a) { return g_win.attachedSheet ?: g_win; });
+    swap(NSApplication.class, @selector(keyWindow), ^NSWindow *(id a) { return g_win; });
 }
 
 /// A picture below the window, so that the glass has something to show.
