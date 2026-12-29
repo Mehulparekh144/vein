@@ -724,6 +724,22 @@ const checks = {
     await until("no window", async () => !(await app.paths()).includes(page("popup.html")));
     await run(`chrome.windows.remove(${home})`); await sleep(300);
     assert.equal(app.state().spaces.some((x) => x.id === home), true);
+    // It closes tabs in the background. Its popup stays for that, and so do the keys in the command bar.
+    const shows = async (path) => (await app.paths()).includes(path);
+    for (const path of ["/a", "/b", "/c", "/type"]) await app.open(path);
+    await app.send("click 22 106");
+    await loaded(page("popup.html"));
+    // Without an answer, because the popup can close.
+    await app.js(page("popup.html"), `chrome.tabs.query({ url: ["*://*/a", "*://*/b"] }).then(async (l) => { for (const t of l) await chrome.tabs.remove(t.id) }), 1`);
+    await until("no tab", async () => !(await shows("/a")) && !(await shows("/b")));
+    assert.ok(await shows(page("popup.html")), "the popup is open");
+    await app.send("key escape");
+    await app.send("key cmd+t"); await app.send(`text ${site}/ne`);
+    await run(`chrome.tabs.query({ url: "*://*/c" }).then(([t]) => chrome.tabs.remove(t.id))`);
+    await until("no tab", async () => !(await shows("/c")));
+    assert.match(await app.send("views"), /keyboard UiMetalView/);
+    await app.send("text ws"); await app.send("key return");
+    await until("the page of the whole text", () => shows("/news"));
     await app.quit();
   },
 

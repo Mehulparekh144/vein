@@ -217,7 +217,7 @@ const checks = {
     await send("key cmd+shift+r");
     await until("reload without cache", () => hits.some((q) => q.url === "/words" && q.headers["cache-control"] === "no-cache"));
     await send("key cmd+p");
-    await line(/^print panel$/m);
+    await line(/^print panel, 20 keys$/m);
     const slow = await open("/slow");
     await send("key cmd+.");
     await event(5, slow, 0);

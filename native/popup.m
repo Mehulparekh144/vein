@@ -39,6 +39,8 @@ void popup_gone(int ident) {
     vein_glass(CARD, 0, 0, 0, 0, 0, 0);
 }
 
+bool popup_open(void) { return g_page != NULL; }
+
 void popup_drop(void) {
     if (!g_page) return;
     int ident = g_page->get_identifier(g_page);

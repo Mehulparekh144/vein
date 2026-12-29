@@ -118,6 +118,7 @@ void stir(void);
 int CEF_CALLBACK on_size(cef_display_handler_t *s, cef_browser_t *b, const cef_size_t *to);
 void popup_gone(int ident);
 void popup_drop(void);
+bool popup_open(void);
 bool popup_ends(NSEvent *e);
 
 // tools.m

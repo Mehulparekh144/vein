@@ -187,6 +187,8 @@ pub fn App.sync(s: App) needs { Web } {
     }
     // An extension works also in a space without a tab. This starts the profile too.
     if !s.b.own_extensions().is_empty() { Web.helper(s.b.home(s.b.space)) }
+    // A page or an extension can close a tab while the user types here.
+    if s.bar is .Some(_) || s.set is .Some(_) { Web.focus(0) }
 }
 
 pub fn App.use_binds(mut s: App) needs { Web, std.sys.Fs } {

@@ -102,7 +102,8 @@ static bool recorded(NSEvent *e, NSString *chord) {
 - (NSEvent *)nextEventMatchingMask:(NSEventMask)mask untilDate:(NSDate *)until inMode:(NSRunLoopMode)mode dequeue:(BOOL)take {
     // Shortcuts reach Blood by the pipe and typed text by the window. Text must not pass a shortcut that opens a field.
     // The Blood UI takes 64 events a turn and loses text after that (a text expander does this), so pass a few keys a turn.
-    if (g_hold || g_keys >= 12) mask &= ~(NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged);
+    // A dialog that runs its own loop (print) gets no turn of Blood, so it takes all keys.
+    if ((g_hold || g_keys >= 12) && ![mode isEqual:NSModalPanelRunLoopMode]) mask &= ~(NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged);
     NSEvent *e = [super nextEventMatchingMask:mask untilDate:until inMode:mode dequeue:take];
     // The empty event starts the next turn. Without it, the rest of the text waits for the next key press.
     if (take && (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && ++g_keys == 12) push(0, 0, 0, nil);
