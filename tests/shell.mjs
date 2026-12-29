@@ -13,6 +13,7 @@ const pics = process.argv[2];
 const hits = [];
 // Each load of a page gets a new number, so a test can see that a page did not load again.
 const web = createServer((q, r) => {
+  if (q.url === "/updates.json") return r.end(JSON.stringify({ macosarm64: { versions: [{ channel: "stable", files: [{ name: "cef_binary_1.2.3+gabc12+chromium-999.0.8.7_macosarm64_minimal.tar.bz2" }] }] } }));
   if (q.url !== "/favicon.ico") hits.push(q.url);
   r.setHeader("content-type", "text/html");
   r.end(`<title>${q.url} load ${hits.length}</title><p>${q.url}`);
@@ -194,9 +195,20 @@ try {
   assert.match(await app.send("menu Vein/About Vein"), /^done$/m);
   out = await app.send(`panel ${join(pics ?? home, "about.png")}`);
   assert.match(out, /text Version 1\.0\.0$/m);
-  assert.match(out, /text Chromium 158\.\d+\.\d+\.\d+$/m);
+  assert.match(out, /text Chromium \d+\.\d+\.\d+\.\d+$/m);
   // Only a release build can become the default browser. The driver keeps the question away from macOS.
   assert.match(await app.send("menu Vein/Set as Default Browser…"), readFileSync(join(res, "Info.plist"), "utf8").includes("CFBundleURLTypes") ? /^default http\ndefault https\ndone$/m : /^not enabled$/m);
+  await app.quit();
+
+  // A newer Chromium shows above the footer. A click runs the update in the Terminal.
+  process.env.VEIN_TEST_UPDATES = `http://${site}/updates.json`;
+  app = start();
+  await app.line(/event 44 0 0 999\.0\.8\.7/);
+  await app.line(/ready/);
+  await app.send("frame 0 0 1280 820");
+  await sleep(400);
+  if (pics) await app.send(`shot ${join(pics, "update.png")}`);
+  assert.match(await app.send("click 120 756", /open /), /^open file:.*\/tools\/update\.sh with Terminal\.app$/m);
   await app.quit();
   console.log("shell: ok");
 } catch (e) {

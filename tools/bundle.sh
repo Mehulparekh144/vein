@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds build/Vein.app: the Blood program, the CEF framework and the five helper apps.
-# `bundle.sh release` makes the copy for the user, which macOS can use for web links. A test copy must not do that:
+# `bundle.sh release` makes the copy for other people, and `bundle.sh install` the one for this Mac. macOS can use both for web links. A test copy must not do that:
 # macOS remembers each copy that it has seen, and then a link can open the wrong one.
 set -eu
 cd "$(dirname "$0")/.."
@@ -37,7 +37,7 @@ $4
 P
 }
 links=
-[ "${1:-}" = release ] && links='<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Web address</string>
+[ "${1:-}" ] && links='<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Web address</string>
 <key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array></dict></array>
 <key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Web page</string><key>CFBundleTypeRole</key><string>Viewer</string>
 <key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>public.html</string><string>public.xhtml</string></array></dict></array>'
@@ -62,6 +62,8 @@ use Microphone 'A page that you allowed wants to use the microphone.'
 use Location 'A page that you allowed wants to know where you are.'
 use LocationWhenInUse 'A page that you allowed wants to know where you are.'
 use DownloadsFolder 'Vein saves your downloads in this folder.'
+# The command "Update Vein" needs this folder. Its path contains the name of the user, so it is not in the copy for other people.
+[ "${1:-}" = release ] || plutil -insert VeinSource -string "$PWD" "$C/Info.plist"
 codesign --force -s - "$APP" 2>/dev/null
 codesign --verify --deep "$APP"
 echo "built $APP"
