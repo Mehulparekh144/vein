@@ -23,18 +23,17 @@ pub fn load_history(path: str) -> Vec<Visit> needs { std.sys.Fs } fails { std.sy
     read_json<Vec<Visit>>(path)? ?? []
 }
 
-/// The first version of Vein wrote this line for every user. Now `cmd+g` finds the next result.
-priv const OLD_GROUP: str = "key cmd+g            new-group"
+/// Lines that an older Vein wrote for every user, and what they are now. `cmd+g` finds the next result, `cmd+shift+n` opens the private space.
+priv fn old_lines() -> Vec<(str, str)> {
+    [("key cmd+g            new-group", "key cmd+alt+g        new-group"), ("key cmd+shift+n      new-space", "key cmd+ctrl+n       new-space")]
+}
 
 /// Reads the binds file. Writes the default file on the first start.
 pub fn load_binds(path: str) -> Binds needs { std.sys.Fs } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { save_text(path, DEFAULT_BINDS)? }
     try {
         let text = std.sys.Fs.read_text(path)?
-        if text.contains(OLD_GROUP) {
-            text = text.replace(OLD_GROUP, "key cmd+alt+g        new-group")
-            save_text(path, text)?
-        }
+        for (old, new) in old_lines() { if text.contains(old) { text = text.replace(old, new); save_text(path, text)? } }
         Binds.load(text)
     } catch {
         std.Malformed { .. } => {

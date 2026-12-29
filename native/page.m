@@ -136,7 +136,7 @@ static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, c
                                  cef_window_info_t *wi, cef_client_t **c, cef_browser_settings_t *bs, cef_dictionary_value_t **x, int *no_js) {
     // Sign-in pages need a real popup window that can talk to its opener. All other links become tabs.
     int block = !(gesture && how == CEF_WOD_NEW_POPUP);
-    if (block && gesture) push(EV_OPEN, tab_of(b), how == CEF_WOD_NEW_BACKGROUND_TAB, str(url));
+    if (block && gesture) push(EV_OPEN, tab_of(b), (how == CEF_WOD_NEW_BACKGROUND_TAB) | (is_private(b) ? FROM_PRIVATE : 0), str(url));
     REL(f); REL(b);
     return block;
 }

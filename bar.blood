@@ -54,7 +54,7 @@ priv fn Ask.icon(a: Ask) -> str {
 pub fn Action.icon(a: Action) -> str {
     match a {
         .CommandBar => "plus", .EditAddress => "pencil", .CloseTab => "xmark", .ReopenTab => "arrow.uturn.backward", .PinTab => "pin.fill"
-        .NewGroup => "folder.badge.plus", .Ungroup => "folder.badge.minus", .NewSpace => "plus.square.on.square", .DeleteSpace => "trash"
+        .NewGroup => "folder.badge.plus", .Ungroup => "folder.badge.minus", .NewSpace => "plus.square.on.square", .NewPrivateSpace => "eyeglasses", .DeleteSpace => "trash"
         .NextTab => "arrow.down", .PreviousTab => "arrow.up", .NextSpace => "arrow.right.square", .PreviousSpace => "arrow.left.square"
         .ToggleSidebar => "sidebar.left", .Reload => "arrow.clockwise", .Back => "chevron.left", .Forward => "chevron.right"
         .CopyAddress => "link", .EditBinds => "keyboard", .Find => "text.magnifyingglass", .FindNext => "chevron.down", .FindPrevious => "chevron.up"

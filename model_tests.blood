@@ -178,17 +178,65 @@ test "a tab moves to a different space" {
     assert b.visible() == [ids[2]] && b.active() == .Some(ids[2]) && b.place(ids[2]) == Place.Loose
 }
 
-/// Random operations must never lose a tab or select a tab that does not exist.
+test "the saved copy has nothing of the private space" {
+    let b = three()
+    let home = b.space
+    let hide = b.add_private()
+    assert b.spaces[1].icon == "eyeglasses" && b.is_private(hide) && !b.is_private(home)
+    let g = b.add_group("secret")
+    let s = b.open("secret", "secret")
+    b.put(s, .Group { id: g })
+    b.set_block("secret", false)
+    assert !b.blocks("secret")
+    assert !std.json.encode(b.saved()).contains("secret")
+    assert b.saved().space == home && b.saved().tabs.len() == 3 && b.saved().spaces.len() == 1
+    // A second call shows the same space.
+    b.space = home
+    assert b.add_private() == hide && b.space == hide && b.spaces.len() == 2
+    assert b.active() == .Some(s)
+}
+
+test "a private tab does not come back and does not move" {
+    let b = three()
+    let home = b.space
+    let last = b.visible()[2]
+    let hide = b.add_private()
+    let s = b.open("secret", "secret")
+    b.send(s, home)
+    b.send(last, hide)
+    assert b.tabs[b.tab_ix(s) ?? 9].space == hide && b.tabs[b.tab_ix(last) ?? 9].space == home
+    b.close(s)
+    let _ = b.open("secret", "secret")
+    // The last normal space stays, so the saved copy always has one.
+    b.remove_space(home)
+    assert b.spaces.len() == 2 && !b.can_remove(home)
+    b.remove_space(hide)
+    assert b.closed.is_empty() && b.space == home && b.spaces.len() == 1 && b.tabs.len() == 3
+}
+
+test "a tab of a deleted space comes back in a normal space" {
+    let b = three()
+    let home = b.space
+    let work = b.add_space("Work")
+    let w = b.open("w", "w")
+    b.remove_space(work)
+    let _ = b.add_private()
+    assert b.reopen() == .Some(w)
+    assert b.space == home
+}
+
+/// Random operations must never lose a tab or select a tab that does not exist, and the saved copy never has private data.
 test "state stays valid" (seed: u64, mut t: std.Tape) {
     let b = Browser.new()
     for _ in 0..40 {
         let any = if b.tabs.is_empty() { 0 } else { b.tabs[t.pick(b.tabs.len())].id }
         let grp = if b.groups.is_empty() { 0 } else { b.groups[t.pick(b.groups.len())].id }
-        match t.pick(14) {
-            0 | 1 | 2 => { let _ = b.open("u", "u") }
+        let name = if b.is_private(b.space) { "secret" } else { "u" }
+        match t.pick(15) {
+            0 | 1 | 2 => { let _ = b.open(name, name) }
             3 => b.close(any)
             4 => b.put(any, .Pinned)
-            5 => { let _ = b.add_group("g") }
+            5 => { let _ = b.add_group(name) }
             6 => b.put(any, .Group { id: grp })
             7 => b.ungroup(grp)
             8 => { let _ = b.add_space("s") }
@@ -196,9 +244,13 @@ test "state stays valid" (seed: u64, mut t: std.Tape) {
             10 => { let n = b.tabs.len(); b.drop(any, t.pick(12)); b.drop_pin(any, t.pick(5)); b.drop(any, t.pick(12)); assert b.tabs.len() == n }
             12 => b.send(any, b.spaces[t.pick(b.spaces.len())].id)
             11 => { let n = b.groups.len(); b.drop_group(grp, t.pick(12)); assert b.groups.len() == n }
+            13 => { let _ = b.add_private() }
             _ => { let _ = b.reopen() }
         }
         assert b.space_ix(b.space) is .Some(_)
+        let c = b.saved()
+        assert !std.json.encode(c).contains("secret") && c.space_ix(c.space) is .Some(_)
+        for x in b.tabs { assert (x.url == "secret") == b.is_private(x.space) && c.tab_ix(x.id) is .Some(_) == (x.url != "secret") }
         for s in b.spaces { if s.active is .Some(id) {
             let .Some(i) = b.tab_ix(id) else { assert false; return }
             assert b.tabs[i].space == s.id

@@ -99,7 +99,7 @@ try {
   await until("reopen", async () => tab("/from-link") && (await app.pages()).length === before);
 
   // A space has its own tabs.
-  await app.send("key cmd+shift+n", "text Play", "key return");
+  await app.send("key cmd+ctrl+n", "text Play", "key return");
   await until("space", () => state().spaces.length === 2 && state().space === state().spaces[1].id);
   await app.open("loc play");
   await until("tab in space", () => tab("/play")?.space === state().spaces[1].id);
