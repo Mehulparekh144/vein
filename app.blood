@@ -312,7 +312,7 @@ pub fn App.ask(mut s: App, ask: Ask, text: str, mut c: ui.Cmds<Msg>) needs { Web
     bar.field.set(text)
     bar.field.select_all()
     bar.hits = s.hits(bar)
-    s.set = .None
+    if s.set is .Some(_) { s.open_settings(.None) }
     s.bar = .Some(move bar)
     Web.focus(0)
     c.focus(field_id())
@@ -566,7 +566,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         45 => if at is .Some(i) { let who = site(s.b.tabs[i].url); s.say("arrow.up.left.and.arrow.down.right", "$who fills the screen. Press Escape to leave.", .None, mut c) }
         40 => if Action.from_name(text) is .Some(a) { s.run(a, mut c) }
         // A link from another app. A long address arrives empty.
-        42 => if !text.is_empty() { s.bar = .None; let _ = s.open_from(ev, text); s.sync(); s.touch(mut c) }
+        42 => if !text.is_empty() { s.open_settings(.None); let _ = s.open_from(ev, text); s.sync(); s.touch(mut c) }
         _ => {}
     }
 }

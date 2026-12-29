@@ -83,6 +83,17 @@ try {
   await send(at(674, 154), "key cmd+w");
   await until("take", () => /^key cmd\+w edit-address$/m.test(file()) && !/ close-tab$/m.test(file()));
   await shot("keys");
+  // A command of the menu bar closes the panel, and Vein stops to record. The next shortcut works as a shortcut.
+  const before = file();
+  await send(at(674, 154));
+  await settle();
+  await send("menu File/New Tab");
+  await settle();
+  await send("key cmd+l");
+  await settle();
+  assert.equal(file(), before);
+  await send("key escape", "menu Vein/Settings…");
+  await settle();
   // Escape and a click outside close the panel. The second command opens it again.
   await send("click 100 700");
   await settle();
