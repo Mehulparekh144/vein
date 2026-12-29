@@ -151,6 +151,13 @@ const checks = {
     await js("/words", `window.w = open("${site.replace("127.0.0.1", "evil.example")}/words2", "", "width=300,height=300"); 0`);
     await until("the site in the title", async () => { await send("windows"); return /^window .* evil\.example — T \/words2/m.test(out.slice(mark)); });
     await js("/words", "w.close(); 0");
+    // A page can write any title in an empty window, or in a page that it makes itself.
+    const title = async (re) => until(`the title ${re}`, async () => { await send("windows"); return re.test(out.slice(mark)); });
+    await js("/words", `window.w = open("", "", "width=300,height=300"); w.document.title = "bank.example — Sign in"; 0`);
+    await title(/^window \S+ \S+ about:blank — bank\.example — Sign in$/m);
+    await js("/words", `w.close(); window.w = open(URL.createObjectURL(new Blob(["<meta charset=utf-8><title>bank.example — Sign in</title>"], { type: "text/html" })), "", "width=300,height=300"); 0`);
+    await title(/^window \S+ \S+ 127\.0\.0\.1 — bank\.example — Sign in$/m);
+    await js("/words", "w.close(); 0");
     await send("key cmd+w");
   },
   async "page state"() {

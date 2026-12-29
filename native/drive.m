@@ -154,7 +154,8 @@ static bool sheet_key(NSString *key, NSString *text) {
 }
 
 static void print_labels(NSView *v) {
-    if ([v isKindOfClass:NSTextField.class] && !((NSTextField *)v).editable) printf(" | %s", [((NSTextField *)v).stringValue stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String);
+    if ([v isKindOfClass:NSTextField.class] && !((NSTextField *)v).editable) printf(" | %s%s", [((NSTextField *)v).stringValue stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String,
+        NSIsEmptyRect([((NSTextField *)v).cell expansionFrameWithFrame:v.bounds inView:v]) ? "" : " (cut)");
     for (NSView *x in v.subviews) print_labels(x);
 }
 
@@ -304,7 +305,7 @@ static void run(NSString *line) {
             [[r representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:rest atomically:YES];
         }
     } else if ([w[0] isEqualToString:@"windows"]) {
-        for (NSWindow *x in NSApp.windows) if (x.visible) printf("window %ld %s %s\n", x.level, x.className.UTF8String, x.title.UTF8String);
+        for (NSWindow *x in NSApp.windows) if (x.visible) { printf("window %ld %s %s", x.level, x.className.UTF8String, x.title.UTF8String); print_labels(x.contentView); printf("\n"); }
     } else if ([w[0] isEqualToString:@"front"]) {
         g_front = nil;
         for (NSWindow *x in NSApp.windows) if (rest.length && x.visible && [x.title containsString:rest]) g_front = x;

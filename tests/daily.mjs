@@ -174,6 +174,9 @@ const checks = {
     await enter("/full?2");
     assert.equal(await app.place(), SMALL);
     assert.equal(app.out.match(/^full screen .*/gm).at(-1), "full screen 1 popup");
+    // The window has no tab, so the notice is in the window itself. It goes with the full screen.
+    assert.match(await app.send("windows"), /^window .* \| 127\.0\.0\.1 fills the screen\. Press Escape to leave\.$/m);
+    if (process.env.SHOTS) await app.send(`panel ${process.env.SHOTS}-full.png`);
     await app.js("/full?2", "window.close(), 1").catch(() => {});
     await until("popup closed", async () => !(await app.paths()).includes("/full?2"));
 

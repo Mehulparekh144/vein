@@ -111,7 +111,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These
 - A program of the same user can change `/Applications/Vein.app`. Only a signature of an Apple developer stops that.
 - CEF does not sign its builds. The hash comes from the same server as the build. After the first check, the build trusts `vendor/cef`.
 - cmd+click sends cookies with `SameSite=Strict`, because CEF opens the page as if the user typed the address.
-- The notice "fills the screen" of a popup window shows in the main window.
+- A popup window has no tab, so its notice "fills the screen" is a native view in that window (`tell_full` in `native/page.m`).
 - A second bad session file replaces the first `.bad` file.
 - An exception of the blocker for `site:port` works for all ports of the site.
 - After a step back to an older Chromium, cookies can be lost.
