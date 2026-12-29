@@ -134,7 +134,8 @@ static bool sheet_key(NSString *key, NSString *text) {
     if (!w) return false;
     if (text) [(NSTextView *)w.firstResponder insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
     else if ([key isEqualToString:@"tab"]) [w selectNextKeyView:nil];
-    else press(w.contentView, [key isEqualToString:@"return"] ? @"\r" : @"\e");
+    else if ([key isEqualToString:@"return"]) [w.defaultButtonCell performClick:nil];
+    else press(w.contentView, @"\e");
     return true;
 }
 
