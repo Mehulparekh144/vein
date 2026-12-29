@@ -1,0 +1,90 @@
+/// Drag of tabs, groups and pinned tabs. The list changes while the row moves, so the person sees the result before the release.
+namespace vein
+
+/// The row that the person holds. It stays after the release until the row reached its place.
+@derive(Copy)
+pub struct Drag {
+    pub row: Row
+    /// The top left corner of the row now, in the window.
+    pub x: f32
+    pub y: f32
+    /// The top left corner of the list or of the pinned tiles.
+    left: f32, top: f32
+    /// The person moved the row, not only pressed it.
+    pub live: bool = false
+    pub done: bool = false
+    /// Makes the names of the springs new for each drag.
+    pub n: u64
+}
+
+/// How far above the list a row must be to become a pinned tab.
+priv const PIN_AT: f32 = 26.0
+
+pub fn App.drag(mut s: App, row: Row, ev: ui.DragEvent, mut c: ui.Cmds<Msg>) needs { Web } {
+    let pinned = row is .Tab { id } && s.b.is_pinned(id)
+    if ev.kind == ui.DragKind.Start {
+        let (left, top) = if pinned {
+            let i = s.b.pins().find_index({ x => row == (Row.Tab { id: x }) }) ?? 0
+            (ev.rect.x - (i % PINS).to_f32() * (PIN_W + PIN_GAP), ev.rect.y - (i / PINS).to_f32() * PIN_STEP)
+        } else {
+            (ev.rect.x, ev.rect.y - (s.b.list().find_index({ r => r == row }) ?? 0).to_f32() * STEP)
+        }
+        let n = if s.held is .Some(old) { old.n + 1 } else { 0 }
+        s.held = .Some(Drag { row, x: ev.rect.x, y: ev.rect.y, left, top, n })
+        // The press shows the tab, so the page comes before the finger goes up.
+        if row is .Tab { id } { s.b.activate(id); s.sync(); s.touch(mut c) }
+        return
+    }
+    let d = std.mem.take(mut s.held) ?? return
+    if std.num.max(std.f32.abs(ev.dx), std.f32.abs(ev.dy)) > 4.0 { d.live = true }
+    if !d.live {
+        if ev.kind == ui.DragKind.End && row is .Group { id } { s.b.toggle_group(id); s.touch(mut c) }
+        if ev.kind == ui.DragKind.Move { s.held = .Some(move d) }
+        return
+    }
+    d.x = ev.rect.x + ev.dx
+    d.y = ev.rect.y + ev.dy
+    let end = ev.kind != ui.DragKind.Move
+    match row {
+        .Tab { id } if pinned => {
+            let rows = (s.b.pins().len() + PINS - 1) / PINS
+            if d.y < d.top + rows.to_f32() * PIN_STEP {
+                s.b.drop_pin(id, slot(d.y - d.top, PIN_STEP) * PINS + std.num.min(slot(d.x - d.left, PIN_W + PIN_GAP), PINS - 1))
+            } else if end { s.b.put(id, .Loose) }
+        }
+        .Tab { id } => if d.y > d.top - PIN_AT { s.b.drop(id, slot(d.y - d.top, STEP)) } else if end { s.b.put(id, .Pinned) }
+        .Group { id } => s.b.drop_group(id, slot(d.y - d.top, STEP))
+    }
+    d.done = end
+    s.held = .Some(move d)
+    s.touch(mut c)
+}
+
+priv fn slot(at: f32, step: f32) -> u64 { std.num.max(at / step + 0.5, 0.0).to_u64() }
+
+/// True when a release now pins the tab.
+pub fn Drag.pins(d: Drag) -> bool { d.live && !d.done && d.y <= d.top - PIN_AT }
+
+/// The row under the pointer. It follows the hand and flows to its place after the release.
+pub fn held(s: App, l: Look, mut v: ui.View<Msg>) {
+    let .Some(d) = s.held else { return }
+    let lift = v.spring("lift${d.n}", if d.live && !d.done { 1.0 } else { 0.0 }, motion.LEAD)
+    let home = v.spring("home${d.n}", if d.done { 1.0 } else { 0.0 }, motion.LEAD)
+    if !d.live || home > 0.995 { return }
+    let .Some(i) = s.b.list().find_index({ r => r == d.row }) else { return }
+    let x = d.left + (d.x - d.left) * 0.12 * (1.0 - home)
+    let y = d.y + (d.top + i.to_f32() * STEP - d.y) * home
+    let (name, url) = match d.row {
+        .Tab { id } => { let t = s.b.tab_ix(id) ?? return; (s.b.tabs[t].title.clone(), s.b.tabs[t].url.clone()) }
+        .Group { id } => { let g = s.b.group_ix(id) ?? return; (s.b.groups[g].name.clone(), "") }
+    }
+    v.col("held", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: std.num.max(x, 0.0), top: std.num.max(y, 0.0), right: 0.0, bottom: 0.0 } }) { mut v =>
+        let st = v.style(ui.Style { bg: .Some(l.float()), radius: 9.0, squircle: true, scale: 1.0 + 0.025 * lift, shadow_blur: 5.0 + 17.0 * lift, shadow_dy: 1.0 + 7.0 * lift, shadow_alpha: 0.12 + 0.16 * lift })
+        v.row("row", ui.Box { w: .Fixed { pt: IN }, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            if url.is_empty() { symbol(mut v, "i", "folder.fill", 16.0, 12.5, l.ink(DIM)) } else { site_icon(s, l, mut v, url, false, 16.0, 1.0) }
+            let f = if url.is_empty() { bold(13.0) } else { font(13.0) }
+            let text = v.style(ui.Style { font: f, color: .Some(l.ink(MAIN)) })
+            v.text("t", fit(mut v, name, f, IN - 50.0), text)
+        }
+    }
+}
