@@ -14,8 +14,7 @@ pub fn Paths.of_home(home: str) -> Paths {
 
 pub fn load_browser(path: str) -> Browser needs { std.sys.Fs } fails { std.sys.IoError } {
     let .Some(b) = read_json<Browser>(path)? else { return Browser.new() }
-    // A session that a person edited by hand can break the rules of the model.
-    if b.space_ix(b.space) is .None { set_aside(path)?; return Browser.new() }
+    b.repair()
     move b
 }
 

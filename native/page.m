@@ -13,7 +13,8 @@
 @end
 
 static NSMutableDictionary<NSNumber *, Page *> *g_pages; // by tab
-static NSMutableDictionary<NSNumber *, Page *> *g_dying; // by CEF identifier, after `vein_drop`
+static NSMutableDictionary<NSNumber *, Page *> *g_dying; // by CEF identifier, from the moment that the tab does not need it
+static NSMutableDictionary<NSNumber *, Page *> *g_popups; // by CEF identifier. They have a window of their own.
 static uint64_t g_shown, g_creating;
 static int32_t g_typing;        // 1 = the page got the keyboard last, 0 = the Blood UI
 static cef_browser_t *g_full;   // The page in full screen. One at a time.
@@ -41,6 +42,7 @@ static void leave_full(void) {
 __attribute__((constructor)) static void start(void) {
     g_pages = [NSMutableDictionary new];
     g_dying = [NSMutableDictionary new];
+    g_popups = [NSMutableDictionary new];
     // The user can also leave full screen with the green button.
     [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillExitFullScreenNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
         if (g_wide == n.object) g_wide = nil;
@@ -58,6 +60,8 @@ uint64_t tab_of(cef_browser_t *b) {
     for (NSNumber *k in g_pages) if (g_pages[k].ident == ident) return k.unsignedLongLongValue;
     return b->is_popup(b) ? 0 : g_creating;
 }
+
+bool is_gone(cef_browser_t *b) { return g_dying[@(b->get_identifier(b))] != nil; }
 
 bool is_private(cef_browser_t *b) {
     cef_browser_host_t *h = b->get_host(b);
@@ -192,22 +196,35 @@ static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, c
     REL(f); REL(b);
     return block;
 }
-static void CEF_CALLBACK on_created(cef_life_span_handler_t *s, cef_browser_t *b) { g_live++; REL(b); }
+static void CEF_CALLBACK on_created(cef_life_span_handler_t *s, cef_browser_t *b) {
+    g_live++;
+    if (!b->is_popup(b)) { REL(b); return; }
+    Page *p = g_popups[@(b->get_identifier(b))] = [Page new];
+    p.browser = b;
+}
+/// The page leaves its tab: the user agreed, or a script closed it.
 static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b) {
-    Page *p = g_dying[@(b->get_identifier(b))] ?: g_pages[@(tab_of(b))];
+    uint64_t tab = tab_of(b);
+    if (tab && g_pages[@(tab)]) {
+        g_dying[@(b->get_identifier(b))] = g_pages[@(tab)];
+        [g_pages removeObjectForKey:@(tab)];
+        push(EV_GONE, tab, 0, nil);
+    }
+    Page *p = g_dying[@(b->get_identifier(b))];
     NSView *v = p.view;
     if (p) dispatch_async(dispatch_get_main_queue(), ^{ [v removeFromSuperview]; });
     REL(b);
     // 0 makes CEF close the whole window, which is right only for a popup.
-    return p != nil;
+    return v != nil;
 }
 static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b) {
     NSNumber *ident = @(b->get_identifier(b)), *tab = @(tab_of(b));
-    Page *p = g_dying[ident] ?: g_pages[tab];
+    Page *p = g_dying[ident] ?: g_popups[ident] ?: g_pages[tab];
     asks_drop(ident.intValue);
     fail_forget(ident.intValue);
-    if (!g_dying[ident] && p) { [g_pages removeObjectForKey:tab]; push(EV_GONE, tab.unsignedLongLongValue, 0, nil); }
+    if (p && p == g_pages[tab]) { [g_pages removeObjectForKey:tab]; push(EV_GONE, tab.unsignedLongLongValue, 0, nil); }
     [g_dying removeObjectForKey:ident];
+    [g_popups removeObjectForKey:ident];
     if (p) REL(p.browser);
     if (g_private) end_private();
     if (is_full(b)) { REL(g_full); g_full = NULL; layout(); }
@@ -300,6 +317,18 @@ static void shut(Page *p) {
     REL(h);
 }
 
+/// Asks the page to close. 1 = it answers later with EV_GONE, because it can ask the user about changes in a form.
+int32_t vein_close(uint64_t tab) {
+    POOL;
+    Page *p = g_pages[@(tab)];
+    // shortcut: a page with a running download closes without a question. `vein_drop` keeps it until the download ends.
+    if (!p || downloads_run(p.ident)) return 0;
+    cef_browser_host_t *h = host_of(tab);
+    h->close_browser(h, 0);
+    REL(h);
+    return g_pages[@(tab)] != nil;
+}
+
 void vein_drop(uint64_t tab) {
     POOL;
     Page *p = g_pages[@(tab)];
@@ -327,5 +356,6 @@ void vein_nav(uint64_t tab, uint32_t what) {
 
 void drop_all(void) {
     for (NSNumber *k in g_pages.allKeys) vein_drop(k.unsignedLongLongValue);
+    [g_dying addEntriesFromDictionary:g_popups];
     for (Page *p in g_dying.allValues) shut(p);
 }

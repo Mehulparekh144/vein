@@ -56,10 +56,38 @@ pub fn Browser.set_block(mut b: Browser, move host: str, on: bool) {
 priv fn covers(owner: str, host: str) -> bool { owner == host || host.ends_with(".${owner}") }
 
 pub const MAX_CLOSED: u64 = 50
+/// No user gets so many tabs. A larger id comes from a wrong file.
+priv const MAX_ID: u64 = 1 << 53
 
 pub fn Browser.new() -> Browser {
     Browser { spaces: [Space { id: 1, name: "Home", icon: "house.fill" }], groups: [], tabs: [], space: 1, next_id: 2, closed: [] }
 }
+
+/// Makes the rules of the model true again after a person edited the session file. Each tab stays.
+pub fn Browser.repair(mut b: Browser) {
+    if b.spaces.is_empty() { b.spaces = Browser.new().spaces }
+    let ids = [s.id for s in b.spaces]
+    ids.append_move([g.id for g in b.groups])
+    ids.append_move([t.id for t in b.tabs])
+    ids.append_move([t.id for t in b.closed])
+    if b.next_id == 0 || b.next_id > MAX_ID { b.next_id = 1 }
+    for id in ids { if id < MAX_ID { b.next_id = std.num.max(b.next_id, id + 1) } }
+    let used = Set.new<u64>()
+    for s in mut b.spaces { own_id(mut s.id, mut used, mut b.next_id) }
+    for g in mut b.groups { own_id(mut g.id, mut used, mut b.next_id) }
+    for t in mut b.tabs { own_id(mut t.id, mut used, mut b.next_id) }
+    for t in mut b.closed { own_id(mut t.id, mut used, mut b.next_id) }
+    if b.space_ix(b.space) is .None { b.space = b.spaces[0].id }
+    for i in 0..b.groups.len() { if b.space_ix(b.groups[i].space) is .None { b.groups[i].space = b.space } }
+    for i in 0..b.tabs.len() {
+        if b.space_ix(b.tabs[i].space) is .None { b.tabs[i].space = b.space }
+        if b.tabs[i].place is .Group { id } { if !b.groups.any({ g => g.id == id && g.space == b.tabs[i].space }) { b.tabs[i].place = .Loose } }
+    }
+    for i in 0..b.spaces.len() { if b.spaces[i].active is .Some(id) { if !b.tabs.any({ t => t.id == id && t.space == b.spaces[i].id }) { b.spaces[i].active = .None } } }
+}
+
+/// Gives a new id when an item before it has the same one. 0 is "no tab".
+priv fn own_id(mut id: u64, mut used: Set<u64>, mut next: u64) { if id == 0 || id >= MAX_ID || !used.insert(id) { id = next; next += 1 } }
 
 priv fn Browser.take_id(mut b: Browser) -> u64 {
     let id = b.next_id
