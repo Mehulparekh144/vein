@@ -142,7 +142,7 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
         .Pick { ix } => { s.pick(ix); s.enter(mut c) }
         .Enter => s.enter(mut c)
         .Dismiss => s.dismiss()
-        .Live { msg } => s.live_msg(move msg)
+        .Live { msg } => s.live_msg(move msg, mut c)
     }
 }
 
@@ -254,6 +254,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .Back => Web.nav(id, 0)
         .Forward => Web.nav(id, 1)
         .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url) }
+        .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
         _ => s.run_page(a, id, mut c)
     }

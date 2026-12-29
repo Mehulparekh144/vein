@@ -489,6 +489,10 @@ const checks = {
     await until("saved", () => JSON.parse(readFileSync(join(home, "Library/Application Support/Vein/session.json"))).unblocked[0] === site.slice(7));
     await send("menu View/Block or Allow Ads on This Site");
     await event(29, id, 3);
+    await send("menu View/Block or Allow Ads on All Sites");
+    await event(29, id, 0);
+    await send("menu View/Block or Allow Ads on All Sites");
+    await event(29, id, 3);
 
     // The user can open such a site, and it gets its own files.
     hits.length = 0;

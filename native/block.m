@@ -66,7 +66,7 @@ struct _cef_resource_request_handler_t *CEF_CALLBACK on_request(cef_request_hand
         os_unfair_lock_lock(&g_lock);
         NSSet *off = g_off;
         os_unfair_lock_unlock(&g_lock);
-        if (strcmp(owned(host), owned(page)) && !any(page, ^bool(const char *h) { return [off containsObject:@(h)]; })) {
+        if (strcmp(owned(host), owned(page)) && ![off containsObject:@"*"] && !any(page, ^bool(const char *h) { return [off containsObject:@(h)]; })) {
             *stop = 1;
             int ident = b->get_identifier(b);
             dispatch_async(dispatch_get_main_queue(), ^{ page_blocked(ident); });
@@ -78,7 +78,7 @@ struct _cef_resource_request_handler_t *CEF_CALLBACK on_request(cef_request_hand
 
 // ---- Called from Blood
 
-/// The sites where the user turned the blocker off, one host for each line. Their subdomains count too.
+/// The sites where the user turned the blocker off, one host for each line. Their subdomains count too. `*` = all sites.
 void vein_block_off(const uint8_t *hosts, size_t n) {
     POOL;
     NSMutableSet *off = [NSMutableSet new];
