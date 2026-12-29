@@ -142,7 +142,7 @@ try {
   await app.send("key cmd+s");
   await app.send("key cmd+s");
   assert.equal(count(app.out(), /event 43 /g), 5);
-  assert.equal(count(app.out(), /event 4 0 0 cmd\+s/g), 4);
+  assert.equal(count(app.out(), /event 4 0 0 cmd\+s$/gm), 4);
 
   await app.send("frame 60 70 900 600");
   assert.match(await app.send("close"), /visible 0/);

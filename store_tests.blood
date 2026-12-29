@@ -69,9 +69,14 @@ test "a change of the binds file writes the file and uses it" {
         let p = Paths.of_home("/u")
         let s = App { b: Browser.new(), past: [], binds: load_binds(p.binds)?, paths: move p, busy: Set.new<u64>(), icons: Map.new<str, Icon>(), live: Live.new() }
         // `load_binds` moves the old line of cmd+g. It must not move the line that the user made.
-        s.edit_binds(set_key(s.binds_text() ?? return, .NewGroup, Chord.parse("cmd+g") ?? return))
+        s.edit_binds({ t => set_key(t, .NewGroup, Chord { cmd: true, key: "g" }) })
         assert s.binds.keys_of(.NewGroup) == "⌘G" && s.binds.keys_of(.FindNext) == ""
         assert s.problem == ""
+        // Vein does not write over a file that it cannot read.
+        std.sys.Fs.write(s.paths.binds, [0xFFu8])?
+        s.edit_binds({ t => drop_word(t, "gh") })
+        assert s.problem != "" && std.sys.Fs.read(s.paths.binds)? == [0xFFu8]
+        assert s.binds.keys_of(.NewGroup) == "⌘G"
     }
 }
 

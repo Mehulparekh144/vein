@@ -185,11 +185,10 @@ pub fn check_word(word: str, url: str) -> str {
     ""
 }
 
-/// Changes the word `old`, or adds a word when `old` is "". It takes the place of a word with the same name.
-/// The text stays the same when `check_word` has an error.
-pub fn set_word(text: str, old: str, word: str, url: str) -> str {
+/// Changes or adds a word. The text stays the same when `check_word` has an error.
+pub fn set_word(text: str, word: str, url: str) -> str {
     if !check_word(word, url).is_empty() { return text.clone() }
-    rewrite(text, [old.clone(), word.clone()], "$word $url")
+    rewrite(text, [word.clone()], "$word $url")
 }
 
 /// Without a line, the word `?` gets its default address again.

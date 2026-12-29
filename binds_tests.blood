@@ -47,12 +47,10 @@ test "off removes a default" {
 
 test "a word changes in its place" {
     let text = "# mine\ngh  https://a/{}\n\n# keys\nkey cmd+y  reload"
-    assert set_word(text, "gh", "gh", "https://b/{}") == "# mine\ngh https://b/{}\n\n# keys\nkey cmd+y  reload"
-    // The default `gh` would come back.
-    assert set_word(text, "gh", "git", "https://b/{}") == "# mine\ngit https://b/{}\ngh off\n\n# keys\nkey cmd+y  reload"
-    assert set_word(text, "", "jira", "https://j") == "# mine\ngh  https://a/{}\njira https://j\n\n# keys\nkey cmd+y  reload"
-    assert set_word("", "", "jira", "https://j") == "jira https://j\n"
-    assert set_word(text, "", "a b", "https://j") == text
+    assert set_word(text, "gh", "https://b/{}") == "# mine\ngh https://b/{}\n\n# keys\nkey cmd+y  reload"
+    assert set_word(text, "jira", "https://j") == "# mine\ngh  https://a/{}\njira https://j\n\n# keys\nkey cmd+y  reload"
+    assert set_word("", "jira", "https://j") == "jira https://j\n"
+    assert set_word(text, "a b", "https://j") == text
 }
 
 test "a dropped word stays away" {
@@ -116,9 +114,7 @@ test "random changes give the right words and shortcuts, and keep all other line
             let (what, i, j) = (roll / 7 % 4, roll / 64 % 5, roll / 1024 % 5)
             if what == 0 {
                 let url = "https://$step"
-                let old = if roll / 8192 % 2 == 0 { "" } else { words[j].clone() }
-                text = set_word(text, old, words[i], url)
-                let _ = w.remove(old)
+                text = set_word(text, words[i], url)
                 w.insert(words[i].clone(), url)
             } else if what == 1 {
                 text = drop_word(text, words[i])

@@ -125,20 +125,17 @@ pub fn App.use_binds(mut s: App) needs { Web, std.sys.Fs } {
     Web.menubar(menu_text(s.binds))
 }
 
-/// The binds file as it is now. The user can also change it in an editor. `.None` = Vein cannot read it, and `problem` tells why.
-pub fn App.binds_text(mut s: App) -> Option<str> needs { std.sys.Fs } {
-    try { .Some(std.sys.Fs.read_text(s.paths.binds)?) } catch {
-        std.sys.IoError { kind, .. } => { s.problem = "Binds file: ${kind.message()}"; .None }
-        std.Malformed { .. } => { s.problem = "The binds file is not UTF-8 text"; .None }
+/// Changes the text of the binds file and uses it. It reads the file first, because the user can also change it in an editor.
+/// After an error, the file and the old binds stay.
+pub fn App.edit_binds(mut s: App, change: str -> str) needs { Web, std.sys.Fs } {
+    try {
+        save_text(s.paths.binds, change(std.sys.Fs.read_text(s.paths.binds)?))?
+        s.problem = ""
+        s.use_binds()
+    } catch {
+        std.sys.IoError { kind, .. } => s.problem = "Binds are not saved: ${kind.message()}"
+        std.Malformed { .. } => s.problem = "Binds are not saved: the file is not UTF-8 text"
     }
-}
-
-/// Writes the binds file and uses it. After a write error, the old binds stay.
-pub fn App.edit_binds(mut s: App, text: str) needs { Web, std.sys.Fs } {
-    try { save_text(s.paths.binds, text)?; s.problem = "" } catch {
-        std.sys.IoError { kind, .. } => { s.problem = "Binds are not saved: ${kind.message()}"; return }
-    }
-    s.use_binds()
 }
 
 pub fn App.save(mut s: App) needs { std.sys.Fs } {
