@@ -646,6 +646,30 @@ const checks = {
     assert.deepEqual(readdirSync(files), []);
   },
 
+  async "extension of a profile that shows no tab"() {
+    const app = await start(), good = crx(probe);
+    shop[good.id] = good.file;
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    await until("the profile", () => app.state().profiles[0]);
+    await app.open("/store/item");
+    await app.js("/store/item", `add("${good.id}"); 1`);
+    await app.sheet(/Add “Probe”/);
+    await app.send("button Add Extension");
+    await until("the extension", () => app.state().extensions[0]);
+    await app.send("key cmd+w");
+    await until("no tab", () => app.state().tabs.length === 0);
+    await app.quit();
+    const next = await start(app.home);
+    await sleep(1500);
+    await next.send("choose Turn Off"); await next.send("rclick 22 106");
+    await until("off", () => next.state().extensions[0].off);
+    await sleep(1500);
+    assert.doesNotMatch(next.out, /not ready/);
+    await next.open("/type"); await sleep(800);
+    assert.equal(await next.js("/type", "document.documentElement.dataset.probe"), undefined);
+    await next.quit();
+  },
+
   async "extension tabs"() {
     const app = await start(), good = crx(probe), page = (x) => `chrome-extension://${good.id}/${x}`, options = page("options.html"), active = () => { const b = app.state(); return b.spaces.find((x) => x.id === b.space).active; };
     const run = (code, at = options) => app.js(at, `(async () => { const x = (t) => ({ url: t.url?.replace("${site}", ""), active: t.active, index: t.index, pinned: t.pinned, window: t.windowId }); return JSON.stringify(await (${code})) ?? "none"; })().catch((e) => "error " + e.message)`), ask = async (code, at) => JSON.parse(await run(code, at));
@@ -665,6 +689,8 @@ const checks = {
     assert.equal(await app.js(page("popup.html"), `chrome.runtime.sendMessage("active")`), `${site}/links`);
     // It can run code there.
     assert.equal(await ask("chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => chrome.scripting.executeScript({ target: { tabId: t.id }, func: () => location.pathname })).then((r) => r[0].result)", page("popup.html")), "/links");
+    // It reads no file of the Mac.
+    assert.equal(await run("chrome.extension.isAllowedFileSchemeAccess()", page("popup.html")), "false");
     await app.send("key escape");
     // A tab of another profile stays unknown, and so does a private tab.
     for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);

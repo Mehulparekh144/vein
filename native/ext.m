@@ -210,8 +210,10 @@ static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident) {
                 tabs_file(ext_dir(ident));
                 save_icon([NSBitmapImageRep imageRepWithData:icon(ext_dir(ident), m) ?: NSData.data].CGImage, [ext_dir(ident) stringByAppendingPathComponent:@"vein.rgba"]);
                 // Chromium keeps an extension from a folder only in its developer mode.
-                NSString *js = @"(async () => { const d = chrome.developerPrivate; await d.updateProfileConfiguration({inDeveloperMode: true});"
-                    "return (await d.loadUnpacked({failQuietly: true, populateError: true}))?.error ?? ''; })()";
+                // It also lets such an extension read the files of the Mac, and one from the store must not.
+                NSString *js = [NSString stringWithFormat:@"(async () => { const d = chrome.developerPrivate; await d.updateProfileConfiguration({inDeveloperMode: true});"
+                    "const bad = (await d.loadUnpacked({failQuietly: true, populateError: true}))?.error; if (bad) return bad;"
+                    "await d.updateExtensionConfiguration({extensionId: '%@', fileAccess: false}); return ''; })()", ident];
                 NSString *options = part(m, @"options_ui", @"page");
                 if (!options.length && [m[@"options_page"] isKindOfClass:NSString.class]) options = m[@"options_page"];
                 for (NSString *home in homes) manage(home.longLongValue, nil, js, ext_dir(ident), ^(NSString *bad) {
