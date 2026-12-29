@@ -74,6 +74,12 @@ enum { EV_DOWNLOAD = 25 };
 cef_download_handler_t *CEF_CALLBACK get_down(cef_client_t *s);
 bool downloads_run(int page); // page 0 = any page
 
+// ask.m
+// The number of the question is the flag. EV_ASK: "kind\torigin". EV_ASK_GONE: the page went away before the answer.
+enum { EV_ASK = 26, EV_ASK_GONE };
+cef_permission_handler_t *CEF_CALLBACK get_ask(cef_client_t *s);
+void asks_drop(int page);
+
 // menu.m
 enum { EV_SEARCH = 24 }; // the selected text
 cef_context_menu_handler_t *CEF_CALLBACK get_menu(cef_client_t *s);

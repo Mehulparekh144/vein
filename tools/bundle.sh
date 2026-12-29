@@ -40,6 +40,13 @@ for kind in '' ' (GPU)' ' (Renderer)' ' (Plugin)' ' (Alerts)'; do
     codesign --force -s - "$F/Vein Helper$kind.app" 2>/dev/null
 done
 codesign --force -s - "$F/$FW" 2>/dev/null
+# macOS shows these texts when Vein needs the thing for the first time.
+use() { plutil -insert "NS$1UsageDescription" -string "$2" "$C/Info.plist"; }
+use Camera 'A page that you allowed wants to use the camera.'
+use Microphone 'A page that you allowed wants to use the microphone.'
+use Location 'A page that you allowed wants to know where you are.'
+use LocationWhenInUse 'A page that you allowed wants to know where you are.'
+use DownloadsFolder 'Vein saves your downloads in this folder.'
 codesign --force -s - "$APP" 2>/dev/null
 codesign --verify --deep "$APP"
 echo "built $APP"

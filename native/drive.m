@@ -1,6 +1,6 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
-//   rclick X Y | clip | download ID WHAT
+//   rclick X Y | clip | download ID WHAT | permit ID ALLOW
 //   popup ID ROWS | choose A/B | menushot FILE.png
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
@@ -15,6 +15,7 @@
 void vein_appearance(uint32_t mode);
 void vein_find(uint64_t tab, const uint8_t *text, size_t n, int32_t forward, int32_t next);
 void vein_download(uint64_t ident, uint32_t what);
+void vein_permit(uint32_t ident, int32_t allow);
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 
 static NSWindow *g_win, *g_wall;
@@ -164,6 +165,8 @@ static void run(NSString *line) {
         vein_find(w[1].integerValue, (const uint8_t *)t, strlen(t), w[2].intValue, w[3].intValue);
     } else if ([w[0] isEqualToString:@"download"]) {
         vein_download(w[1].longLongValue, w[2].intValue);
+    } else if ([w[0] isEqualToString:@"permit"]) {
+        vein_permit(w[1].intValue, w[2].intValue);
     } else if ([w[0] isEqualToString:@"clip"]) {
         NSString *types = [NSPasteboard.generalPasteboard.types componentsJoinedByString:@" "];
         printf("clip %s %s\n", types.UTF8String ?: "", [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].UTF8String ?: "");
