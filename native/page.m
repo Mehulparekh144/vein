@@ -44,7 +44,7 @@ static void CEF_CALLBACK on_title(cef_display_handler_t *s, cef_browser_t *b, co
     REL(b);
 }
 static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *u) {
-    // The error page is a data: address. The tab keeps the address that failed.
+    // The page for a crash is a data: address. The tab keeps the address that crashed.
     if (f->is_main(f) && ![str(u) hasPrefix:@"data:"]) {
         // The frame of a source view has the address of the page itself.
         cef_browser_host_t *h = b->get_host(b);
@@ -62,26 +62,16 @@ static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int
     REL(b);
 }
 static void CEF_CALLBACK on_loading(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
+    if (!loading) fail_fill(b);
     push(EV_LOADING, tab_of(b), (loading ? 1 : 0) | (back ? 2 : 0) | (fwd ? 4 : 0), nil);
     REL(b);
 }
 static void CEF_CALLBACK on_progress(cef_display_handler_t *s, cef_browser_t *b, double part) { push(EV_PROGRESS, tab_of(b), (uint32_t)(part * 100), nil); REL(b); }
 static void CEF_CALLBACK on_status(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *text) { push(EV_LINK, tab_of(b), 0, str(text)); REL(b); }
 static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_transition_type_t how) {
-    if (f->is_main(f)) asks_drop(b->get_identifier(b)); // a new page is in the tab
-    REL(f); REL(b);
-}
-static void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code,
-                                  const cef_string_t *text, const cef_string_t *url) {
-    if (f->is_main(f) && code != ERR_ABORTED) {
-        CFStringRef safe = CFXMLCreateStringByEscapingEntities(NULL, (__bridge CFStringRef)str(url), NULL);
-        NSString *html = [NSString stringWithFormat:@"<meta charset=utf-8><title>Page did not open</title><body style='font:15px system-ui;"
-            "margin:20vh auto;max-width:34em;color:#444'><h2>This page did not open</h2><p>%@<p><code>%@</code>", safe, str(text)];
-        CFRelease(safe);
-        NSData *w = utf16([@"data:text/html;base64," stringByAppendingString:
-            [[html dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0]]);
-        cef_string_t u = cstr(w);
-        f->load_url(f, &u);
+    if (f->is_main(f)) { // a new page is in the tab
+        asks_drop(b->get_identifier(b));
+        if (![take(f->get_url(f)) hasPrefix:@"data:"]) fail_forget(b->get_identifier(b));
     }
     REL(f); REL(b);
 }
@@ -107,6 +97,7 @@ static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b)
     NSNumber *ident = @(b->get_identifier(b)), *tab = @(tab_of(b));
     Page *p = g_dying[ident] ?: g_pages[tab];
     asks_drop(ident.intValue);
+    fail_forget(ident.intValue);
     if (!g_dying[ident] && p) { [g_pages removeObjectForKey:tab]; push(EV_GONE, tab.unsignedLongLongValue, 0, nil); }
     [g_dying removeObjectForKey:ident];
     if (p) REL(p.browser);
@@ -121,7 +112,9 @@ static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), 
 static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return &g_display; }
 static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
-static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask};
+static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_render_process_terminated = on_crash};
+static cef_request_handler_t *CEF_CALLBACK get_request(cef_client_t *s) { return &g_request; }
+static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask, .get_request_handler = get_request};
 
 // ---- Called from Blood
 
@@ -173,14 +166,17 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n) {
     vein_focus(tab != 0);
 }
 
-void vein_go(uint64_t tab, const uint8_t *url, size_t n) {
-    POOL;
-    cef_browser_t *b = g_pages[@(tab)].browser;
-    if (!b) return;
-    NSData *u = utf16(utf8(url, n));
+void load_page(cef_browser_t *b, NSString *url) {
+    NSData *u = utf16(url);
     cef_string_t cu = cstr(u);
     cef_frame_t *f = b->get_main_frame(b);
     if (f) { f->load_url(f, &cu); REL(f); }
+}
+
+void vein_go(uint64_t tab, const uint8_t *url, size_t n) {
+    POOL;
+    cef_browser_t *b = g_pages[@(tab)].browser;
+    if (b) load_page(b, utf8(url, n));
 }
 
 static void shut(Page *p) {
@@ -199,10 +195,7 @@ void vein_drop(uint64_t tab) {
     p.view.hidden = YES;
     if (!downloads_run(p.ident)) { shut(p); return; }
     // The downloads of a closed page send no more news, so keep an empty page until they end.
-    NSData *u = utf16(@"about:blank");
-    cef_string_t blank = cstr(u);
-    cef_frame_t *f = p.browser->get_main_frame(p.browser);
-    if (f) { f->load_url(f, &blank); REL(f); }
+    load_page(p.browser, @"about:blank");
 }
 void page_done(int ident) { Page *p = g_dying[@(ident)]; if (p && !downloads_run(ident)) shut(p); }
 
@@ -211,6 +204,8 @@ void vein_nav(uint64_t tab, uint32_t what) {
     POOL;
     cef_browser_t *b = g_pages[@(tab)].browser;
     if (!b) return;
+    NSString *again = what == 2 || what == 3 ? crashed(b->get_identifier(b)) : nil;
+    if (again) { load_page(b, again); return; }
     void (CEF_CALLBACK *const f[])(cef_browser_t *) = {b->go_back, b->go_forward, b->reload, b->reload_ignore_cache, b->stop_load};
     if (what < 5) f[what](b);
 }

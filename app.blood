@@ -278,7 +278,8 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             if !text.is_empty() && s.b.tabs[i].url != text {
                 s.b.tabs[i].url = text.clone()
             }
-            visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.now())
+            // Flag 1 = the site did not open.
+            if ev.flag == 0 { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.now()) }
             s.touch(mut c)
         }
         3 => if !text.is_empty() {
