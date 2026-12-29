@@ -395,7 +395,7 @@ const checks = {
     // A sheet goes away with its tab.
     js("/words2", `alert("last")`).catch(() => {});
     await sheet(/last/);
-    await send("key cmd+w");
+    await send("menu File/Close Tab");
     await sheet(/^$/);
   },
 
