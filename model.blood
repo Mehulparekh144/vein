@@ -1,0 +1,217 @@
+/// The browser state: spaces, groups and tabs. Pure data, no I/O.
+/// `tabs` order is the sidebar order inside each place.
+namespace vein
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Place { Pinned, Group { id: u64 }, Loose }
+
+@derive(Eq, std.Json)
+pub struct Tab {
+    pub id: u64
+    pub space: u64
+    pub place: Place
+    pub url: str
+    pub title: str
+}
+
+@derive(Eq, std.Json)
+pub struct Group { pub id: u64, pub space: u64, pub name: str, pub open: bool = true }
+
+@derive(Eq, std.Json)
+pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None }
+
+@derive(Copy, Eq, Show)
+pub enum Row { Tab { id: u64 }, Group { id: u64 } }
+
+@derive(Eq, std.Json)
+pub struct Browser {
+    pub spaces: Vec<Space>
+    pub groups: Vec<Group>
+    pub tabs: Vec<Tab>
+    /// Id of the space on screen.
+    pub space: u64
+    pub next_id: u64
+    /// Closed tabs, newest last.
+    pub closed: Vec<Tab>
+}
+
+pub const MAX_CLOSED: u64 = 50
+
+pub fn Browser.new() -> Browser {
+    Browser { spaces: [Space { id: 1, name: "Home" }], groups: [], tabs: [], space: 1, next_id: 2, closed: [] }
+}
+
+priv fn Browser.take_id(mut b: Browser) -> u64 {
+    let id = b.next_id
+    b.next_id += 1
+    id
+}
+
+pub fn Browser.tab_ix(b: Browser, id: u64) -> Option<u64> { b.tabs.find_index { t => t.id == id } }
+pub fn Browser.group_ix(b: Browser, id: u64) -> Option<u64> { b.groups.find_index { g => g.id == id } }
+pub fn Browser.space_ix(b: Browser, id: u64) -> Option<u64> { b.spaces.find_index { s => s.id == id } }
+
+pub fn Browser.active(b: Browser) -> Option<u64> {
+    match b.space_ix(b.space) {
+        .Some(i) => b.spaces[i].active
+        .None => .None
+    }
+}
+
+priv fn Browser.set_active(mut b: Browser, space: u64, tab: Option<u64>) {
+    if b.space_ix(space) is .Some(i) { b.spaces[i].active = tab }
+}
+
+/// Opens a tab at the end of the current space and shows it.
+pub fn Browser.open(mut b: Browser, url: str, title: str) -> u64 {
+    let id = b.take_id()
+    let space = b.space
+    b.tabs.push(Tab { id, space, place: .Loose, url: url.clone(), title: title.clone() })
+    b.set_active(space, .Some(id))
+    id
+}
+
+/// Shows a tab. Moves to its space first.
+pub fn Browser.activate(mut b: Browser, id: u64) {
+    if b.tab_ix(id) is .Some(i) {
+        let space = b.tabs[i].space
+        b.space = space
+        b.set_active(space, .Some(id))
+    }
+}
+
+/// Sidebar rows of the current space. A collapsed group shows only its active tab.
+pub fn Browser.rows(b: Browser) -> Vec<Row> {
+    let out: Vec<Row> = []
+    for t in b.tabs { if t.space == b.space && t.place == Place.Pinned { out.push(.Tab { id: t.id }) } }
+    for g in b.groups {
+        if g.space == b.space {
+            out.push(.Group { id: g.id })
+            for t in b.tabs {
+                if t.place == (Place.Group { id: g.id }) && (g.open || b.active() == .Some(t.id)) {
+                    out.push(.Tab { id: t.id })
+                }
+            }
+        }
+    }
+    for t in b.tabs { if t.space == b.space && t.place == Place.Loose { out.push(.Tab { id: t.id }) } }
+    out
+}
+
+/// Tab ids in sidebar order.
+pub fn Browser.visible(b: Browser) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for r in b.rows() { if r is .Tab { id } { out.push(id) } }
+    out
+}
+
+/// The tab to show after `id` goes away: the next one, else the one before.
+priv fn Browser.neighbor(b: Browser, id: u64) -> Option<u64> {
+    let ids = b.visible()
+    let at = ids.find_index { x => x == id }
+    match at {
+        .Some(i) if i + 1 < ids.len() => .Some(ids[i + 1])
+        .Some(i) if i > 0 => .Some(ids[i - 1])
+        _ => .None
+    }
+}
+
+/// Closes a tab. A pinned tab keeps its row; the caller unloads its page.
+pub fn Browser.close(mut b: Browser, id: u64) {
+    let .Some(i) = b.tab_ix(id) else { return }
+    let space = b.tabs[i].space
+    if b.space_ix(space) is .Some(s) {
+        if b.spaces[s].active == .Some(id) {
+            let next = if space == b.space { b.neighbor(id) } else { Option<u64>.None }
+            b.spaces[s].active = next
+        }
+    }
+    if b.tabs[i].place == Place.Pinned { return }
+    let gone = b.tabs.remove(i) ?? return
+    b.closed.push(move gone)
+    if b.closed.len() > MAX_CLOSED { let _ = b.closed.remove(0) ?? return }
+}
+
+/// Opens the last closed tab again. A deleted group or space falls back to the current space.
+pub fn Browser.reopen(mut b: Browser) -> Option<u64> {
+    let t = b.closed.pop() ?? return .None
+    if b.space_ix(t.space) is .None { t.space = b.space; t.place = .Loose }
+    if t.place is .Group { id: g } { if b.group_ix(g) is .None { t.place = .Loose } }
+    let id = t.id
+    b.tabs.push(move t)
+    b.activate(id)
+    .Some(id)
+}
+
+/// Moves the selection by one row and wraps at the ends.
+pub fn Browser.step(mut b: Browser, forward: bool) {
+    let ids = b.visible()
+    let n = ids.len()
+    if n == 0 { return }
+    let at = match b.active() {
+        .Some(id) => ids.find_index { x => x == id }
+        .None => Option<u64>.None
+    }
+    let next = match at {
+        .Some(i) => if forward { (i + 1) % n } else { (i + n - 1) % n }
+        .None => if forward { 0 } else { n - 1 }
+    }
+    b.activate(ids[next])
+}
+
+/// Moves a tab to the end of a place. Ignores a group from a different space.
+pub fn Browser.put(mut b: Browser, id: u64, place: Place) {
+    let .Some(i) = b.tab_ix(id) else { return }
+    if place is .Group { id: g } {
+        let .Some(gi) = b.group_ix(g) else { return }
+        if b.groups[gi].space != b.tabs[i].space { return }
+    }
+    let t = b.tabs.remove(i) ?? return
+    t.place = place
+    b.tabs.push(move t)
+}
+
+pub fn Browser.add_group(mut b: Browser, name: str) -> u64 {
+    let id = b.take_id()
+    let space = b.space
+    b.groups.push(Group { id, space, name: name.clone() })
+    id
+}
+
+pub fn Browser.toggle_group(mut b: Browser, id: u64) {
+    if b.group_ix(id) is .Some(i) { b.groups[i].open = !b.groups[i].open }
+}
+
+/// Removes a group and keeps its tabs.
+pub fn Browser.ungroup(mut b: Browser, id: u64) {
+    b.groups.retain { g => g.id != id }
+    for t in mut b.tabs { if t.place == (Place.Group { id }) { t.place = .Loose } }
+}
+
+/// Adds a space and shows it.
+pub fn Browser.add_space(mut b: Browser, name: str) -> u64 {
+    let id = b.take_id()
+    b.spaces.push(Space { id, name: name.clone() })
+    b.space = id
+    id
+}
+
+/// Shows the next or previous space and wraps at the ends.
+pub fn Browser.step_space(mut b: Browser, forward: bool) {
+    let n = b.spaces.len()
+    if b.space_ix(b.space) is .Some(i) {
+        let next = if forward { (i + 1) % n } else { (i + n - 1) % n }
+        b.space = b.spaces[next].id
+    }
+}
+
+/// Deletes a space. Its tabs go to the closed list. The last space stays.
+pub fn Browser.remove_space(mut b: Browser, id: u64) {
+    if b.spaces.len() < 2 || b.space_ix(id) is .None { return }
+    if b.space == id { b.step_space(false) }
+    b.spaces.retain { s => s.id != id }
+    b.groups.retain { g => g.space != id }
+    let kept: Vec<Tab> = []
+    for t in move std.mem.take(mut b.tabs) { if t.space == id { b.closed.push(move t) } else { kept.push(move t) } }
+    b.tabs = move kept
+}
