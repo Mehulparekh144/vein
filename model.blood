@@ -18,7 +18,7 @@ pub struct Tab {
 pub struct Group { pub id: u64, pub space: u64, pub name: str, pub open: bool = true }
 
 @derive(Eq, std.Json)
-pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None }
+pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None, pub hue: u64 = 0, pub icon: str = "circle.fill" }
 
 @derive(Copy, Eq, Show)
 pub enum Row { Tab { id: u64 }, Group { id: u64 } }
@@ -38,7 +38,7 @@ pub struct Browser {
 pub const MAX_CLOSED: u64 = 50
 
 pub fn Browser.new() -> Browser {
-    Browser { spaces: [Space { id: 1, name: "Home" }], groups: [], tabs: [], space: 1, next_id: 2, closed: [] }
+    Browser { spaces: [Space { id: 1, name: "Home", icon: "house.fill" }], groups: [], tabs: [], space: 1, next_id: 2, closed: [] }
 }
 
 priv fn Browser.take_id(mut b: Browser) -> u64 {
@@ -50,6 +50,8 @@ priv fn Browser.take_id(mut b: Browser) -> u64 {
 pub fn Browser.tab_ix(b: Browser, id: u64) -> Option<u64> { b.tabs.find_index { t => t.id == id } }
 pub fn Browser.group_ix(b: Browser, id: u64) -> Option<u64> { b.groups.find_index { g => g.id == id } }
 pub fn Browser.space_ix(b: Browser, id: u64) -> Option<u64> { b.spaces.find_index { s => s.id == id } }
+
+pub fn Browser.is_pinned(b: Browser, id: u64) -> bool { if b.tab_ix(id) is .Some(i) { b.tabs[i].place == Place.Pinned } else { false } }
 
 pub fn Browser.active(b: Browser) -> Option<u64> {
     match b.space_ix(b.space) {
@@ -191,7 +193,8 @@ pub fn Browser.ungroup(mut b: Browser, id: u64) {
 /// Adds a space and shows it.
 pub fn Browser.add_space(mut b: Browser, name: str) -> u64 {
     let id = b.take_id()
-    b.spaces.push(Space { id, name: name.clone() })
+    // A new space gets a color that its neighbor does not have.
+    b.spaces.push(Space { id, name: name.clone(), hue: b.spaces.len() * 3 % 8 })
     b.space = id
     id
 }

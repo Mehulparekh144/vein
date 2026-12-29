@@ -4,7 +4,7 @@ namespace vein
 @repr(C) @derive(Copy)
 pub struct WebEvent { kind: u32 = 0, flag: u32 = 0, tab: u64 = 0, len: u32 = 0, pad: u32 = 0 }
 
-/// The Chromium side, in `native/web.m`.
+/// The Chromium and macOS side, in `native/`.
 pub extern service Web {
     fn init() -> i32 = "vein_init";
     fn start(dir: [u8], left: f32) -> i32 = "vein_start";
@@ -24,6 +24,8 @@ pub extern service Web {
     fn devtools(tab: u64) = "vein_devtools";
     fn copy(text: [u8]) = "vein_copy";
     fn edit(path: [u8]) = "vein_edit";
+    fn look() -> u32 = "vein_look";
+    fn glass(x: f32, y: f32, w: f32, h: f32, radius: f32, dark: u32) = "vein_glass";
     /// The line format is in `native/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
     fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
     fn stop() = "vein_stop";
@@ -33,6 +35,10 @@ pub extern service Web {
 pub enum Ask { Open, Edit, Group, Space }
 
 pub struct Bar { pub ask: Ask, pub field: ui.TextField, pub hits: Vec<Hit> = [], pub pick: u64 = 0 }
+
+/// An id of `none` = no icon file. `tone` is from 0, all black, to 1, all white.
+@derive(Copy)
+pub struct Icon { pub id: ui.ImageId, pub tone: f32 = 0.5 }
 
 pub struct App {
     pub b: Browser
@@ -46,6 +52,12 @@ pub struct App {
     pub live: Live
     /// The state changed after the last save.
     pub dirty: bool = false
+    /// What `vein_look` told: dark, less motion, less transparency.
+    pub bits: u32 = 0
+    /// Site icons by host.
+    pub icons: Map<str, Icon>
+    /// Hosts with an icon file to load.
+    pub want: Vec<str> = []
     /// The first save error, for the sidebar.
     pub problem: str = ""
 }
@@ -58,7 +70,8 @@ pub enum Msg {
 
 pub const SIDE_W: f32 = 248.0
 pub fn App.left(s: App) -> f32 { if s.side { SIDE_W } else { 8.0 } }
-pub fn field_id() -> ui.Id { ui.key("app").child("bar").child("mid").child("panel").child("field") }
+pub fn App.look(s: App) -> Look { Look.of(s.bits, if s.b.space_ix(s.b.space) is .Some(i) { s.b.spaces[i].hue } else { 0 }) }
+pub fn field_id() -> ui.Id { ui.key("app").child("bar").child("mid").child("panel").child("top").child("field") }
 
 /// Tells Chromium which tab to show.
 pub fn App.sync(s: App) needs { Web } {
@@ -264,6 +277,8 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.b.open(url, url); s.sync(); s.touch(mut c) }
         // The page closed itself with `window.close()`.
+        7 => s.bits = ev.flag
+        8 => { let _ = s.icons.remove(text); s.want.push(text.clone()) }
         6 => if at is .Some(i) {
             s.live.forget(ev.tab)
             if s.b.tabs[i].place != Place.Pinned { s.b.close(ev.tab); s.sync(); s.touch(mut c) }

@@ -27,7 +27,8 @@ uint64_t tab_of(cef_browser_t *b) {
 void layout(void) {
     NSRect r = g_host.superview.bounds;
     if (!g_full) r = NSMakeRect(g_left, 8, MAX(r.size.width - g_left - 8, 1), MAX(r.size.height - 16, 1));
-    g_host.layer.cornerRadius = g_full ? 0 : 10;
+    g_host.layer.cornerRadius = g_full ? 0 : 12;
+    g_host.layer.cornerCurve = kCACornerCurveContinuous;
     g_host.frame = r;
 }
 
@@ -117,7 +118,7 @@ static int CEF_CALLBACK on_download(cef_download_handler_t *s, cef_browser_t *b,
 
 // ---- Handlers
 
-static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full, .on_loading_progress_change = on_progress, .on_status_message = on_status};
+static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full, .on_loading_progress_change = on_progress, .on_status_message = on_status, .on_favicon_urlchange = on_icons};
 static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loading, .on_load_error = on_error};
 static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_before_popup = on_popup, .on_after_created = on_created, .do_close = on_do_close, .on_before_close = on_closed};
 static cef_download_handler_t g_down = {.base = BASE(cef_download_handler_t), .can_download = can_download, .on_before_download = on_download};
