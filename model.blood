@@ -33,7 +33,20 @@ pub struct Browser {
     pub next_id: u64
     /// Closed tabs, newest last.
     pub closed: Vec<Tab>
+    /// Sites where the user turned the blocker off, with their subdomains. "*" = all sites.
+    pub unblocked: Vec<str> = []
 }
+
+/// True when the blocker works for a host.
+pub fn Browser.blocks(b: Browser, host: str) -> bool { b.unblocked.find_index({ h => h == "*" || covers(h, host) }) is .None }
+
+/// Turns the blocker on or off for a host. "*" = all sites: the settings of the sites stay.
+pub fn Browser.set_block(mut b: Browser, move host: str, on: bool) {
+    b.unblocked.retain { h => !covers(h, host) }
+    if !on && !host.is_empty() { b.unblocked.push(move host) }
+}
+
+priv fn covers(owner: str, host: str) -> bool { owner == host || host.ends_with(".${owner}") }
 
 pub const MAX_CLOSED: u64 = 50
 

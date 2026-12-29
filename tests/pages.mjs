@@ -14,6 +14,8 @@ let broken = true;
 const body = {
   "/words": `<body style="margin:0"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
   "/slow": `<p>slow`,
+  "/ads": `<body><script>for (const [tag, host] of [["script", "cdn.adnxs.com"], ["img", "adnxs.com"], ["iframe", "a.b.adnxs.com"], ["img", "fine.example"]]) {
+    const e = document.createElement(tag); e.src = "http://" + host + ":" + location.port + "/" + tag; document.body.append(e); }</script>`,
   "/icon": `<link rel="icon" href="/dot.png">`,
   // The small video plays first. The big one must win.
   "/video": `<canvas></canvas><video id="small" width="50" height="50"></video><video id="big" width="300" height="200"></video><script>
@@ -64,7 +66,8 @@ async function until(what, f) {
 }
 
 const port = 20000 + Math.floor(Math.random() * 20000);
-const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`, "--use-fake-device-for-media-stream"],
+const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`, "--use-fake-device-for-media-stream",
+  "--host-resolver-rules=MAP *adnxs.com 127.0.0.1, MAP fine.example 127.0.0.1"],
   { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
 let out = "", err = "", mark = 0;
 p.stdout.on("data", (d) => (out += d));
@@ -470,6 +473,31 @@ const checks = {
     await until("back in the page", async () => (await small()) === "none");
     await send("menu File/Open in Another Browser");
     await line(new RegExp(`^open ${site}/video with (Google Chrome|Safari).app$`, "m"));
+    await send("key cmd+w");
+  },
+
+  async "ads"() {
+    const got = (host) => hits.some((h) => h.headers.host.startsWith(host));
+    const id = await open("/ads");
+    await event(29, id, 3);
+    await until("a normal host", () => got("fine.example"));
+    assert.ok(!hits.some((h) => h.headers.host.includes("adnxs")), "an ad host got a request");
+
+    await send("menu View/Block or Allow Ads on This Site");
+    await event(29, id, 0);
+    await until("ads", () => got("cdn.adnxs.com") && got("adnxs.com") && got("a.b.adnxs.com"));
+    await until("saved", () => JSON.parse(readFileSync(join(home, "Library/Application Support/Vein/session.json"))).unblocked[0] === site.slice(7));
+    await send("menu View/Block or Allow Ads on This Site");
+    await event(29, id, 3);
+    await send("menu View/Block or Allow Ads on All Sites");
+    await event(29, id, 0);
+    await send("menu View/Block or Allow Ads on All Sites");
+    await event(29, id, 3);
+
+    // The user can open such a site, and it gets its own files.
+    hits.length = 0;
+    await send("key cmd+w", "key cmd+t", `text http://www.adnxs.com:${web.address().port}/ads`, "key return");
+    await until("the site itself", () => got("www.adnxs.com") && got("cdn.adnxs.com"));
     await send("key cmd+w");
   },
 

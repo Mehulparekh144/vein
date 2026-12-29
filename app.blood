@@ -27,6 +27,8 @@ pub extern service Web {
     fn devtools(tab: u64) = "vein_devtools";
     fn download(id: u64, what: u32) = "vein_download";
     fn permit(id: u32, allow: i32) = "vein_permit";
+    /// The sites where the blocker is off, one host for each line.
+    fn block_off(hosts: [u8]) = "vein_block_off";
     fn mute(tab: u64) = "vein_mute";
     fn pip(tab: u64) = "vein_pip";
     fn elsewhere(url: [u8]) = "vein_elsewhere";
@@ -169,7 +171,7 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
             let way = s.swipe.add(dx, at)
             if way != 0 { s.run(if way > 0 { .NextSpace } else { .PreviousSpace }, mut c) }
         }
-        .Live { msg } => s.live_msg(move msg)
+        .Live { msg } => s.live_msg(move msg, mut c)
     }
 }
 
@@ -288,6 +290,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .Back => Web.nav(id, 0)
         .Forward => Web.nav(id, 1)
         .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url) }
+        .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
         _ => s.run_page(a, id, mut c)
     }

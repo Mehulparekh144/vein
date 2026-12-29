@@ -210,6 +210,18 @@ test "state stays valid" (seed: u64, mut t: std.Tape) {
     }
 }
 
+test "the blocker can be off for one site or for all" {
+    let b = Browser.new()
+    b.set_block("a.com", false)
+    assert !b.blocks("a.com") && !b.blocks("news.a.com") && b.blocks("aa.com")
+    b.set_block("*", false)
+    assert !b.blocks("aa.com")
+    b.set_block("*", true)
+    assert b.blocks("aa.com") && !b.blocks("a.com")
+    b.set_block("news.a.com", true)
+    assert b.blocks("a.com") && b.unblocked.is_empty()
+}
+
 test "one swipe changes one space" {
     let w = Swipe {}
     let ms = 1_000_000u64
