@@ -42,6 +42,7 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `node tests/start.mjs` | First start and private space |
 | `node tests/shell.mjs` | Menus, window, links from other apps, About |
 | `node tests/daily.mjs` | Defects that a daily user would find: full screen, close, quit |
+| `node tests/speed.mjs` | Speed and memory, about one minute. Use a release build. |
 
 `SHOTS=prefix` takes pictures, `LOOK=1` uses the light look.
 

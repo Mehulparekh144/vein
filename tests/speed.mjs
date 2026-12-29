@@ -74,8 +74,15 @@ try {
       .reduce((s, x) => s + parseFloat(x[1]) * { K: 1 / 1024, M: 1, G: 1024 }[x[1].replace(/[\d.+-]/g, "")[0]], 0); };
     const cpu = () => all().reduce((s, x) => s + x[2].split(":").reduce((a, b) => a * 60 + +b, 0), 0);
     add(app, "Memory, 1 tab", "MB", memory());
-    // The test window draws only when an event comes. The moves end the fade of the last bar.
-    for (let i = 0; i < 30; i++) { const n = await v.send("bar"); await until("bar", () => /^bar/m.test(v.out().slice(n))); add(app, "cmd+t to the bar", "ms", +v.out().slice(n).match(/^bar ([\d.]+)/m)[1]); await v.send("key cmd+t"); for (let k = 0; k < 8; k++) { await v.send(`move 60 ${600 + k}`); await sleep(30); } }
+    // The test window draws only when an event comes. The moves over the sidebar end the fade of the last bar.
+    for (let i = 0; i < 30; i++) {
+      const n = await v.send("bar");
+      await until("bar", () => /^bar/m.test(v.out().slice(n)));
+      add(app, "cmd+t to the bar", "ms", +v.out().slice(n).match(/^bar ([\d.]+)/m)[1]);
+      await sleep(120);
+      await v.send("key cmd+t");
+      for (let k = 0; k < 8; k++) { await sleep(40); await v.send(`move 60 ${300 + 30 * k}`); }
+    }
     const next = async (key, name) => {
       const n = seen.length, at = now();
       await v.send(key);
