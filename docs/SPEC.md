@@ -47,6 +47,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 29 | Update | A line in the sidebar when a newer Chromium is ready. One command gets it, tests it and installs it. |
 | 30 | Clear data | One command removes history, cookies, page data, permission answers and extensions. |
 | 31 | Local development | The command bar shows the servers that run in the folders of the user. `:3000` opens a port. A page of a server that does not run opens when the server starts. A local server may make its own certificate. |
+| 32 | Web apps | "Install as App…" makes an app of a site, with the name, icon and start page that the site gives. It opens in a window of its own and uses the cookies of its profile. A link that leaves the site opens as a tab. |
 
 ## 3. Binds file
 

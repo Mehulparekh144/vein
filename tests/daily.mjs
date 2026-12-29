@@ -18,6 +18,8 @@ const page = {
   "/mail": `<a href="mailto:a@b.c" style="position:fixed;inset:0">mail</a>`,
   "/call": `<a href="facetime://a@b.c" style="position:fixed;inset:0">call</a>`,
   "/store/item": `<script>globalThis.chrome ??= {}; chrome.webstorePrivate = {}; add = (id) => chrome.webstorePrivate.beginInstallWithManifest3({ id }).then((x) => (answer = "answer:" + x))</script>`,
+  "/pwa2": `<link rel="manifest" href="/pwa2.webmanifest">`,
+  "/pwa": `<link rel="manifest" href="/pwa.webmanifest">`,
   "/tone": `<script>start = () => { c = new AudioContext(); const o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.001; o.connect(g).connect(c.destination); o.start(); return c.resume(); }</script>`,
   "/form": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
 };
@@ -44,6 +46,9 @@ const web = createServer(async (q, r) => {
     return file ? r.end(file) : r.writeHead(204).end();
   }
   if (path === "/slow") return;
+  if (path === "/pwa.webmanifest") return r.end(JSON.stringify({ name: "Test/App", start_url: "pwa/start?from=app", scope: "/pwa", icons: [{ src: "small.png", sizes: "16x16" }, { src: "/pwa.png", sizes: "512x512" }, { src: "wide.png", sizes: "1024x1024", purpose: "maskable" }] }));
+  if (path === "/pwa2.webmanifest") return r.end(JSON.stringify({ name: "Test App", start_url: "/pwa2", scope: `http://${q.headers.host}` }));
+  if (path === "/pwa.png") return r.end(probe["icon.png"]);
   if (path === "/file") return r.writeHead(200, { "content-disposition": `attachment; filename="${"n".repeat(300)}.txt"` }).end("data");
   r.setHeader("content-type", "text/html");
   let body = "";
@@ -700,6 +705,46 @@ const checks = {
     await until("only the window of the app", async () => String(await titles(next)) === "T /app/notes");
     assert.match(next.out, /^early 1$/m);
     await next.quit();
+  },
+
+  async "install a web app"() {
+    const app = await start(), dir = join(app.home, "Applications/Vein Apps"), apps = () => readdirSync(dir).filter((x) => x[0] !== ".").sort(), file = (name, path) => join(dir, `${name}.app/Contents`, path);
+    const windows = async () => (await app.send("windows")).match(/^window .*/gm).map((w) => w.replace(/^window \S+ \S+ /, ""));
+    await app.open("/pwa");
+    await app.send("menu File/Install as App…");
+    await app.sheet(/Install “Test App” as an app\?.*127\.0\.0\.1 gets its own icon/);
+    if (process.env.SHOTS) { await sleep(400); await app.send(`shot ${process.env.SHOTS}-install.png`); }
+    await app.send("button Cancel"); await app.sheet(/^$/);
+    assert.ok(!existsSync(dir));
+    // The page of the manifest opens in a window of its own.
+    await app.send("menu File/Install as App…"); await app.sheet(/Install “Test App”/); await app.send("button Install");
+    await until("the window", async () => (await windows()).includes("T /pwa/start"));
+    assert.deepEqual(apps(), ["Test App.app"]);
+    const plist = (name) => JSON.parse(spawnSync("plutil", ["-convert", "json", "-o", "-", file(name, "Info.plist")]).stdout);
+    assert.deepEqual(plist("Test App").VeinApp, { url: `${site}/pwa/start?from=app`, scope: `${site}/pwa`, profile: 0 });
+    assert.match(spawnSync("sips", ["-g", "pixelWidth", file("Test App", "Resources/app.icns")]).stdout.toString(), /pixelWidth: 1024/);
+    // The start file gives its own bundle to this copy of Vein.
+    const run = readFileSync(file("Test App", "MacOS/open"), "utf8");
+    assert.ok(run.includes(`open -a '${APP.replace("/Contents/MacOS/Vein", "")}' "$app"`) && spawnSync("test", ["-x", file("Test App", "MacOS/open")]).status === 0 && spawnSync("sh", ["-n", file("Test App", "MacOS/open")]).status === 0, run);
+    // The same site again keeps its one app. A page that says nothing about itself uses its title.
+    await app.send("menu File/Install as App…"); await app.sheet(/Install “Test App”/); await app.send("button Install"); await app.sheet(/^$/); await sleep(300);
+    assert.deepEqual([apps(), (await windows()).length], [["Test App.app"], 2]);
+    await app.open("/type");
+    await app.send("menu File/Install as App…"); await app.sheet(/Install “T {2}type”/); await app.send("button Install");
+    await until("the second app", () => apps().length === 2);
+    assert.equal(plist("T  type").VeinApp.scope, `${site}/`);
+    // Another app with the same name keeps its own place. Its scope has a path, so that no other host starts with it.
+    await app.open("/pwa2");
+    await app.send("menu File/Install as App…"); await app.sheet(/Install “Test App”/); await app.send("button Install");
+    await until("the third app", () => apps().length === 3);
+    assert.deepEqual(apps(), ["T  type.app", "Test App 2.app", "Test App.app"]);
+    assert.deepEqual(plist("Test App 2").VeinApp, { url: `${site}/pwa2`, scope: `${site}/`, profile: 0 });
+    // A tab that closes takes its question along. A private page cannot be an app.
+    await app.send("menu File/Install as App…"); await app.sheet(/Install/); await app.send("menu File/Close Tab"); await app.sheet(/^$/);
+    await app.send("menu File/New Private Space"); await app.open("/child");
+    await app.send("menu File/Install as App…"); await sleep(500); await app.sheet(/^$/);
+    assert.equal(apps().length, 3);
+    await app.quit();
   },
 
   async "sound of a tab"() {

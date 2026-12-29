@@ -393,6 +393,7 @@ static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b)
     fail_forget(ident.intValue);
     local_forget(ident.intValue);
     serve_forget(b);
+    install_forget(ident.intValue);
     if (p && p == g_pages[tab]) { [g_pages removeObjectForKey:tab]; push(EV_GONE, tab.unsignedLongLongValue, 0, nil); }
     [g_dying removeObjectForKey:ident];
     [g_popups removeObjectForKey:ident];

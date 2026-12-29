@@ -41,6 +41,8 @@ pub extern service Web {
     fn devtools(tab: u64) = "vein_devtools";
     fn download(id: u64, what: u32) = "vein_download";
     fn permit(id: u32, allow: i32) = "vein_permit";
+    /// Asks to install the page as an app with its own icon and window.
+    fn install(tab: u64) = "vein_install";
     /// Asks this question in the window of a web app.
     fn ask(page: u64, id: u32, text: [u8]) = "vein_ask";
     /// The sites where the blocker is off, one host for each line.

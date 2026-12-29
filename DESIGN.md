@@ -73,6 +73,7 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Split view | two page cards with a gap of 8 pt; the active one has a line in the color of the space |
 | Tab group | folder icon and a line beside its tabs in the color of the group |
 | Ad counter | a shield and a number in the address row; a click opens a menu that tells what it blocked and lets ads load on this site; the shield is crossed out when they can; next to a long name the shield waits for the mouse |
+| Web app window | a native window with a title bar and no sidebar; the title shows the address too when the page is not a part of the app; questions come as sheets |
 | Notice | one line, 2 s, or 6 s with its one action |
 | Question of a page | top left of the page; the site, what it wants, "Don’t Allow" and "Allow" |
 | Downloads | above the footer; a ring on the button shows the progress of all files |

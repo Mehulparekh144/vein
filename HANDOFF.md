@@ -14,6 +14,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Profiles:** each space can have its own cookies, sign-ins and history. Right click on a space → Profile.
 - **Extensions** of the Chrome Web Store: install, one menu in the address row, popups, new versions each day.
 - **Local development:** `native/local.m` finds the servers of the user, waits for one that does not run, and accepts the certificates of this Mac.
+- **Web apps:** "Install as App…" (File menu, tab menu, command bar) writes a small app to `~/Applications/Vein Apps`. `native/install.m` makes it, `native/webapp.m` opens it.
 - **Google Chrome:** import of bookmarks and history, export of the tabs as a bookmarks file.
 - **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
 - **Mac:** icon, menus, links from other apps, disk image.
@@ -140,6 +141,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These
 - **No Widevine.** Netflix and similar sites do not play.
 - No password manager, no passkeys, no sync. An extension of a password manager can fill passwords, but none was tested.
 - **Extensions:** only Manifest V3. No numbers on the button (badge), no lines in the page menu, no shortcuts of an extension, no moving or grouping of tabs, no pictures of a tab. A tab that did not load yet is unknown to extensions.
+- **Web apps:** the window belongs to Vein in the Dock. No install button of a page (`beforeinstallprompt`), and a page cannot see that it runs as an app (`display-mode`). A moved Vein is found again by its identifier. To remove an app, move it to the Trash.
 - No real extension of the store was installed in a test. The test has its own store with files that it signs.
 - The import from Google Chrome was tested with a folder that the test makes, not with the data of a real user.
 - Reddit refused a new, empty test profile ("blocked by network security").
