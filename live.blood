@@ -7,6 +7,8 @@ pub struct Page {
     pub forward: bool = false
     /// How much of the page is loaded, 0 to 100.
     pub progress: u32 = 0
+    /// How many times the page started to load.
+    pub loads: u32 = 0
     /// The link under the mouse.
     pub link: str = ""
     /// The size in percent after the last zoom action.
@@ -37,7 +39,7 @@ pub enum LiveMsg { FindTyped { change: ui.FieldChange }, FindClose, Download { i
 pub fn Live.new() -> Live { Live { find: Find { field: ui.TextField {} } } }
 
 /// The text field of the find bar. The view must use this path.
-pub fn find_id() -> ui.Id { ui.key("app").child("find").child("field") }
+pub fn find_id() -> ui.Id { ui.key("app").child("find").child("panel").child("field") }
 
 pub fn Live.page_ix(l: Live, tab: u64) -> Option<u64> { l.pages.find_index { p => p.tab == tab } }
 
@@ -49,6 +51,7 @@ pub fn Live.event(mut l: Live, ev: WebEvent, text: str) {
         5 => {
             l.pages[i].back = ev.flag & 2 != 0
             l.pages[i].forward = ev.flag & 4 != 0
+            if ev.flag & 1 != 0 { l.pages[i].loads += 1; l.pages[i].progress = 0; l.pages[i].link = "" }
             // The results are from the old page.
             if ev.flag & 1 != 0 && l.find.tab == ev.tab { l.find.active = 0; l.find.total = 0 }
         }
