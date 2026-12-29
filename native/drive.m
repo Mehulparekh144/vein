@@ -1,6 +1,6 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
-//   rclick X Y | clip | download ID WHAT | permit ID ALLOW
+//   rclick X Y | clip | download ID WHAT | permit ID ALLOW | sheet
 //   popup ID ROWS | choose A/B | menushot FILE.png
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
@@ -93,7 +93,7 @@ static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
 static void key(NSString *chars, unsigned short code, NSEventModifierFlags mods) {
     for (int up = 0; up < 2; up++)
         [NSApp postEvent:[NSEvent keyEventWithType:up ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:mods
-            timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:g_win.windowNumber context:nil characters:chars
+            timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:(g_win.attachedSheet ?: g_win).windowNumber context:nil characters:chars
             charactersIgnoringModifiers:chars isARepeat:NO keyCode:code] atStart:NO];
 }
 
@@ -116,6 +116,11 @@ static void page_mouse(NSPoint at, NSString *what) {
     h->send_mouse_move_event(h, &e, 0);
     for (int up = 0; ![what isEqualToString:@"move"] && up < 2; up++) h->send_mouse_click_event(h, &e, [what isEqualToString:@"rclick"] ? MBT_RIGHT : MBT_LEFT, up, 1);
     REL(h);
+}
+
+static void print_labels(NSView *v) {
+    if ([v isKindOfClass:NSTextField.class] && !((NSTextField *)v).editable) printf(" | %s", [((NSTextField *)v).stringValue stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String);
+    for (NSView *x in v.subviews) print_labels(x);
 }
 
 static void run(NSString *line) {
@@ -152,8 +157,10 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"shot"]) {
         // The SDK hides this function, but it needs no permission for the app's own window.
         CGImageRef (*grab)(CGRect, CFArrayRef, uint32_t) = dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
-        const void *ids[] = {(void *)g_win.windowNumber, (void *)g_wall.windowNumber};
-        CFArrayRef list = CFArrayCreate(NULL, ids, g_wall ? 2 : 1, NULL);
+        const void *ids[3];
+        int n = 0;
+        for (NSWindow *x in @[g_win.attachedSheet ?: NSNull.null, g_win, g_wall ?: NSNull.null]) if ((id)x != NSNull.null) ids[n++] = (void *)x.windowNumber;
+        CFArrayRef list = CFArrayCreate(NULL, ids, n, NULL);
         CGImageRef img = grab ? grab(CGRectNull, list, 1u) : NULL;
         CFRelease(list);
         if (img) {
@@ -167,6 +174,10 @@ static void run(NSString *line) {
         vein_download(w[1].longLongValue, w[2].intValue);
     } else if ([w[0] isEqualToString:@"permit"]) {
         vein_permit(w[1].intValue, w[2].intValue);
+    } else if ([w[0] isEqualToString:@"sheet"]) {
+        printf("sheet");
+        if (g_win.attachedSheet) print_labels(g_win.attachedSheet.contentView);
+        printf("\n");
     } else if ([w[0] isEqualToString:@"clip"]) {
         NSString *types = [NSPasteboard.generalPasteboard.types componentsJoinedByString:@" "];
         printf("clip %s %s\n", types.UTF8String ?: "", [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].UTF8String ?: "");

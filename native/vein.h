@@ -82,6 +82,11 @@ void fail_fill(cef_browser_t *b);
 NSString *crashed(int ident); // the address to load again, or nil
 void fail_forget(int ident);
 
+// sign.m
+int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const cef_string_t *origin, int proxy, const cef_string_t *host, int port,
+                            const cef_string_t *realm, const cef_string_t *scheme, cef_auth_callback_t *cb);
+void sign_drop(int page);
+
 // ask.m
 // The number of the question is the flag. EV_ASK: "kind\torigin". EV_ASK_GONE: the page went away before the answer.
 enum { EV_ASK = 26, EV_ASK_GONE };

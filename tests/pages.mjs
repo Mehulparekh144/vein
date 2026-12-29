@@ -21,6 +21,8 @@ const web = createServer((q, r) => {
   hits.push(q);
   // The first request gets no answer.
   if (q.url.startsWith("/flaky") && hits.filter((h) => h.url === q.url).length === 1) return q.socket.destroy();
+  if (q.url === "/vault" && q.headers.authorization !== `Basic ${btoa("me:pa55 word")}`)
+    return r.writeHead(401, { "www-authenticate": 'Basic realm="Vault & Co"', "content-type": "text/html" }).end("<title>T denied</title>");
   r.setHeader("cache-control", "max-age=999");
   if (q.url === "/dot.svg") return r.setHeader("content-type", "image/svg+xml").end(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>`);
   if (/^\/file(\?|$)/.test(q.url)) {
@@ -317,6 +319,35 @@ const checks = {
     await send("key cmd+r");
     await event(1, three, 0, "T /words");
     await send("key cmd+w");
+  },
+
+  async "sign in"() {
+    const sheet = (re) => until(`sheet ${re}`, async () => { await send("sheet"); return re.test(out.slice(mark).match(/^sheet(.*)$/m)[1]); });
+    // A picture from another site must not ask for a password.
+    await event(5, await open("/words"), 0);
+    await js("/words", `new Promise((r) => { const i = new Image(); i.onerror = r; i.src = "${site.replace("127.0.0.1", "localhost")}/vault"; }).then(() => 1)`);
+    await sheet(/^$/);
+
+    await send("key cmd+t", `text ${site}/vault`, "key return");
+    await sheet(/Sign in to 127\.0\.0\.1:\d+ \| The site says: “Vault & Co” This connection is not encrypted/);
+    await send("text me", "key tab", "text wr0ng", "key return");
+    await sheet(/The user name or the password was not correct/);
+    await send("text me", "key tab", "text pa55 word", "key return");
+    await event(1, "\\d+", 0, "T /vault");
+    await sheet(/^$/);
+    assert.doesNotMatch(out.replace(/^ok text .*$/gm, "") + err, /wr0ng|pa55/, "a password is in the output");
+    await send("key cmd+w", "key cmd+w");
+  },
+  async "sign in, cancel"() {
+    // Another realm path needs its own answer, because Chromium keeps the good one for this server.
+    const other = createServer((q, r) => r.writeHead(401, { "www-authenticate": 'Basic realm="Other"', "content-type": "text/html" }).end("<title>T denied</title>")).listen(0, "127.0.0.1");
+    await new Promise((r) => other.once("listening", r));
+    await send("key cmd+t", `text 127.0.0.1:${other.address().port}/`, "key return");
+    await until("sheet", async () => { await send("sheet"); return /^sheet \| Sign in/m.test(out.slice(mark)); });
+    await send("key escape");
+    await event(1, "\\d+", 0, "T denied");
+    await send("key cmd+w");
+    other.close();
   },
 
   async "view source and DevTools"() {
