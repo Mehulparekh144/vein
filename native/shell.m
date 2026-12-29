@@ -9,7 +9,7 @@
 
 /// Shows a menu. One line for each row: title, SF Symbol name and flags, with a tab character between them.
 /// Line `-` = separator. A line that starts with `>` goes in the submenu of the row above it.
-/// Flags: d = disabled, c = checked. x and y are points from the top left of the window. x below 0 = at the mouse.
+/// Flags: d = disabled, c = checked. A fourth field is the color of the symbol as a decimal number. x and y are points from the top left of the window. x below 0 = at the mouse.
 /// Sends EV_PICK with `id` and the index of the chosen line, or UINT32_MAX when the user chose nothing.
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y) {
     POOL;
@@ -34,6 +34,11 @@ void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y) {
         item.tag = ix;
         item.representedObject = @(id);
         if (f.count > 1 && f[1].length) item.image = [NSImage imageWithSystemSymbolName:f[1] accessibilityDescription:nil];
+        if (f.count > 3) {
+            int rgb = f[3].intValue;
+            NSColor *color = [NSColor colorWithSRGBRed:(rgb >> 16 & 255) / 255.0 green:(rgb >> 8 & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
+            item.image = [item.image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[color]]];
+        }
         if (f.count > 2) { item.enabled = ![f[2] containsString:@"d"]; item.state = [f[2] containsString:@"c"]; }
     }
     // A run loop block, not the main queue: Chromium works on the main queue and must go on while the menu is open.
@@ -41,6 +46,9 @@ void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y) {
         NSView *v = x < 0 ? nil : g_host.window.contentView;
         NSPoint at = v ? NSMakePoint(x, v.bounds.size.height - y) : NSEvent.mouseLocation;
         if (![menu popUpMenuPositioningItem:nil atLocation:at inView:v]) push(EV_PICK, id, UINT32_MAX, nil);
+        // The menu took the release of the right button, and the Blood UI still waits for it.
+        [NSApp postEvent:[NSEvent mouseEventWithType:NSEventTypeRightMouseUp location:g_host.window.mouseLocationOutsideOfEventStream modifierFlags:0
+            timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:g_host.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0] atStart:NO];
     }];
 }
 

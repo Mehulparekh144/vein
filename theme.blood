@@ -3,6 +3,7 @@ namespace vein
 
 /// One color for each space: on dark, on light, the dark wash and the light wash of the window. All have the same lightness.
 pub struct Hue { pub name: str, dark: u32, light: u32, deep: u32, pale: u32 }
+pub const HUES: u64 = 8
 pub fn hues() -> Vec<Hue> {
     [
         Hue { name: "Crimson", dark: 0xF27C7E, light: 0xC13A46, deep: 0x2C1418, pale: 0xFBE1E3 }
@@ -15,6 +16,9 @@ pub fn hues() -> Vec<Hue> {
         Hue { name: "Graphite", dark: 0xA0A5AC, light: 0x6D727A, deep: 0x1E1F21, pale: 0xE7E8EA }
     ]
 }
+
+/// The color as a number, for a native menu.
+pub fn Hue.dot(h: Hue, bits: u32) -> u32 { if bits & 1 != 0 { h.dark } else { h.light } }
 
 /// The colors for one frame.
 @derive(Copy)

@@ -10,6 +10,15 @@ pub const PIN_GAP: f32 = 6.0
 pub const PIN_W: f32 = (IN - 3.0 * PIN_GAP) / 4.0
 pub const PIN_STEP: f32 = 50.0
 
+/// Right click opens the menu. Middle click closes a tab.
+priv fn more(mut v: ui.View<Msg>, of: Of) {
+    v.on_input({ move e => match e.kind {
+        .Down { button: .Right, .. } => .Send(.Menu { of })
+        .Down { button: .Middle, .. } => if of is .Tab { id } { .Send(.Close { id }) } else { .Pass }
+        _ => .Pass
+    } })
+}
+
 pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
     let clip = v.style(ui.Style { clip_children: true })
     v.row("side", ui.Box { w: .Fixed { pt: SIDE_W * open }, h: .Fill, style: clip, justify: .End }) { mut v =>
@@ -84,6 +93,7 @@ priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
                     v.describe_click_label(s.b.tabs[t].title)
                     site_icon(s, l, mut v, s.b.tabs[t].url, s.busy.contains(id), 20.0, 1.0)
                 }
+                if id != 0 { more(mut v, .Tab { id }) }
             }
         }
     }
@@ -96,6 +106,7 @@ priv fn space_name(s: App, l: Look, mut v: ui.View<Msg>) {
         let st = v.style(ui.Style { font: bold(12.0), color: .Some(l.ink(DIM)) })
         v.text("t", fit(mut v, s.b.spaces[i].name, bold(12.0), IN - 60.0), st)
     }
+    more(mut v, .Space { id: s.b.space })
 }
 
 /// Groups and tabs. The raised surface is one box behind the rows, so it can flow from row to row.
@@ -148,6 +159,7 @@ priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
         v.text_box("title", fit(mut v, s.b.tabs[i].title, font(13.0), room), .Fill, .Hug, text)
         if over { icon_button(mut v, l, "close", "xmark", "Close the tab", true, .Close { id }) }
     }
+    more(mut v, .Tab { id })
 }
 
 priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
@@ -164,6 +176,7 @@ priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
         v.canvas("arrow", ui.Size { w: 14.0, h: 14.0 }) { mut c, _ => chevron(mut c, turn, l.ink(DIM)) }
         v.decorative()
     }
+    more(mut v, .Group { id })
 }
 
 /// `>` that turns to `v` by `turn` degrees.
@@ -189,6 +202,7 @@ priv fn footer(s: App, l: Look, mut v: ui.View<Msg>) {
                 v.describe_click_label(s.b.spaces[i].name)
                 symbol(mut v, "i", s.b.spaces[i].icon, 16.0, 12.5, if on { a } else { l.ink(DIM) })
             }
+            more(mut v, .Space { id: s.b.spaces[i].id })
         }
         icon_button(mut v, l, "add", "plus", "New space", true, .Do { action: .NewSpace })
     }
