@@ -5,7 +5,7 @@
 // `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
 // `bar` presses cmd+t and prints the milliseconds until the command bar is on the screen.
 // It posts normal AppKit events, so a test uses the same path as a person.
-#import <AppKit/AppKit.h>
+#import "vein.h"
 #include <dlfcn.h>
 #include <objc/runtime.h>
 #include <sys/sysctl.h>
@@ -104,6 +104,17 @@ static void wait_bar(double from) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_MSEC / 2), dispatch_get_main_queue(), ^{ wait_bar(from); });
 }
 
+/// Moves the mouse in the page on screen, and clicks.
+static void page_mouse(NSPoint at, bool click) {
+    cef_browser_host_t *h = shown_host();
+    if (!h) return;
+    NSPoint p = [g_host convertPoint:at fromView:nil];
+    cef_mouse_event_t e = {(int)p.x, (int)(g_host.isFlipped ? p.y : g_host.bounds.size.height - p.y), 0};
+    h->send_mouse_move_event(h, &e, 0);
+    for (int up = 0; click && up < 2; up++) h->send_mouse_click_event(h, &e, MBT_LEFT, up, 1);
+    REL(h);
+}
+
 static void run(NSString *line) {
     NSArray<NSString *> *w = [line componentsSeparatedByString:@" "];
     NSString *rest = line.length > w[0].length ? [line substringFromIndex:w[0].length + 1] : @"";
@@ -125,8 +136,9 @@ static void run(NSString *line) {
         for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0);
     } else if ([w[0] isEqualToString:@"click"] || [w[0] isEqualToString:@"move"]) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
-        // A window without the keyboard uses the first click to activate. The page must get it here.
         NSView *hit = [g_win.contentView hitTest:at];
+        if ([hit isDescendantOf:g_host]) { page_mouse(at, [w[0] isEqualToString:@"click"]); printf("ok %s\n", line.UTF8String); fflush(stdout); return; }
+        // A window without the keyboard uses the first click to activate.
         if (hit) class_replaceMethod(hit.class, @selector(acceptsFirstMouse:), imp_implementationWithBlock(^BOOL(id v, id e) { return YES; }), "c@:@");
         NSEventType types[] = {NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp};
         for (int i = 0; i < ([w[0] isEqualToString:@"click"] ? 3 : 1); i++)
@@ -174,7 +186,8 @@ static void swap(Class c, SEL name, id body) { method_setImplementation(class_ge
 /// Keeps a test away from the user: no Dock icon, no activation, and each window stays behind the desktop picture.
 /// The windows still act as if they have the keyboard.
 void vein_background(void) {
-    // macOS makes an app active during its start, sometimes after its last window call. A prohibited app cannot become active.
+    // macOS makes a new app active during its start, and then it takes the user's keys. A prohibited app cannot become active.
+    // Chromium gives such an app no mouse events, so `page_mouse` gives them to the page itself.
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
     swap(NSApplication.class, @selector(setActivationPolicy:), ^BOOL(id a, NSInteger p) { return YES; });
     [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil
