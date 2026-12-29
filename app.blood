@@ -1,0 +1,256 @@
+/// The program state and what each message does to it.
+namespace vein
+
+@repr(C) @derive(Copy)
+pub struct WebEvent { kind: u32 = 0, flag: u32 = 0, tab: u64 = 0, len: u32 = 0, pad: u32 = 0 }
+
+/// The Chromium side, in `native/web.m`.
+pub extern service Web {
+    fn init() -> i32 = "vein_init";
+    fn start(dir: [u8], left: f32) -> i32 = "vein_start";
+    fn turn() = "vein_turn";
+    fn poll(mut ev: WebEvent, mut buf: [u8]) -> i32 = "vein_poll";
+    fn show(tab: u64, url: [u8]) = "vein_show";
+    fn go(tab: u64, url: [u8]) = "vein_go";
+    fn drop(tab: u64) = "vein_drop";
+    fn nav(tab: u64, what: u32) = "vein_nav";
+    fn focus(page: i32) = "vein_focus";
+    fn layout(left: f32) = "vein_layout";
+    fn chords(list: [u8]) = "vein_chords";
+    fn copy(text: [u8]) = "vein_copy";
+    fn edit(path: [u8]) = "vein_edit";
+    fn stop() = "vein_stop";
+}
+
+@derive(Copy, Eq)
+pub enum Ask { Open, Edit, Group, Space }
+
+pub struct Bar { pub ask: Ask, pub field: ui.TextField, pub hits: Vec<Hit> = [], pub pick: u64 = 0 }
+
+pub struct App {
+    pub b: Browser
+    pub past: Vec<Visit>
+    pub binds: Binds
+    pub paths: Paths
+    pub bar: Option<Bar> = .None
+    pub side: bool = true
+    /// Tabs that load now.
+    pub busy: Set<u64>
+    /// The state changed after the last save.
+    pub dirty: bool = false
+    /// The first save error, for the sidebar.
+    pub problem: str = ""
+}
+
+pub enum Msg {
+    Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Fold { id: u64 }, Space { id: u64 }
+    Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
+}
+
+pub const SIDE_W: f32 = 248.0
+pub fn App.left(s: App) -> f32 { if s.side { SIDE_W } else { 8.0 } }
+pub fn field_id() -> ui.Id { ui.key("app").child("bar").child("mid").child("panel").child("field") }
+
+/// Tells Chromium which tab to show.
+pub fn App.sync(s: App) needs { Web } {
+    match s.b.active() {
+        .Some(id) => Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url)
+        .None => Web.show(0, "")
+    }
+}
+
+pub fn App.use_binds(mut s: App) needs { Web, std.sys.Fs } {
+    try { s.binds = load_binds(s.paths.binds)? } catch { std.sys.IoError { kind, .. } => s.problem = "Binds file: ${kind.message()}" }
+    Web.chords(std.text.join([k.chord.name() for k in s.binds.keys], "\n"))
+}
+
+pub fn App.save(mut s: App) needs { std.sys.Fs } {
+    if !s.dirty { return }
+    s.dirty = false
+    try {
+        save(s.paths.session, s.b)?
+        save(s.paths.history, s.past)?
+        s.problem = ""
+    } catch { std.sys.IoError { kind, .. } => s.problem = "Tabs are not saved: ${kind.message()}" }
+}
+
+priv fn App.touch(mut s: App, mut c: ui.Cmds<Msg>) {
+    if !s.dirty { s.dirty = true; c.after(std.time.seconds(1), .Save) }
+}
+
+pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
+    match move m {
+        .Web => s.drain(mut c)
+        .Save => s.save()
+        .Window { focused } => if focused { s.use_binds() }
+        .Show { id } => { s.b.activate(id); s.sync(); s.touch(mut c) }
+        .Close { id } => s.close(id, mut c)
+        .Fold { id } => { s.b.toggle_group(id); s.touch(mut c) }
+        .Space { id } => { s.b.space = id; s.sync(); s.touch(mut c) }
+        .Do { action } => s.run(action, mut c)
+        .Typed { change } => {
+            if s.bar is .Some(_) {
+                let bar = std.mem.take(mut s.bar) ?? return
+                let _ = bar.field.apply_change(change)
+                bar.pick = 0
+                bar.hits = s.hits(bar)
+                s.bar = .Some(move bar)
+            }
+        }
+        .Move { down } => if s.bar is .Some(bar) {
+            let n = bar.hits.len()
+            let pick = if n == 0 { 0 } else if down { (bar.pick + 1) % n } else { (bar.pick + n - 1) % n }
+            s.pick(pick)
+        }
+        .Pick { ix } => { s.pick(ix); s.enter(mut c) }
+        .Enter => s.enter(mut c)
+        .Dismiss => s.dismiss()
+    }
+}
+
+priv fn App.pick(mut s: App, ix: u64) {
+    let bar = std.mem.take(mut s.bar) ?? return
+    bar.pick = ix
+    s.bar = .Some(move bar)
+}
+
+priv fn App.dismiss(mut s: App) needs { Web } {
+    s.bar = .None
+    Web.focus(if s.b.active() is .Some(_) { 1 } else { 0 })
+}
+
+priv fn App.ask(mut s: App, ask: Ask, text: str, mut c: ui.Cmds<Msg>) needs { Web } {
+    let bar = Bar { ask, field: ui.TextField {} }
+    bar.field.set(text)
+    bar.field.select_all()
+    bar.hits = s.hits(bar)
+    s.bar = .Some(move bar)
+    Web.focus(0)
+    c.focus(field_id())
+}
+
+/// The list below the text field.
+pub fn App.hits(s: App, bar: Bar) -> Vec<Hit> {
+    let text = bar.field.value.trim()
+    match bar.ask {
+        .Open | .Edit => suggest(s.b, s.past, s.binds, text)
+        .Space => [Hit { title: if text.is_empty() { "Type a name for the space" } else { "New space $text" }, detail: ""
+            act: if text.is_empty() { .Nothing } else { .NewSpace { name: text.clone() } } }]
+        .Group => {
+            let low = std.text.lower(text)
+            let out = [Hit { title: g.name.clone(), detail: "Move the tab to this group", act: .Join { group: g.id } }
+                for g in s.b.groups if g.space == s.b.space && std.text.lower(g.name).contains(low)]
+            if !text.is_empty() { out.push(Hit { title: "New group $text", detail: "", act: .NewGroup { name: text.clone() } }) }
+            if out.is_empty() { out.push(Hit { title: "Type a name for the group", detail: "", act: .Nothing }) }
+            move out
+        }
+    }
+}
+
+priv fn App.enter(mut s: App, mut c: ui.Cmds<Msg>) needs { Web } {
+    let bar = std.mem.take(mut s.bar) ?? return
+    let edit = bar.ask is .Edit
+    let act = if bar.pick < bar.hits.len() { bar.hits[bar.pick].act.clone() } else { Act.Nothing }
+    match move act {
+        .Nothing => { s.bar = .Some(move bar); return }
+        .Go { url } => match s.b.active() {
+            .Some(id) if edit => { Web.go(id, url); Web.focus(1) }
+            _ => { let _ = s.b.open(url, url); s.sync() }
+        }
+        .Show { tab } => { s.b.activate(tab); s.sync() }
+        .Run { action } => { s.dismiss(); s.run(action, mut c) }
+        .Join { group } => { if s.b.active() is .Some(id) { s.b.put(id, .Group { id: group }) }; s.dismiss() }
+        .NewGroup { name } => {
+            let g = s.b.add_group(name)
+            if s.b.active() is .Some(id) { s.b.put(id, .Group { id: g }) }
+            s.dismiss()
+        }
+        .NewSpace { name } => { let _ = s.b.add_space(name); s.sync() }
+    }
+    s.touch(mut c)
+}
+
+priv fn App.close(mut s: App, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {
+    s.b.close(id)
+    let _ = s.busy.remove(id)
+    s.sync()
+    Web.drop(id)
+    s.touch(mut c)
+}
+
+pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
+    let id = s.b.active() ?? 0
+    let at = s.b.tab_ix(id)
+    match a {
+        .CommandBar => if s.bar is .Some(_) { s.dismiss() } else { s.ask(.Open, "", mut c) }
+        .EditAddress => s.ask(if id == 0 { .Open } else { .Edit }, if at is .Some(i) { s.b.tabs[i].url.clone() } else { "" }, mut c)
+        .CloseTab => if s.bar is .Some(_) { s.dismiss() } else if id != 0 { s.close(id, mut c) }
+        .ReopenTab => { let _ = s.b.reopen(); s.sync() }
+        .PinTab => if at is .Some(i) { s.b.put(id, if s.b.tabs[i].place == Place.Pinned { .Loose } else { .Pinned }) }
+        .NewGroup => s.ask(.Group, "", mut c)
+        .Ungroup => if at is .Some(i) { if s.b.tabs[i].place is .Group { id: g } { s.b.ungroup(g) } }
+        .NewSpace => s.ask(.Space, "", mut c)
+        .DeleteSpace => {
+            let gone = [t.id for t in s.b.tabs if t.space == s.b.space]
+            if s.b.spaces.len() > 1 {
+                s.b.remove_space(s.b.space)
+                s.sync()
+                for t in gone { Web.drop(t) }
+            }
+        }
+        .NextTab => { s.b.step(true); s.sync() }
+        .PreviousTab => { s.b.step(false); s.sync() }
+        .NextSpace => { s.b.step_space(true); s.sync() }
+        .PreviousSpace => { s.b.step_space(false); s.sync() }
+        .ToggleSidebar => { s.side = !s.side; Web.layout(s.left()) }
+        .Reload => Web.nav(id, 2)
+        .Back => Web.nav(id, 0)
+        .Forward => Web.nav(id, 1)
+        .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url) }
+        .EditBinds => Web.edit(s.paths.binds)
+    }
+    s.touch(mut c)
+}
+
+/// Takes all waiting Chromium events.
+priv fn App.drain(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Clock } {
+    let buf = Vec.filled<u8>(16384, 0)
+    let ev = WebEvent {}
+    while Web.poll(mut ev, mut buf) != 0 {
+        let text = std.text.from_utf8_lossy(buf.view_of()[0..ev.len.to_u64()])
+        s.web(ev, text, mut c)
+    }
+}
+
+pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Clock } {
+    let at = s.b.tab_ix(ev.tab)
+    match ev.kind {
+        1 => if at is .Some(i) {
+            if !text.is_empty() { s.b.tabs[i].title = text.clone() }
+            if s.past.find_index({ v => v.url == s.b.tabs[i].url }) is .Some(p) { s.past[p].title = s.b.tabs[i].title.clone() }
+            s.touch(mut c)
+        }
+        2 => if at is .Some(i) {
+            if !text.is_empty() && s.b.tabs[i].url != text {
+                s.b.tabs[i].url = text.clone()
+            }
+            visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.now())
+            s.touch(mut c)
+        }
+        3 => if !text.is_empty() {
+            let from = s.b.active()
+            let id = s.b.open(text, text)
+            // A link from a grouped tab stays in the group.
+            if at is .Some(i) { if s.b.tabs[i].place is .Group { id: g } { s.b.put(id, .Group { id: g }) } }
+            // A background tab loads when the user opens it.
+            if ev.flag == 1 { if from is .Some(f) { s.b.activate(f) } }
+            s.sync()
+            s.touch(mut c)
+        }
+        4 => if Chord.parse(text) is .Some(k) { if s.binds.action(k) is .Some(a) { s.run(a, mut c) } }
+        5 => if ev.flag == 1 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
+        // The page closed itself with `window.close()`.
+        6 => if at is .Some(i) { if s.b.tabs[i].place != Place.Pinned { s.b.close(ev.tab); s.sync(); s.touch(mut c) } }
+        _ => {}
+    }
+}
