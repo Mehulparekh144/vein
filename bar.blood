@@ -10,6 +10,18 @@ priv const HIT: f32 = 44.0
 pub struct Panel { pub x: f32 = 0.0, pub y: f32 = 0.0, pub w: f32 = 0.0, pub h: f32 = 0.0 }
 pub const PANEL_NONE: Panel = Panel {}
 
+/// The panels with native glass below them, except the bar and the settings: a question, a notice, the downloads and the find bar. With the radius of each.
+pub fn App.glass(s: App) -> [(Option<ui.Id>, f32); 4] {
+    let app = ui.key("app")
+    let find = s.b.active() is .Some(_) && s.b.active() == .Some(s.live.find.tab)
+    [
+        (if s.asked() is .Some(i) { .Some(app.child("ask").child("q${s.live.questions[i].id}")) } else { .None }, CARD_RADIUS)
+        (if s.note is .Some(n) { .Some(app.child("note").child("n${n.n}")) } else { .None }, NOTE_RADIUS)
+        (if s.shelf { .Some(app.child("shelf").child("mid").child("panel")) } else { .None }, CARD_RADIUS)
+        (if find { .Some(app.child("find").child("panel")) } else { .None }, CARD_RADIUS)
+    ]
+}
+
 /// Where the bar is, for the native glass below it.
 pub fn App.panel(s: App, size: ui.Size) -> Panel {
     let .Some(bar) = s.bar else { return if s.set is .Some(_) { settings_panel(size) } else { PANEL_NONE } }

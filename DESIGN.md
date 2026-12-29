@@ -51,7 +51,7 @@ SF Pro only, the system font. Body is 13 pt, as in every Mac sidebar. No capital
 
 ## Elevation and depth
 
-Three levels: glass, card, floating panel. Only floating panels have a wide shadow. The command bar and the settings are native glass above the page, with a native shadow: Blood draws a wide shadow with a step at the corners. Never put glass on glass.
+Three levels: glass, card, floating panel. Only floating panels have a wide shadow. All of them are native Liquid Glass above the page, with a native shadow: Blood draws a wide shadow with a step at the corners. The command bar, the settings, questions, notices, downloads and the find bar use it. When macOS has less transparency, they are solid. Never put glass on glass.
 
 ## Shapes
 

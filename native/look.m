@@ -58,25 +58,32 @@ static void cast_shadow(CALayer *l, CGRect r, float radius, BOOL dark) {
     CGPathRelease(path);
 }
 
-/// Puts native glass with a shadow between the page and the Blood overlay. `w` = 0 removes it.
-void vein_glass(float x, float y, float w, float h, float radius, uint32_t dark) {
+@interface GlassPanel : NSView
+@property CALayer *cast; // NSView has a `shadow` of its own
+@end
+@implementation GlassPanel
+@end
+
+/// Puts native glass with a shadow between the page and the Blood overlay. `w` = 0 removes it. Panel 0 is above the others.
+void vein_glass(uint32_t ident, float x, float y, float w, float h, float radius, uint32_t dark) {
     POOL;
-    static NSView *panel;
-    static CALayer *shadow;
+    static NSMutableDictionary<NSNumber *, GlassPanel *> *panels;
+    if (!panels) panels = [NSMutableDictionary new];
+    GlassPanel *panel = panels[@(ident)];
     NSView *root = g_host.superview;
     if (!root) return;
     if (w <= 0) {
         NSView *old = panel;
-        panel = nil;
+        [panels removeObjectForKey:@(ident)];
         [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.12; old.animator.alphaValue = 0; }
                             completionHandler:^{ [old removeFromSuperview]; }];
         return;
     }
     NSRect to = NSMakeRect(x, root.bounds.size.height - y - h, w, h);
     if (!panel) {
-        panel = [[NSView alloc] initWithFrame:to];
+        panel = panels[@(ident)] = [[GlassPanel alloc] initWithFrame:to];
         panel.wantsLayer = YES;
-        [panel.layer addSublayer:shadow = [CALayer layer]];
+        [panel.layer addSublayer:panel.cast = [CALayer layer]];
         Class glass = NSClassFromString(@"NSGlassEffectView");
         NSView *g = [[glass ?: NSVisualEffectView.class alloc] initWithFrame:panel.bounds];
         if (glass) {
@@ -92,7 +99,9 @@ void vein_glass(float x, float y, float w, float h, float radius, uint32_t dark)
         }
         g.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         [panel addSubview:g];
-        [root addSubview:panel positioned:NSWindowAbove relativeTo:g_host];
+        NSView *below = g_host;
+        if (!ident) for (NSView *v in root.subviews) if ([v isKindOfClass:GlassPanel.class]) below = v;
+        [root addSubview:panel positioned:NSWindowAbove relativeTo:below];
         // The Blood part comes one frame later. Glass without text looks broken, so it fades in for a moment.
         panel.alphaValue = 0;
         [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.05; panel.animator.alphaValue = 1; }];
@@ -101,7 +110,7 @@ void vein_glass(float x, float y, float w, float h, float radius, uint32_t dark)
     panel.frame = to;
     [CATransaction begin];
     CATransaction.disableActions = YES;
-    cast_shadow(shadow, CGRectMake(0, 0, w, h), radius, dark);
+    cast_shadow(panel.cast, CGRectMake(0, 0, w, h), radius, dark);
     [CATransaction commit];
 }
 

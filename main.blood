@@ -21,6 +21,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
         let up = false
         let lit = 9u32
         let bar = PANEL_NONE
+        let cards = Vec.filled<Panel>(4, PANEL_NONE)
         while r.next(mut s, { s, mut sh =>
             sh.window_with(ui.app.MAIN, "Vein", ui.app.WindowSpec { kind: .Standard {
                 initial_size: size, initial_origin: origin, min: .Some(ui.app.Size.new(640.0, 420.0)), toolbar: .Unified { sidebar_w: 0.0 } }
@@ -29,13 +30,19 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
             sh.fd(wake, .Web)
         }, { _w, s, mut v => draw(s, mut v) }, { mut s, move m, mut c => update(mut s, move m, mut c); s.follow() }) {
             Web.turn()
-            if lit != s.bits {
+            let relit = lit != s.bits
+            if relit {
                 lit = s.bits
                 let _ = r.with_window(ui.app.MAIN, { mut w => glass(mut w, lit) })
             }
             if r.window(ui.app.MAIN) is .Some(i) { if i.h != s.list.tall { s.list.tall = i.h; s.follow(); r.invalidate(ui.app.MAIN) } }
             let now = if r.window(ui.app.MAIN) is .Some(i) { s.panel(ui.Size { w: i.w, h: i.h }) } else { PANEL_NONE }
-            if now != bar { bar = now; Web.glass(bar.x, bar.y, bar.w, bar.h, BAR_RADIUS, s.bits & 1) }
+            if now != bar || relit { bar = now; Web.glass(0, bar.x, bar.y, bar.w, bar.h, BAR_RADIUS, s.bits & 1) }
+            let list = s.glass()
+            for i in 0..list.len() {
+                let at = if list[i].0 is .Some(id) { place(mut r, id) } else { PANEL_NONE }
+                if at != cards[i] || relit { cards[i] = at; Web.glass(i.to_u32() + 1, at.x, at.y, at.w, at.h, list[i].1, s.bits & 1) }
+            }
             // A picture shows in the next frame, so ask for one.
             if s.b.active() is .None && s.mark.is_none() { let _ = r.with_window(ui.app.MAIN, { mut w => load_mark(mut s, mut w) }); if !s.mark.is_none() { r.invalidate(ui.app.MAIN) } }
             if !s.want.is_empty() { let _ = r.with_window(ui.app.MAIN, { mut w => load_icons(mut s, mut w, data) }); r.invalidate(ui.app.MAIN) }
@@ -56,6 +63,15 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
 priv fn load_mark(mut s: App, mut w: ui.Window) needs { Web, ui.WindowHost } {
     let px = Vec.filled<u8>(256 * 256 * 4, 0)
     if Web.mark(mut px) != 0 { s.mark = w.upload_image(px, 256, 256) }
+}
+
+/// Where a part of the window is now.
+priv fn place(mut r: ui.app.Runner<ui.app.Main, Msg>, id: ui.Id) -> Panel {
+    let ix = r.find_slot(ui.app.MAIN) ?? return PANEL_NONE
+    let slot = r.take_slot(ix) ?? return PANEL_NONE
+    let at = slot.session.scene.rect_of(id)
+    r.restore_slot(ix, move slot)
+    if at is .Some(b) { Panel { x: b.x, y: b.y, w: b.w, h: b.h } } else { PANEL_NONE }
 }
 
 /// Glass behind the whole window. Off when the person asked macOS for less transparency.
