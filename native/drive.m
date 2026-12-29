@@ -142,8 +142,9 @@ static void run(NSString *line) {
         if ([hit isDescendantOf:g_host]) { page_mouse(at, [w[0] isEqualToString:@"click"] ? MBT_LEFT : [w[0] isEqualToString:@"rclick"] ? MBT_RIGHT : -1); printf("ok %s\n", line.UTF8String); fflush(stdout); return; }
         // A window without the keyboard uses the first click to activate.
         if (hit) class_replaceMethod(hit.class, @selector(acceptsFirstMouse:), imp_implementationWithBlock(^BOOL(id v, id e) { return YES; }), "c@:@");
-        NSEventType types[] = {NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp};
-        for (int i = 0; i < ([w[0] isEqualToString:@"click"] ? 3 : 1); i++)
+        BOOL right = [w[0] isEqualToString:@"rclick"];
+        NSEventType types[] = {NSEventTypeMouseMoved, right ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown, right ? NSEventTypeRightMouseUp : NSEventTypeLeftMouseUp};
+        for (int i = 0; i < ([w[0] isEqualToString:@"move"] ? 1 : 3); i++)
             [NSApp postEvent:[NSEvent mouseEventWithType:types[i] location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                 windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:i > 0 pressure:i == 1] atStart:NO];
     } else if ([w[0] isEqualToString:@"look"]) {
