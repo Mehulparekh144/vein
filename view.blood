@@ -64,7 +64,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
                 // Without a page, the color of the space fills the window.
                 let none = s.b.active() is .None
                 let bare = if l.dark { l.fill(0.05) } else { l.field(false) }
-                let card = v.style(ui.Style { bg: .Some(if none { bare } else { l.card() }), radius: 12.0, squircle: true, shadow_blur: 14.0, shadow_dy: 2.0, shadow_alpha: if none { 0.0 } else if l.dark { 0.38 } else { 0.16 } })
+                let card = v.style(ui.Style { bg: .Some(if none { bare } else { l.card() }), radius: l.page_r, squircle: true, shadow_blur: 14.0, shadow_dy: 2.0, shadow_alpha: if none { 0.0 } else if l.dark { 0.38 } else { 0.16 } })
                 v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v => if none { start(s, l, mut v) } }
             }
         }

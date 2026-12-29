@@ -12,7 +12,7 @@ static NSString *g_icons; // folder of the icon files
 - (void)changed:(NSNotification *)n { push(EV_LOOK, 0, vein_look(), nil); }
 @end
 
-/// Bits: 1 = dark, 2 = less motion, 4 = less transparency.
+/// Bits: 1 = dark, 2 = less motion, 4 = less transparency, 8 = the round windows of macOS 26.
 uint32_t vein_look(void) {
     POOL;
     static Watcher *watch;
@@ -24,7 +24,7 @@ uint32_t vein_look(void) {
     }
     BOOL dark = [[NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
     NSWorkspace *w = NSWorkspace.sharedWorkspace;
-    return (dark ? 1 : 0) | (w.accessibilityDisplayShouldReduceMotion ? 2 : 0) | (w.accessibilityDisplayShouldReduceTransparency ? 4 : 0);
+    return (dark ? 1 : 0) | (w.accessibilityDisplayShouldReduceMotion ? 2 : 0) | (w.accessibilityDisplayShouldReduceTransparency ? 4 : 0) | (page_radius() > 12 ? 8 : 0);
 }
 
 /// 0 = as macOS, 1 = light, 2 = dark. Pages follow it too.

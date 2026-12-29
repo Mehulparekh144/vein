@@ -44,7 +44,7 @@ SF Pro only, the system font. Body is 13 pt, as in every Mac sidebar. No capital
 
 - Sidebar 248 pt. Page card inset 8 pt on three sides.
 - Rows 34 pt high, 2 pt apart. Icons 16 pt. All targets are 28 pt or more.
-- The page card has a 12 pt radius: close to the window corner minus the inset.
+- The corner of the page card has the same center as the window corner: 26 pt minus the inset of 8 pt = 18 pt on macOS 26, 12 pt before it.
 - Text in the sidebar starts at 35 pt: address, space name and rows. Text in the settings starts at 28 pt. A row surface starts 8 pt before its text.
 - Order in the sidebar: window buttons and navigation, address, pinned tiles, space name, groups, tabs, new tab, footer with downloads and spaces.
 - Pinned tabs are icon tiles, four in a row. A pinned tab is a place, so its icon is enough.

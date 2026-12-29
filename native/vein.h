@@ -54,6 +54,8 @@ void copy_text(NSString *text);
 bool testing(void);
 
 // look.m
+/// The corner of the window minus the space around the page, so both corners have the same center. macOS 26 makes a window with a toolbar 26 pt round.
+static inline CGFloat page_radius(void) { if (@available(macOS 26, *)) return 18; return 12; }
 uint32_t vein_look(void);
 void icon_dir(NSString *dir);
 void CEF_CALLBACK on_icons(cef_display_handler_t *s, cef_browser_t *b, cef_string_list_t list);

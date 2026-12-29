@@ -125,6 +125,9 @@ const checks = {
     await left("/full");
     assert.deepEqual(app.out.match(/^full screen .*/gm), ["full screen 1 main", "full screen 0 main", "full screen 1 main", "full screen 0 main", "full screen 1 main", "full screen 0 main"]);
     assert.match(await app.send("views"), /keyboard RenderWidget/);
+    // The corners of the page and of the window have the same center. Older windows have a small corner.
+    const [, page, outer] = app.out.match(/corner (\d+) in (\d+)/).map(Number);
+    assert.ok(page === outer - 8 || outer < 20, `the page has ${page}, the window ${outer}`);
 
     // A window that the user made full screen stays so after a video.
     await app.send("fullscreen");

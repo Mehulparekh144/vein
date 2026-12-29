@@ -22,7 +22,7 @@ pub fn Hue.dot(h: Hue, bits: u32) -> u32 { if bits & 1 != 0 { h.dark } else { h.
 
 /// The colors for one frame.
 @derive(Copy)
-pub struct Look { pub dark: bool, pub accent: ui.Color, pub wash: ui.Color, pub base: ui.Color, pub solid: bool }
+pub struct Look { pub dark: bool, pub accent: ui.Color, pub wash: ui.Color, pub base: ui.Color, pub solid: bool, pub page_r: f32 }
 
 /// `bits` comes from `vein_look`.
 pub fn Look.of(bits: u32, hue: u64) -> Look {
@@ -36,6 +36,7 @@ pub fn Look.of(bits: u32, hue: u64) -> Look {
         accent: ui.Color.from_rgb(if dark { list[i].dark } else { list[i].light }, 1.0)
         wash: if solid { wash } else { over(wash, if dark { 0.7 } else { 0.62 }) }
         base: wash
+        page_r: if bits & 8 != 0 { 18.0 } else { 12.0 }
     }
 }
 

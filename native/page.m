@@ -111,7 +111,7 @@ void layout(void) {
     bool full = g_full && tab_of(g_full); // A popup has its own window.
     NSRect r = g_host.superview.bounds;
     if (!full) r = NSMakeRect(g_left, 8, MAX(r.size.width - g_left - 8, 1), MAX(r.size.height - 16, 1));
-    g_host.layer.cornerRadius = full ? 0 : 12;
+    g_host.layer.cornerRadius = full ? 0 : page_radius();
     g_host.layer.cornerCurve = kCACornerCurveContinuous;
     g_host.frame = r;
 }
