@@ -35,8 +35,8 @@ key cmd+,            edit-binds
 key cmd+f            find
 key cmd+g            find-next
 key cmd+shift+g      find-previous
-key cmd+=            zoom-in
 key cmd+shift+=      zoom-in
+key cmd+=            zoom-in
 key cmd+-            zoom-out
 key cmd+0            zoom-reset
 key cmd+p            print
