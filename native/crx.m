@@ -1,0 +1,131 @@
+// The files of an extension: checks who signed the file of the Chrome Web Store, and makes a folder that Chromium loads.
+#import "vein.h"
+#import <CommonCrypto/CommonDigest.h>
+#import <Security/Security.h>
+
+/// Reads one field of a Protocol Buffers message. All fields of a CRX header have a length. False at the end, and for a bad message.
+static bool field(NSData *d, NSUInteger *at, uint64_t *what, NSData **value) {
+    uint64_t v[2] = {0, 0}; // number and kind, length
+    for (int i = 0; i < 2; i++) for (int shift = 0;; shift += 7) {
+        if (*at >= d.length || shift > 56) return false;
+        uint8_t c = ((const uint8_t *)d.bytes)[(*at)++];
+        v[i] |= (uint64_t)(c & 127) << shift;
+        if (c < 128) break;
+    }
+    if ((v[0] & 7) != 2 || v[1] > d.length - *at) return false;
+    *what = v[0] >> 3;
+    *value = [d subdataWithRange:NSMakeRange(*at, v[1])];
+    *at += v[1];
+    return true;
+}
+
+/// The id of an extension is the start of the hash of its key, with the letters a to p.
+static NSString *id_of(NSData *key) {
+    uint8_t h[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(key.bytes, (CC_LONG)key.length, h);
+    char s[33] = "";
+    for (int i = 0; i < 32; i++) s[i] = 'a' + (i % 2 ? h[i / 2] & 15 : h[i / 2] >> 4);
+    return @(s);
+}
+
+static bool signed_by(NSData *key, NSData *text, NSData *mark, bool rsa) {
+    SecExternalFormat form = kSecFormatOpenSSL;
+    SecExternalItemType kind = kSecItemTypePublicKey;
+    CFArrayRef got = NULL;
+    if (SecItemImport((__bridge CFDataRef)key, NULL, &form, &kind, 0, NULL, NULL, &got) != errSecSuccess) return false;
+    NSArray *keys = CFBridgingRelease(got);
+    return keys.count && SecKeyVerifySignature((__bridge SecKeyRef)keys[0], rsa ? kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256 : kSecKeyAlgorithmECDSASignatureMessageX962SHA256,
+                                               (__bridge CFDataRef)text, (__bridge CFDataRef)mark, NULL);
+}
+
+/// The ZIP archive in a CRX3 file, or nil when the owner of the extension did not sign it. The id is the hash of the key, so nobody else can make a file for it.
+NSData *crx_archive(NSData *file, NSString *ident, NSData **key) {
+    uint32_t head[3] = {0}; // "Cr24", version, length of the header
+    if (file.length > sizeof head) memcpy(head, file.bytes, sizeof head);
+    if (memcmp(head, "Cr24", 4) || head[1] != 3 || head[2] > file.length - sizeof head) return nil;
+    NSData *header = [file subdataWithRange:NSMakeRange(sizeof head, head[2])], *zip = [file subdataWithRange:NSMakeRange(sizeof head + head[2], file.length - sizeof head - head[2])], *v, *w;
+    NSMutableData *text = [NSMutableData dataWithBytes:"CRX3 SignedData" length:16];
+    uint64_t what;
+    for (NSUInteger at = 0; field(header, &at, &what, &v);) if (what == 10000) {
+        uint32_t n = (uint32_t)v.length;
+        [text appendBytes:&n length:4];
+        [text appendData:v];
+    }
+    [text appendData:zip];
+    // 2 = RSA, 3 = ECDSA. Each one has 1 = the key and 2 = the signature.
+    for (NSUInteger at = 0; field(header, &at, &what, &v);) {
+        if (what != 2 && what != 3) continue;
+        NSData *part[3] = {nil, nil, nil};
+        uint64_t k;
+        for (NSUInteger in = 0; field(v, &in, &k, &w);) if (k < 3) part[k] = w;
+        if (part[1] && part[2] && [id_of(part[1]) isEqualToString:ident] && signed_by(part[1], text, part[2], what == 2)) { *key = part[1]; return zip; }
+    }
+    return nil;
+}
+
+static id json_in(NSString *path) {
+    NSData *d = [NSData dataWithContentsOfFile:path];
+    // The files of extensions can have comments.
+    return d ? [NSJSONSerialization JSONObjectWithData:d options:NSJSONReadingJSON5Allowed error:nil] : nil;
+}
+
+/// A text of the manifest. `__MSG_name__` stands for a text in the language files.
+NSString *ext_text(NSString *dir, NSDictionary *m, NSString *what) {
+    NSString *s = [m[what] isKindOfClass:NSString.class] ? m[what] : @"";
+    if (![s hasPrefix:@"__MSG_"] || s.length < 9) return s;
+    NSString *name = [s substringWithRange:NSMakeRange(6, s.length - 8)];
+    for (NSString *lang in @[@"en", @"en_US", [m[@"default_locale"] description] ?: @"en"]) {
+        NSDictionary *all = json_in([dir stringByAppendingFormat:@"/_locales/%@/messages.json", lang]);
+        if ([all isKindOfClass:NSDictionary.class]) for (NSString *k in all) if ([k caseInsensitiveCompare:name] == NSOrderedSame) return [all[k] isKindOfClass:NSDictionary.class] ? [all[k][@"message"] description] ?: s : s;
+    }
+    return s;
+}
+
+/// The texts in a list. A manifest can have any content.
+static NSArray<NSString *> *texts(id list) { return [list isKindOfClass:NSArray.class] ? [list filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id x, NSDictionary *b) { return [x isKindOfClass:NSString.class]; }]] : @[]; }
+
+/// What the extension can do, in words for the user.
+NSArray<NSString *> *ext_powers(NSDictionary *m) {
+    NSMutableOrderedSet *sites = [NSMutableOrderedSet orderedSetWithArray:texts(m[@"host_permissions"])], *out = [NSMutableOrderedSet new];
+    if ([m[@"content_scripts"] isKindOfClass:NSArray.class]) for (NSDictionary *c in m[@"content_scripts"]) if ([c isKindOfClass:NSDictionary.class]) [sites addObjectsFromArray:texts(c[@"matches"])];
+    bool all = false;
+    NSMutableOrderedSet *hosts = [NSMutableOrderedSet new];
+    for (NSString *p in sites) {
+        NSArray *part = [p componentsSeparatedByString:@"/"];
+        NSString *host = part.count > 2 ? part[2] : @"*";
+        if ([host isEqualToString:@"*"]) all = true; else [hosts addObject:[host hasPrefix:@"*."] ? [host substringFromIndex:2] : host];
+    }
+    if (all) [out addObject:@"Read and change all your data on all sites"];
+    else if (hosts.count) [out addObject:[@"Read and change your data on " stringByAppendingString:[hosts.array componentsJoinedByString:@", "]]];
+    NSDictionary *words = @{@"history": @"Read and change your history", @"tabs": @"See your tabs", @"webNavigation": @"See your tabs", @"downloads": @"Manage your downloads", @"nativeMessaging": @"Talk to other apps on this Mac",
+        @"management": @"Manage your extensions", @"privacy": @"Change your privacy settings", @"proxy": @"Read and change all your network data", @"debugger": @"Read and change everything in the browser", @"clipboardRead": @"Read what you copy", @"geolocation": @"Know where you are",
+        @"declarativeNetRequest": @"Block content on pages", @"contentSettings": @"Change what sites may do", @"desktopCapture": @"Record your screen", @"tabCapture": @"Record your tabs", @"webAuthenticationProxy": @"Answer for your passkeys", @"bookmarks": @"See your bookmarks", @"notifications": @"Show notifications"};
+    for (NSString *p in texts(m[@"permissions"])) if (words[p]) [out addObject:words[p]];
+    return out.array;
+}
+
+/// Unpacks the archive to `dir` and changes the manifest, so that Chromium loads the folder with the id of the store. nil = Vein cannot use this extension.
+NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *file = [dir stringByAppendingString:@".zip"], *at = [dir stringByAppendingPathComponent:@"manifest.json"];
+    [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    [zip writeToFile:file atomically:NO];
+    NSTask *t = [NSTask new];
+    t.executableURL = [NSURL fileURLWithPath:@"/usr/bin/unzip"]; // It keeps all files in the folder.
+    t.arguments = @[@"-qq", @"-o", file, @"-d", dir];
+    t.standardError = t.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+    if ([t launchAndReturnError:nil]) [t waitUntilExit];
+    [fm removeItemAtPath:file error:nil];
+    // A link could give the extension a file of the user.
+    for (NSString *f in [fm enumeratorAtPath:dir].allObjects) {
+        NSString *p = [dir stringByAppendingPathComponent:f];
+        if ([[fm attributesOfItemAtPath:p error:nil].fileType isEqualToString:NSFileTypeSymbolicLink]) [fm removeItemAtPath:p error:nil];
+    }
+    // The signatures of the store are for its own form of the folder.
+    [fm removeItemAtPath:[dir stringByAppendingPathComponent:@"_metadata"] error:nil];
+    NSMutableDictionary *m = [json_in(at) mutableCopy];
+    if (![m isKindOfClass:NSDictionary.class] || ![m[@"manifest_version"] isEqual:@3]) return nil;
+    m[@"key"] = [key base64EncodedStringWithOptions:0];
+    [m removeObjectForKey:@"update_url"];
+    return [[NSJSONSerialization dataWithJSONObject:m options:0 error:nil] writeToFile:at atomically:YES] ? m : nil;
+}
