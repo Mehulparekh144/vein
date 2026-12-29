@@ -197,14 +197,15 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     return 1;
 }
 
-/// The next event, or 0. Text that does not fit in `buf` arrives empty.
+/// 0 = no event, 1 = the next event, 2 = its text needs a buffer of `len`. A page can make addresses without end, so a text of more than 256 KB arrives empty.
 int32_t vein_poll(VeinEvent *ev, uint8_t *buf, size_t cap) {
     POOL;
     if (g_events.count == 0) return 0;
-    if (g_events.count == 1) { char c; (void)read(g_pipe[0], &c, 1); }
     NSArray *e = g_events[0];
-    [g_events removeObjectAtIndex:0];
     NSData *text = [e[3] dataUsingEncoding:NSUTF8StringEncoding];
+    if (text.length > cap && text.length <= 1 << 18) { ev->len = (uint32_t)text.length; return 2; }
+    if (g_events.count == 1) { char c; (void)read(g_pipe[0], &c, 1); }
+    [g_events removeObjectAtIndex:0];
     *ev = (VeinEvent){[e[0] unsignedIntValue], [e[2] unsignedIntValue], [e[1] unsignedLongLongValue], text.length <= cap ? (uint32_t)text.length : 0, 0};
     memcpy(buf, text.bytes, ev->len);
     return 1;

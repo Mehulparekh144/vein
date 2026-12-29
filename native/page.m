@@ -207,7 +207,7 @@ static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, c
 /// Middle click and cmd+click. Without this, the link opens in its own tab.
 static int CEF_CALLBACK on_link(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *url, cef_window_open_disposition_t how, int gesture) {
     bool other = how != CEF_WOD_CURRENT_TAB;
-    if (other && gesture) push(EV_OPEN, tab_of(b), (how == CEF_WOD_NEW_BACKGROUND_TAB) | (is_private(b) ? FROM_PRIVATE : 0), str(url));
+    if (other && gesture && !ask_app(b, str(url))) push(EV_OPEN, tab_of(b), (how == CEF_WOD_NEW_BACKGROUND_TAB) | (is_private(b) ? FROM_PRIVATE : 0), str(url));
     REL(f); REL(b);
     return other;
 }
@@ -357,6 +357,19 @@ static void shut(Page *p) {
     REL(h);
 }
 
+/// Takes the page away from its tab and closes it.
+static void discard(Page *p) {
+    if (!p) return;
+    [g_pages removeObjectsForKeys:[g_pages allKeysForObject:p]];
+    [g_popups removeObjectForKey:@(p.ident)];
+    g_dying[@(p.ident)] = p;
+    asks_drop(p.ident);
+    p.view.hidden = YES;
+    if (!downloads_run(p.ident)) { shut(p); return; }
+    // The downloads of a closed page send no more news, so keep an empty page until they end.
+    load_page(p.browser, @"about:blank");
+}
+
 /// Asks the page to close. 1 = it answers later with EV_GONE, because it can ask the user about changes in a form.
 int32_t vein_close(uint64_t tab) {
     POOL;
@@ -369,17 +382,15 @@ int32_t vein_close(uint64_t tab) {
     return g_pages[@(tab)] != nil;
 }
 
-void vein_drop(uint64_t tab) {
-    POOL;
-    Page *p = g_pages[@(tab)];
-    if (!p) return;
-    [g_pages removeObjectForKey:@(tab)];
-    g_dying[@(p.ident)] = p;
-    asks_drop(p.ident);
-    p.view.hidden = YES;
-    if (!downloads_run(p.ident)) { shut(p); return; }
-    // The downloads of a closed page send no more news, so keep an empty page until they end.
-    load_page(p.browser, @"about:blank");
+void vein_drop(uint64_t tab) { POOL; discard(g_pages[@(tab)]); }
+
+/// The page of a new tab is only a file, so the tab goes away.
+void page_unused(int ident) {
+    uint64_t tab = tab_with(ident);
+    Page *p = g_pages[@(tab)] ?: g_popups[@(ident)];
+    if (!p.view) return; // a popup window
+    discard(p);
+    if (tab) push(EV_GONE, tab, 0, nil);
 }
 void page_done(int ident) { Page *p = g_dying[@(ident)]; if (p && !downloads_run(ident)) shut(p); }
 

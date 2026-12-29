@@ -345,10 +345,12 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
 
 /// Takes all waiting Chromium events.
 priv fn App.drain(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
-    // shortcut: a longer text arrives empty, so its tab keeps the old address. Ask `vein_poll` for the length when a site needs more.
-    let buf = Vec.filled<u8>(1 << 18, 0)
+    let buf = Vec.filled<u8>(16384, 0)
     let ev = WebEvent {}
-    while Web.poll(mut ev, mut buf) != 0 {
+    while true {
+        let got = Web.poll(mut ev, mut buf)
+        if got == 0 { return }
+        if got == 2 { buf = Vec.filled<u8>(ev.len.to_u64(), 0); continue }
         let text = std.text.from_utf8_lossy(buf.view_of()[0..ev.len.to_u64()])
         s.web(ev, text, mut c)
     }
