@@ -2,7 +2,9 @@
 //   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   download ID WHAT | permit ID ALLOW | sheet | show TAB PRIVATE URL | drop TAB
-//   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png | record ON
+//   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png | record ON | views | fullscreen | dropfile X Y FILE
+// `click X Y cmd` holds the command key. `views` prints the size of the page container, its number of pages and who has the keyboard.
+// `dropfile` lets go of a file above the page. No open panel comes: `choose FILE` picks the file for the next one.
 // `key cmd+w repeat` is a repeat of a held key.
 // `panel` prints the text of the last window that is not the main window, and makes a picture of it.
 // VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
@@ -116,11 +118,11 @@ static void wait_bar(double from) {
 }
 
 /// Moves the mouse in the page on screen, and clicks when `button` is not -1.
-static void page_mouse(NSPoint at, int button) {
+static void page_mouse(NSPoint at, int button, uint32_t held) {
     cef_browser_host_t *h = shown_host();
     if (!h) return;
     NSPoint p = [g_host convertPoint:at fromView:nil];
-    cef_mouse_event_t e = {(int)p.x, (int)(g_host.isFlipped ? p.y : g_host.bounds.size.height - p.y), 0};
+    cef_mouse_event_t e = {(int)p.x, (int)(g_host.isFlipped ? p.y : g_host.bounds.size.height - p.y), held};
     h->send_mouse_move_event(h, &e, 0);
     for (int up = 0; button >= 0 && up < 2; up++) h->send_mouse_click_event(h, &e, button, up, 1);
     REL(h);
@@ -170,6 +172,39 @@ static void open_url(NSString *url) {
     if (![e sendEventWithOptions:NSAppleEventSendNoReply timeout:5 error:&bad]) printf("bad %s\n", bad.description.UTF8String);
 }
 
+@interface FakeDrag : NSObject
+@property NSPoint draggingLocation;
+@property NSPasteboard *draggingPasteboard;
+@end
+@implementation FakeDrag
+- (NSWindow *)draggingDestinationWindow { return g_win; }
+- (NSDragOperation)draggingSourceOperationMask { return NSDragOperationCopy; }
+- (NSPoint)draggedImageLocation { return self.draggingLocation; }
+- (NSImage *)draggedImage { return nil; }
+- (id)draggingSource { return nil; }
+- (NSInteger)draggingSequenceNumber { return 1; }
+- (NSInteger)numberOfValidItemsForDrop { return 1; }
+- (void)setNumberOfValidItemsForDrop:(NSInteger)n {}
+@end
+
+/// Gives a file to the view that takes files at this point, as AppKit does.
+static void drop_file(NSPoint at, NSString *file) {
+    NSView *v = [g_win.contentView hitTest:at];
+    while (v && ![v.registeredDraggedTypes containsObject:NSPasteboardTypeFileURL]) v = v.superview;
+    FakeDrag *d = [FakeDrag new];
+    d.draggingLocation = at;
+    d.draggingPasteboard = [NSPasteboard pasteboardWithUniqueName];
+    [d.draggingPasteboard writeObjects:@[[NSURL fileURLWithPath:file]]];
+    id<NSDraggingInfo> info = (id)d;
+    printf("drop on %s", v.className.UTF8String ?: "nothing");
+    printf(" enter %lu", v ? [v draggingEntered:info] : 0);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        printf("drag over %lu\n", [v draggingUpdated:info]);
+        printf("dropped %d\n", [v performDragOperation:info]);
+        fflush(stdout);
+    });
+}
+
 static void run(NSString *line) {
     NSArray<NSString *> *w = [line componentsSeparatedByString:@" "];
     NSString *rest = line.length > w[0].length ? [line substringFromIndex:w[0].length + 1] : @"";
@@ -194,7 +229,10 @@ static void run(NSString *line) {
     } else if (mouse_types(w[0])) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
         bool page = [[g_win.contentView hitTest:at] isDescendantOf:g_host];
-        if (page) page_mouse(at, [w[0] isEqualToString:@"click"] ? MBT_LEFT : [w[0] isEqualToString:@"rclick"] ? MBT_RIGHT : -1);
+        NSNumber *button = @{@"click": @(MBT_LEFT), @"mclick": @(MBT_MIDDLE), @"rclick": @(MBT_RIGHT)}[w[0]];
+        // AppKit gives the keyboard to the view under a press.
+        if (page && button) [g_win makeFirstResponder:[g_win.contentView hitTest:at]];
+        if (page) page_mouse(at, button ? button.intValue : -1, [w.lastObject isEqualToString:@"cmd"] ? EVENTFLAG_COMMAND_DOWN : 0);
         // The Blood UI must know that the mouse left the sidebar.
         for (NSNumber *type in page ? mouse_types(@"move") : mouse_types(w[0]))
             [NSApp postEvent:[NSEvent mouseEventWithType:type.unsignedIntegerValue location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
@@ -276,6 +314,13 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"close"]) {
         [g_win performClose:nil];
         printf("visible %d\n", g_win.visible);
+    } else if ([w[0] isEqualToString:@"dropfile"]) {
+        drop_file(NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue), [[w subarrayWithRange:NSMakeRange(3, w.count - 3)] componentsJoinedByString:@" "]);
+    } else if ([w[0] isEqualToString:@"fullscreen"]) {
+        [g_win toggleFullScreen:nil];
+    } else if ([w[0] isEqualToString:@"views"]) {
+        printf("views %s of %s hidden %d pages %lu keyboard %s\n", NSStringFromRect(g_host.frame).UTF8String, NSStringFromSize(g_host.superview.bounds.size).UTF8String, g_host.hidden,
+            g_host.subviews.count, g_win.firstResponder.className.UTF8String);
     } else if ([w[0] isEqualToString:@"record"]) {
         vein_record(rest.intValue);
     } else if ([w[0] isEqualToString:@"openurl"]) {
@@ -302,6 +347,8 @@ void vein_background(void) {
     swap(NSApplication.class, @selector(setActivationPolicy:), ^BOOL(id a, NSInteger p) { return YES; });
     [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil
         usingBlock:^(id n) { printf("ACTIVE\n"); fflush(stdout); [NSApp deactivate]; }];
+    // macOS hides such an app a moment after its start. In a hidden window the page has no keyboard and cannot be full screen.
+    swap(NSApplication.class, NSSelectorFromString(@"_doHideMaybeFakingIt:"), ^(id a, BOOL fake) {});
     swap(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id a, BOOL force) {});
     swap(NSApplication.class, @selector(activate), ^(id a) {});
     // Picture in picture asks for a level above all windows.
@@ -335,6 +382,9 @@ void vein_background(void) {
         if (hit && e.type == NSEventTypeLeftMouseDown) [hit mouseDown:e];
         else if (hit && e.type == NSEventTypeRightMouseDown) [hit rightMouseDown:e];
         else if (hit && e.type == NSEventTypeOtherMouseDown) [hit otherMouseDown:e];
+        // AppKit gives typed keys only to an active app.
+        else if ((e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && !(e.modifierFlags & NSEventModifierFlagCommand) && [g_win.firstResponder isKindOfClass:NSView.class] && [(NSView *)g_win.firstResponder isDescendantOf:g_host])
+            e.type == NSEventTypeKeyDown ? [g_win.firstResponder keyDown:e] : [g_win.firstResponder keyUp:e];
         else send(a, @selector(sendEvent:), e);
     });
     // A menu would open in front, so print it and run the picked item.
@@ -361,6 +411,25 @@ void vein_background(void) {
         print_menu(g_menu = m, @"");
         return take_item(item_at(m, g_choice ?: @""));
     });
+    // Full screen would open a space in front of the user. The window only acts as if it is there.
+    static __weak NSWindow *full;
+    NSUInteger (*style)(id, SEL) = (void *)class_getMethodImplementation(NSWindow.class, @selector(styleMask));
+    swap(NSWindow.class, @selector(styleMask), ^NSUInteger(NSWindow *w) { return style(w, @selector(styleMask)) | (w == full ? NSWindowStyleMaskFullScreen : 0); });
+    swap(NSWindow.class, @selector(toggleFullScreen:), ^(NSWindow *w, id from) {
+        bool leave = w == full;
+        [NSNotificationCenter.defaultCenter postNotificationName:leave ? NSWindowWillExitFullScreenNotification : NSWindowWillEnterFullScreenNotification object:w];
+        full = leave ? nil : w;
+        printf("full screen %d %s\n", !leave, w == g_win ? "main" : "popup");
+        dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:leave ? NSWindowDidExitFullScreenNotification : NSWindowDidEnterFullScreenNotification object:w]; });
+    });
+    void (^chosen)(NSOpenPanel *, NSWindow *, void (^)(NSModalResponse)) = ^(NSOpenPanel *p, NSWindow *w, void (^end)(NSModalResponse)) {
+        printf("file panel on %s\n", w == g_win ? "the window" : "another window");
+        fflush(stdout);
+        dispatch_async(dispatch_get_main_queue(), ^{ end(g_choice ? NSModalResponseOK : NSModalResponseCancel); });
+    };
+    swap(NSOpenPanel.class, @selector(beginSheetModalForWindow:completionHandler:), chosen);
+    swap(NSOpenPanel.class, @selector(beginWithCompletionHandler:), ^(id p, void (^end)(NSModalResponse)) { chosen(p, nil, end); });
+    swap(NSOpenPanel.class, @selector(URLs), ^NSArray *(id p) { return g_choice ? @[[NSURL fileURLWithPath:g_choice]] : @[]; });
     swap(NSWindow.class, @selector(makeKeyWindow), ^(NSWindow *w) {});
     swap(NSWindow.class, @selector(isKeyWindow), ^BOOL(NSWindow *w) { return w.isVisible; });
     swap(NSApplication.class, @selector(keyWindow), ^NSWindow *(id a) { return g_win; });
