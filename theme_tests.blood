@@ -30,6 +30,7 @@ test "site names and icon tones" {
     assert site("https://www.github.com/a/b") == "github.com"
     assert site("http://127.0.0.1:80/") == "127.0.0.1:80"
     assert site("about") == "about"
+    assert short("https://www.a.dev/x/") == "a.dev/x"
     assert tone([255u8, 255u8, 255u8, 255u8, 0u8, 0u8, 0u8, 0u8]) > 0.99
     assert tone([0u8, 0u8, 0u8, 255u8]) < 0.01
     assert tone([0u8, 0u8, 0u8, 0u8]) == 0.5

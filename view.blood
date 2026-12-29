@@ -23,6 +23,13 @@ pub fn site(url: str) -> str {
     url[i..end].clone()
 }
 
+/// `https://www.github.com/x/` -> `github.com/x`.
+pub fn short(url: str) -> str {
+    let i = try { url.find("://")? + 3 } catch { std.NotFound {} => 0 }
+    if url[i..].starts_with("www.") { i += 4 }
+    url[i..(if url.ends_with("/") { url.len() - 1 } else { url.len() })].clone()
+}
+
 pub fn draw(s: App, mut v: ui.View<Msg>) {
     let l = s.look()
     let open = v.spring("side", if s.side { 1.0 } else { 0.0 }, motion.GLIDE)
@@ -41,7 +48,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
                 v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v => if s.b.active() is .None { empty(l, mut v) } }
             }
         }
-        if s.bar is .Some(bar) { command_bar(bar, l.accent, mut v) }
+        if s.bar is .Some(bar) { command_bar(s, bar, l, mut v) }
     }
 }
 
@@ -90,40 +97,5 @@ pub fn site_icon(s: App, l: Look, mut v: ui.View<Msg>, url: str, busy: bool, siz
         let st = v.style(ui.Style { font: ui.Font.sized(size * 0.62, ui.FACE_BOLD), color: .Some(l.ink(BODY * a)) })
         v.text("t", if host.is_empty() { "·" } else { std.text.upper(host[0..host.floor_char_boundary(1)].clone()) }, st)
         v.decorative()
-    }
-}
-
-priv fn ink(a: f32) -> ui.Color { ui.Color.srgb(255u8, 255u8, 255u8, a) }
-priv fn command_bar(bar: Bar, tint: ui.Color, mut v: ui.View<Msg>) {
-    let shade = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.22)) })
-    v.stack("bar", ui.Box { style: shade, w: .Fill, h: .Fill }) { mut v =>
-        v.rect("back", ui.Box { w: .Fill, h: .Fill })
-        v.on_click(.Dismiss)
-        v.col("mid", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 24.0, top: 130.0, right: 24.0, bottom: 24.0 } }) { mut v =>
-            let panel = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.from_rgb(0x222329, 0.98)), border_w: 1.0, border: .Some(ink(0.13)), radius: 14.0
-                shadow_blur: 40.0, shadow_dy: 14.0, shadow_alpha: 0.45, clip_children: true })
-            v.col("panel", ui.Box { style: panel, w: .Fixed { pt: 640.0 }, h: .Hug, gap: 2.0, pad: ui.Insets.all(8.0) }) { mut v =>
-                v.describe_dialog()
-                let name = match bar.ask { .Open => "Search or enter an address", .Edit => "Edit the address", .Group => "Name of the group", .Space => "Name of the space" }
-                let field = v.style(ui.Style { font: font(18.0), color: .Some(ink(0.97)), pad: ui.Insets.xy(12.0, 8.0) })
-                v.text_field("field", name, bar.field, ui.FieldSpec { h: .Fixed { pt: 46.0 }, font: .Some(font(18.0)), style: field }) { move change => .Typed { change: move change } }
-                v.on_key(.Down, NO_MODS, .Move { down: true })
-                v.on_key(.Up, NO_MODS, .Move { down: false })
-                v.on_key(.Enter, NO_MODS, .Enter)
-                v.on_key(.Escape, NO_MODS, .Dismiss)
-                for i in 0..bar.hits.len() {
-                    let on = i == bar.pick
-                    let st = v.style(ui.Style { bg: .Some(if on { tint.with_alpha(0.5) } else { ui.Color.clear() }), hover_bg: .Some(if on { tint.with_alpha(0.6) } else { ink(0.06) }), radius: 9.0 })
-                    v.row_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, gap: 10.0, align: .Center, style: st, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-                        v.on_click(.Pick { ix: i })
-                        let title = v.style(ui.Style { font: font(13.5), color: .Some(ink(0.95)) })
-                        v.text("title", fit(mut v, bar.hits[i].title, font(13.5), 330.0), title)
-                        let more = if bar.hits[i].act is .Show { .. } { "Open tab" } else { bar.hits[i].detail.clone() }
-                        let dim = v.style(ui.Style { font: font(12.0), color: .Some(ink(0.45)) })
-                        v.text("detail", fit(mut v, more, font(12.0), 230.0), dim)
-                    }
-                }
-            }
-        }
     }
 }
