@@ -17,10 +17,6 @@ static NSString *html_of(int code, NSString *url, NSString *detail) {
         title = @"No internet connection";
         text = @"This Mac is offline. Check the Wi-Fi or the cable, then try again.";
         icon = @"<path d='M2.5 9a14 14 0 0 1 19 0M6 12.7a9 9 0 0 1 12 0M9.3 16.2a4 4 0 0 1 5.4 0M12 19.5v.1M4 3l16 18'/>";
-    } else if (code <= ERR_CERT_COMMON_NAME_INVALID && code > ERR_CERT_END) {
-        title = @"Connection is not private";
-        text = [host stringByAppendingString:@" did not prove who it is. Other people could read what you send, so Vein did not open the page."];
-        icon = @"<rect x='5' y='11' width='14' height='10' rx='2'/><path d='M8 11V8a4 4 0 0 1 8 0v3M10.3 14.3l3.4 3.4M13.7 14.3l-3.4 3.4'/>";
     } else {
         title = @"Page did not open";
         text = code == ERR_NAME_NOT_RESOLVED ? [NSString stringWithFormat:@"There is no site with the name %@. Check the address for a spelling mistake.", host]
@@ -45,7 +41,8 @@ static NSString *html_of(int code, NSString *url, NSString *detail) {
 void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code, const cef_string_t *text, const cef_string_t *url) {
     if (!g_waiting) g_waiting = [NSMutableDictionary new];
     if (f->is_main(f) && code != ERR_ABORTED) {
-        g_waiting[@(b->get_identifier(b))] = html_of(code, str(url), str(text));
+        // For a wrong certificate Chromium has its own warning, which knows when the user can go on.
+        if (code > ERR_CERT_COMMON_NAME_INVALID || code <= ERR_CERT_END) g_waiting[@(b->get_identifier(b))] = html_of(code, str(url), str(text));
         push(EV_ADDRESS, tab_of(b), 1, str(url));
     }
     REL(f); REL(b);
