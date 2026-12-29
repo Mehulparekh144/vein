@@ -1,0 +1,173 @@
+/// The binds file: word binds (`gh xyz`) and keyboard shortcuts, one for each line.
+namespace vein
+
+pub const DEFAULT_BINDS: str = r#"# Vein binds. Save the file, then go back to the Vein window to use the changes.
+#
+# word  address      {} = your text as a path    {q} = your text as a search value
+# The word ? is the default search.
+?    https://www.google.com/search?q={q}
+gh   https://github.com/{}
+ghs  https://github.com/search?q={q}
+yt   https://www.youtube.com/results?search_query={q}
+w    https://en.wikipedia.org/w/index.php?search={q}
+npm  https://www.npmjs.com/package/{}
+r    https://www.reddit.com/r/{}
+maps https://www.google.com/maps/search/{q}
+
+# key  shortcut  action
+key cmd+t            command-bar
+key cmd+l            edit-address
+key cmd+w            close-tab
+key cmd+shift+t      reopen-tab
+key cmd+d            pin-tab
+key cmd+g            new-group
+key cmd+shift+n      new-space
+key ctrl+tab         next-tab
+key ctrl+shift+tab   previous-tab
+key cmd+alt+right    next-space
+key cmd+alt+left     previous-space
+key cmd+s            toggle-sidebar
+key cmd+r            reload
+key cmd+[            back
+key cmd+]            forward
+key cmd+shift+c      copy-address
+key cmd+,            edit-binds
+"#
+
+@derive(Copy, Eq, Show)
+pub enum Action {
+    CommandBar, EditAddress, CloseTab, ReopenTab, PinTab, NewGroup, Ungroup, NewSpace, DeleteSpace, NextTab, PreviousTab
+    NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds
+}
+
+/// The names in the binds file. The command bar finds the same names.
+pub fn actions() -> Vec<(str, Action)> {
+    [
+        ("command-bar", .CommandBar), ("edit-address", .EditAddress), ("close-tab", .CloseTab), ("reopen-tab", .ReopenTab)
+        ("pin-tab", .PinTab), ("new-group", .NewGroup), ("ungroup", .Ungroup), ("new-space", .NewSpace)
+        ("delete-space", .DeleteSpace), ("next-tab", .NextTab), ("previous-tab", .PreviousTab), ("next-space", .NextSpace)
+        ("previous-space", .PreviousSpace), ("toggle-sidebar", .ToggleSidebar), ("reload", .Reload), ("back", .Back)
+        ("forward", .Forward), ("copy-address", .CopyAddress), ("edit-binds", .EditBinds)
+    ]
+}
+
+pub fn Action.from_name(s: str) -> Option<Action> {
+    for x in actions() { if x.0 == s { return .Some(x.1) } }
+    .None
+}
+
+@derive(Eq, Show)
+pub struct Chord { pub cmd: bool = false, pub ctrl: bool = false, pub alt: bool = false, pub shift: bool = false, pub key: str = "" }
+
+/// Reads `cmd+shift+t`. Modifier order and letter case do not matter.
+pub fn Chord.parse(s: str) -> Option<Chord> {
+    let c = Chord {}
+    for part in std.text.lower(s).split("+") {
+        match part {
+            "cmd" => c.cmd = true
+            "ctrl" => c.ctrl = true
+            "alt" | "option" => c.alt = true
+            "shift" => c.shift = true
+            _ => {
+                if part.is_empty() || !c.key.is_empty() { return .None }
+                c.key = part.clone()
+            }
+        }
+    }
+    // Without a modifier, a shortcut would eat normal typing.
+    if c.key.is_empty() || !(c.cmd || c.ctrl || c.alt) { .None } else { .Some(move c) }
+}
+
+pub struct Word { pub word: str, pub url: str }
+pub struct Shortcut { pub chord: Chord, pub action: Action }
+
+pub struct Binds {
+    pub words: Vec<Word>
+    pub keys: Vec<Shortcut>
+    /// One message for each bad line.
+    pub errors: Vec<str>
+}
+
+/// The defaults with the user's lines on top.
+pub fn Binds.load(user: str) -> Binds {
+    let b = Binds { words: [], keys: [], errors: [] }
+    b.add(DEFAULT_BINDS)
+    b.add(user)
+    move b
+}
+
+priv fn Binds.add(mut b: Binds, text: str) {
+    let n = 0u64
+    for raw in text.lines() {
+        n += 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        let f = [w.to_owned() for w in std.text.words_views(line)]
+        if f[0] == "key" { b.add_key(f, n) } else { b.add_word(f, n) }
+    }
+}
+
+priv fn Binds.add_key(mut b: Binds, f: Vec<str>, n: u64) {
+    if f.len() != 3 { b.errors.push("line $n: write `key shortcut action`"); return }
+    let .Some(chord) = Chord.parse(f[1]) else { b.errors.push("line $n: bad shortcut `${f[1]}`"); return }
+    let .Some(action) = Action.from_name(f[2]) else { b.errors.push("line $n: unknown action `${f[2]}`"); return }
+    b.keys.retain { k => k.chord != chord }
+    b.keys.push(Shortcut { chord: move chord, action })
+}
+
+priv fn Binds.add_word(mut b: Binds, f: Vec<str>, n: u64) {
+    if f.len() != 2 { b.errors.push("line $n: write `word address`"); return }
+    if !(f[1].starts_with("https://") || f[1].starts_with("http://")) {
+        b.errors.push("line $n: the address must start with https:// or http://")
+        return
+    }
+    b.words.retain { w => w.word != f[0] }
+    b.words.push(Word { word: f[0].clone(), url: f[1].clone() })
+}
+
+/// The form that the native side compares: `cmd+ctrl+alt+shift+key`.
+pub fn Chord.name(c: Chord) -> str {
+    let s = ""
+    if c.cmd { s.push("cmd+") }
+    if c.ctrl { s.push("ctrl+") }
+    if c.alt { s.push("alt+") }
+    if c.shift { s.push("shift+") }
+    s.push(c.key)
+    s
+}
+
+pub fn Binds.action(b: Binds, c: Chord) -> Option<Action> {
+    for k in b.keys { if k.chord == c { return .Some(k.action) } }
+    .None
+}
+
+/// `gh xyz` -> `https://github.com/xyz`. A word alone opens the site root.
+pub fn Binds.expand(b: Binds, input: str) -> Option<str> {
+    let text = input.trim()
+    let (word, rest) = match (try text.split_once(" ")) {
+        .Ok(p) => (p.before.clone(), p.after.trim())
+        .Err(_) => (text.clone(), "")
+    }
+    for w in b.words { if w.word == word { return fill(w.url, rest) } }
+    .None
+}
+
+pub fn Binds.search(b: Binds, text: str) -> str { b.expand("? $text") ?? "about:blank" }
+
+priv fn fill(url: str, rest: str) -> Option<str> {
+    let slot = url.contains("{}") || url.contains("{q}")
+    if rest.is_empty() { return .Some(if slot { site_root(url) } else { url.clone() }) }
+    if !slot { return .None }
+    let path = ""
+    std.enc.push_percent(mut path, rest, .Path)
+    let q = ""
+    std.enc.push_percent(mut q, rest, .Component)
+    .Some(url.replace("{}", path).replace("{q}", q))
+}
+
+/// `https://a.b/c?d` -> `https://a.b`.
+priv fn site_root(url: str) -> str {
+    let host = (url.find("://") ?? 0) + 3
+    let end = url.find_from("/", host) ?? url.len()
+    url[0..end].clone()
+}
