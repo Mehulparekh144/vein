@@ -170,14 +170,17 @@ priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let inset = if s.b.tabs[i].place is .Group { .. } { 14.0 } else { 0.0 }
     let over = v.hover_within(v.scope_id().child("t$id"))
     let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if on { 0.0 } else { 0.07 })), pressed_bg: .Some(l.fill(if on { 0.0 } else { 0.12 })), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
-    v.row("t$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 10.0 + inset, top: 0.0, right: 3.0, bottom: 0.0 } }) { mut v =>
+    // A page in the background that asks for something, or a page without sound.
+    let mark = if s.live.questions.find_index({ q => q.tab == id }) is .Some(q) { s.live.questions[q].about().1 } else if s.live.page_ix(id) is .Some(p) { if s.live.pages[p].muted { "speaker.slash.fill" } else { "" } } else { "" }
+    v.row("t$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 10.0 + inset, top: 0.0, right: if over || mark.is_empty() { 3.0 } else { 9.0 }, bottom: 0.0 } }) { mut v =>
         v.on_click(.Show { id })
         v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
         if s.holds(.Tab { id }) { return }
         site_icon(s, l, mut v, s.b.tabs[i].url, s.busy.contains(id), 16.0, 1.0)
         let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if on { MAIN } else { BODY })) })
-        let room = IN - 10.0 - inset - 16.0 - 9.0 - (if over { 36.0 } else { 10.0 })
+        let room = IN - 10.0 - inset - 16.0 - 9.0 - (if over { 36.0 } else { 10.0 }) - (if mark.is_empty() { 0.0 } else { 25.0 })
         v.text_box("title", fit(mut v, s.b.tabs[i].title, font(13.0), room), .Fill, .Hug, text)
+        if !mark.is_empty() { symbol(mut v, "mark", mark, 16.0, 11.0, if mark.starts_with("speaker") { l.ink(DIM) } else { l.accent }) }
         if over { icon_button(mut v, l, "close", "xmark", "Close the tab", true, .Close { id }) }
     }
     more(mut v, .Tab { id })
@@ -213,8 +216,10 @@ priv fn chevron(mut c: ui.canvas.Ctx, turn: f32, ink: ui.Color) {
 
 priv fn footer(s: App, l: Look, mut v: ui.View<Msg>) {
     let n = s.b.spaces.len()
-    v.row("foot", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center, justify: .Center }) { mut v =>
-        let w = std.num.min(28.0, (IN - 40.0) / n.to_f32() - 2.0)
+    v.row("foot", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center }) { mut v =>
+        if s.live.downloads.is_empty() { v.spacer("files", .Fixed { pt: 28.0 }, .Hug) } else { shelf_button(s, l, mut v) }
+        v.spacer("a", .Fill, .Hug)
+        let w = std.num.min(28.0, (IN - 68.0) / n.to_f32() - 2.0)
         for i in 0..n {
             let on = s.b.spaces[i].id == s.b.space
             let a = Look.of(s.bits, s.b.spaces[i].hue).accent
@@ -226,6 +231,7 @@ priv fn footer(s: App, l: Look, mut v: ui.View<Msg>) {
             }
             more(mut v, .Space { id: s.b.spaces[i].id })
         }
+        v.spacer("b", .Fill, .Hug)
         icon_button(mut v, l, "add", "plus", "New space", true, .Do { action: .NewSpace })
     }
 }

@@ -79,6 +79,10 @@ pub struct App {
     /// Counts the changes of the sidebar without motion.
     pub cuts: u64 = 0
     pub swipe: Swipe = Swipe {}
+    pub note: Option<Note> = .None
+    pub notes: u64 = 0
+    /// The list of downloads is open.
+    pub shelf: bool = false
     /// Tabs that load now.
     pub busy: Set<u64>
     pub live: Live
@@ -100,7 +104,7 @@ pub struct App {
 pub enum Msg {
     Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Fold { id: u64 }, Space { id: u64 }
     Drag { row: Row, ev: ui.DragEvent }, Menu { of: Of }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
-    Peek { on: bool }, Swipe { dx: f32, at: u64 }
+    Peek { on: bool }, Swipe { dx: f32, at: u64 }, Quiet { n: u64 }, Shelf { open: bool }
     Live { msg: LiveMsg }
 }
 
@@ -171,6 +175,8 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
             let way = s.swipe.add(dx, at)
             if way != 0 { s.run(if way > 0 { .NextSpace } else { .PreviousSpace }, mut c) }
         }
+        .Quiet { n } => if s.note is .Some(x) { if x.n == n { s.note = .None } }
+        .Shelf { open } => s.open_shelf(open)
         .Live { msg } => s.live_msg(move msg, mut c)
     }
 }
@@ -289,7 +295,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .Reload => Web.nav(id, 2)
         .Back => Web.nav(id, 0)
         .Forward => Web.nav(id, 1)
-        .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url) }
+        .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
         .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
         _ => s.run_page(a, id, mut c)
@@ -337,7 +343,11 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         4 => if Chord.parse(text) is .Some(k) { if s.binds.action(k) is .Some(a) { s.run(a, mut c) } }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.b.open(url, url); s.sync(); s.touch(mut c) }
-        25 => s.live.download(ev, text)
+        25 => {
+            let was: Option<DownloadState> = if s.live.downloads.find_index({ d => d.id == ev.tab }) is .Some(i) { .Some(s.live.downloads[i].state) } else { .None }
+            s.live.download(ev, text)
+            s.tell_download(ev.tab, was, mut c)
+        }
         // The page closed itself with `window.close()`.
         7 => s.bits = ev.flag
         8 => { let _ = s.icons.remove(text); s.want.push(text.clone()) }
