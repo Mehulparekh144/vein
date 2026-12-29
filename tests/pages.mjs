@@ -488,6 +488,28 @@ const checks = {
     await sheet(/^$/);
   },
 
+  async "trust: dialog of a tab that is not on the screen"() {
+    const id = await open("/words");
+    await js("/words", `setTimeout(() => (document.title = "T " + prompt("Password?")), 700); 0`);
+    await open("/words2");
+    await sleep(1200);
+    await sheet(/^$/);
+    await send("key ctrl+tab");
+    await sheet(/Password\?/);
+    await send("text x", "key return");
+    await event(1, id, 0, "T x");
+    // A tab that waits like this closes without an answer.
+    await js("/words", `setTimeout(() => { for (;;) alert("again"); }, 700); 0`);
+    await send("key ctrl+tab");
+    await sleep(1200);
+    await sheet(/^$/);
+    // The two tabs are the only ones. A middle click in the list closes the first.
+    await send(`mclick 100 ${141 + 36 * session().tabs.findIndex((t) => t.id === Number(id))}`);
+    await until("the tab closed", () => !session().tabs.some((t) => t.id === Number(id)));
+    await sheet(/^$/);
+    await send("key cmd+w");
+  },
+
   async "private pages"() {
     const stored = `document.cookie + " " + localStorage.x`;
     await send(`show 9001 1 ${site}/icon`, `show 9002 1 ${site}/hush`);

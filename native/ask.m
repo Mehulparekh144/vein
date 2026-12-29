@@ -61,6 +61,23 @@ static int CEF_CALLBACK on_media(cef_permission_handler_t *s, cef_browser_t *b, 
     return 1;
 }
 
+static NSString *kind(uint32_t want) {
+    switch (want) {
+        case CEF_PERMISSION_TYPE_GEOLOCATION: return @"location";
+        case CEF_PERMISSION_TYPE_NOTIFICATIONS: return @"notifications";
+        case CEF_PERMISSION_TYPE_CLIPBOARD: return @"clipboard";
+        case CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS: return @"downloads";
+        case CEF_PERMISSION_TYPE_LOCAL_NETWORK: return @"network";
+        case CEF_PERMISSION_TYPE_LOOPBACK_NETWORK: return @"this mac";
+        case CEF_PERMISSION_TYPE_FILE_SYSTEM_ACCESS: return @"files";
+        case CEF_PERMISSION_TYPE_STORAGE_ACCESS: case CEF_PERMISSION_TYPE_TOP_LEVEL_STORAGE_ACCESS: return @"cookies";
+        case CEF_PERMISSION_TYPE_KEYBOARD_LOCK: return @"keys";
+        case CEF_PERMISSION_TYPE_POINTER_LOCK: return @"pointer";
+        case CEF_PERMISSION_TYPE_WINDOW_MANAGEMENT: return @"windows";
+        default: return @"other";
+    }
+}
+
 static int CEF_CALLBACK on_prompt(cef_permission_handler_t *s, cef_browser_t *b, uint64_t prompt, const cef_string_t *origin, uint32_t want, cef_permission_prompt_callback_t *cb) {
     Ask *a = [Ask new];
     a.tab = tab_of(b);
@@ -68,9 +85,7 @@ static int CEF_CALLBACK on_prompt(cef_permission_handler_t *s, cef_browser_t *b,
     a.prompt = prompt;
     a.other = cb;
     int shown = a.tab != 0;
-    if (shown) ask(a, b, want == CEF_PERMISSION_TYPE_GEOLOCATION ? @"location" : want == CEF_PERMISSION_TYPE_NOTIFICATIONS ? @"notifications"
-                       : want == CEF_PERMISSION_TYPE_CLIPBOARD ? @"clipboard" : want == CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS ? @"downloads" : @"other");
-    else REL(cb);
+    if (shown) ask(a, b, kind(want)); else REL(cb);
     REL(b);
     return shown;
 }

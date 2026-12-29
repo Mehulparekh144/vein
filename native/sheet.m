@@ -5,19 +5,42 @@
 static NSMutableDictionary<NSNumber *, NSAlert *> *g_sheets; // by CEF identifier
 static NSMutableSet<NSNumber *> *g_tried;                    // pages that got a password since they last opened
 
+static NSMutableDictionary<NSNumber *, NSArray *> *g_held;   // by CEF identifier: how a sheet of a hidden tab opens, and how it ends
+
 static void end(int page) {
     NSWindow *w = g_sheets[@(page)].window;
     [w.sheetParent endSheet:w returnCode:NSModalResponseCancel];
+    void (^done)(bool) = g_held[@(page)][1];
+    if (!done) return;
+    [g_held removeObjectForKey:@(page)];
+    [g_sheets removeObjectForKey:@(page)];
+    done(false);
+}
+
+void sheet_shown(int page) {
+    dispatch_block_t begin = g_held[@(page)][0];
+    [g_held removeObjectForKey:@(page)];
+    if (begin) begin();
+}
+
+bool sheet_waits(int page) { return g_held[@(page)] != nil; }
+
+/// The site for the title of a sheet. A frame can ask from a `data:` page, which has no site.
+static NSString *who(cef_browser_t *b, NSString *origin) {
+    if ([origin hasPrefix:@"blob:"]) origin = [origin substringFromIndex:5];
+    cef_frame_t *f = b->get_main_frame(b);
+    NSString *host = [NSURL URLWithString:origin].host, *page = f ? [NSURL URLWithString:take(f->get_url(f))].host : nil;
+    REL(f);
+    return host.length ? host : !page.length ? @"This page" : origin ? [@"A frame in " stringByAppendingString:page] : page;
 }
 
 /// Shows a sheet on the window of the page. `done` gets false for "Cancel", and when the page goes away.
-static void show(cef_browser_t *b, NSAlert *a, NSView *first, void (^done)(bool ok)) {
-    if (!g_sheets) g_sheets = [NSMutableDictionary new];
+/// A page in a hidden tab waits: its sheet would take the keys that the user types in another page. `now` = the user closes that tab.
+static void show(cef_browser_t *b, NSAlert *a, NSView *first, bool now, void (^done)(bool ok)) {
+    if (!g_sheets) { g_sheets = [NSMutableDictionary new]; g_held = [NSMutableDictionary new]; }
     int page = b->get_identifier(b);
     end(page);
-    cef_browser_host_t *h = b->get_host(b);
-    NSWindow *w = ((__bridge NSView *)h->get_window_handle(h)).window;
-    REL(h);
+    NSWindow *w = window_of(b);
     if (!w) { done(false); return; }
     if (a.buttons.count > 1) a.buttons[1].keyEquivalent = @"\e";
     // A page that asks again and again must not keep the user from "Quit".
@@ -25,10 +48,13 @@ static void show(cef_browser_t *b, NSAlert *a, NSView *first, void (^done)(bool 
     [a layout];
     if (first) a.window.initialFirstResponder = first;
     g_sheets[@(page)] = a;
-    [a beginSheetModalForWindow:w completionHandler:^(NSModalResponse r) {
-        if (g_sheets[@(page)] == a) [g_sheets removeObjectForKey:@(page)];
-        done(r == NSAlertFirstButtonReturn);
-    }];
+    dispatch_block_t begin = ^{
+        [a beginSheetModalForWindow:w completionHandler:^(NSModalResponse r) {
+            if (g_sheets[@(page)] == a) [g_sheets removeObjectForKey:@(page)];
+            done(r == NSAlertFirstButtonReturn);
+        }];
+    };
+    if (is_hidden(b) && !now) g_held[@(page)] = @[begin, done]; else begin();
 }
 
 /// The page went away: its sheet closes.
@@ -37,24 +63,27 @@ void sheet_drop(int page) { [g_tried removeObject:@(page)]; end(page); }
 static NSString *cut(NSString *s, NSUInteger n) { return s.length > n ? [[s substringToIndex:n] stringByAppendingString:@"…"] : s; }
 
 /// Asks to open a link for another app, for example mailto:. A page can send it without a click. False = Chromium opens the address.
-bool ask_app(cef_browser_t *b, NSString *address) {
+bool ask_app(cef_browser_t *b, NSString *address, bool click) {
     NSURL *url = [NSURL URLWithString:address];
     if (!url.scheme || [url.scheme hasPrefix:@"chrome"]
         || [@[@"http", @"https", @"file", @"about", @"data", @"blob", @"javascript", @"view-source", @"devtools", @"filesystem"] containsObject:url.scheme]) return false;
     NSURL *app = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url];
-    if (!app || is_gone(b) || g_sheets[@(b->get_identifier(b))]) return true;
+    if (!app || is_gone(b) || is_hidden(b) || g_sheets[@(b->get_identifier(b))]) return true;
     NSAlert *a = [NSAlert new];
     a.messageText = [NSString stringWithFormat:@"Open this link in %@?", app.URLByDeletingPathExtension.lastPathComponent];
-    a.informativeText = cut(address, 200);
+    a.informativeText = [NSString stringWithFormat:@"%@ asks for this.\n%@", who(b, nil), cut(address, 200)];
     [a addButtonWithTitle:@"Open"];
+    // The user can type at the moment when the question comes.
+    if (!click) a.buttons[0].keyEquivalent = @"";
     [a addButtonWithTitle:@"Cancel"];
-    show(b, a, nil, ^(bool ok) { if (ok) [NSWorkspace.sharedWorkspace openURL:url]; });
+    show(b, a, nil, false, ^(bool ok) { if (ok) [NSWorkspace.sharedWorkspace openURL:url]; });
     return true;
 }
 
 // ---- Sign in
 
 static void sign_in(cef_browser_t *b, bool proxy, NSString *host, NSString *realm, bool open, cef_auth_callback_t *cb) {
+    if (is_gone(b)) { cb->cancel(cb); REL(cb); return; }
     if (!g_tried) g_tried = [NSMutableSet new];
     NSNumber *page = @(b->get_identifier(b));
     NSAlert *a = [NSAlert new];
@@ -76,7 +105,7 @@ static void sign_in(cef_browser_t *b, bool proxy, NSString *host, NSString *real
     [a.accessoryView addSubview:word];
     [a addButtonWithTitle:@"Sign In"];
     [a addButtonWithTitle:@"Cancel"];
-    show(b, a, name, ^(bool ok) {
+    show(b, a, name, false, ^(bool ok) {
         if (ok) {
             [g_tried addObject:page];
             NSData *n = utf16(name.stringValue), *w = utf16(word.stringValue);
@@ -107,14 +136,14 @@ static int CEF_CALLBACK on_dialog(cef_jsdialog_handler_t *s, cef_browser_t *b, c
                                   const cef_string_t *text, const cef_string_t *preset, cef_jsdialog_callback_t *cb, int *quiet) {
     if ((*quiet = is_gone(b))) { REL(cb); REL(b); return 0; }
     NSAlert *a = [NSAlert new];
-    a.messageText = [([NSURL URLWithString:str(origin)].host ?: @"This page") stringByAppendingString:@" says"];
+    a.messageText = [who(b, str(origin)) stringByAppendingString:@" says"];
     a.informativeText = cut(str(text), 1000);
     NSTextField *field = type == JSDIALOGTYPE_PROMPT ? [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 230, 24)] : nil;
     field.stringValue = str(preset);
     a.accessoryView = field;
     [a addButtonWithTitle:@"OK"];
     if (type != JSDIALOGTYPE_ALERT) [a addButtonWithTitle:@"Cancel"];
-    show(b, a, field, ^(bool ok) {
+    show(b, a, field, false, ^(bool ok) {
         NSData *d = utf16(field.stringValue ?: @"");
         cef_string_t answer = cstr(d);
         cb->cont(cb, ok, &answer);
@@ -138,7 +167,7 @@ static int CEF_CALLBACK on_leave(cef_jsdialog_handler_t *s, cef_browser_t *b, co
         REL(e); REL(h);
         [a addButtonWithTitle:reload ? @"Reload" : @"Leave"];
         [a addButtonWithTitle:@"Stay"];
-        show(b, a, nil, done);
+        show(b, a, nil, true, done);
     }
     REL(b);
     return 1;

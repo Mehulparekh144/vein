@@ -32,11 +32,38 @@ pub fn App.open_shelf(mut s: App, open: bool) needs { Web } {
     Web.focus(if s.shelf || s.b.active() is .None { 0 } else { 1 })
 }
 
+/// The question that the user sees.
+priv fn App.asked(s: App) -> Option<u64> {
+    let tab = s.b.active() ?? 0
+    s.live.questions.find_index({ q => q.tab == tab })
+}
+
+/// What is in one place on the screen, and since when. 0 = nothing.
+@derive(Copy)
+pub struct Seen { pub id: u64 = 0, pub since: u64 = 0 }
+
+priv fn Seen.set(mut x: Seen, id: u64, now: u64) { if x.id != id { x = Seen { id, since: now } } }
+
+/// Remembers when the question and the notice came.
+pub fn App.watch(mut s: App, now: u64) {
+    s.question.set(if s.asked() is .Some(i) { s.live.questions[i].id.to_u64() } else { 0 }, now)
+    s.notice.set(if s.note is .Some(n) { n.n } else { 0 }, now)
+}
+
+/// A page can ask at the moment when the user clicks in it. Such a click is not an answer.
+pub fn App.stolen(s: App, m: Msg, now: u64) -> bool {
+    let from = match m {
+        .Live { msg: .Answer { .. } } => s.question.since
+        .Live { msg: .Download { act: .Open, .. } } if s.note is .Some(_) => s.notice.since
+        _ => return false
+    }
+    now - from < 500_000_000
+}
+
 /// `left` is the left edge of the page.
 pub fn panels(s: App, l: Look, left: f32, mut v: ui.View<Msg>) {
     let clear = v.style(ui.Style { overlay: true, blocks_input: false })
-    let tab = s.b.active() ?? 0
-    if s.live.questions.find_index({ q => q.tab == tab }) is .Some(i) {
+    if s.asked() is .Some(i) {
         v.col("ask", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: left + 12.0, top: EDGE + 12.0, right: 0.0, bottom: 0.0 } }) { mut v => question(s.live.questions[i], l, mut v) }
     }
     if s.note is .Some(n) {
@@ -75,6 +102,10 @@ pub fn Question.about(q: Question) -> (str, str) {
         "camera and microphone" => ("wants to use your camera and microphone", "video.fill"), "screen" => ("wants to see your screen", "display")
         "location" => ("wants to know your location", "location.fill"), "notifications" => ("wants to send you notifications", "bell.fill")
         "clipboard" => ("wants to read your clipboard", "doc.on.clipboard"), "downloads" => ("wants to download more files", "arrow.down.circle.fill")
+        "network" => ("wants to reach the devices on your network", "network"), "this mac" => ("wants to reach the apps on this Mac", "desktopcomputer")
+        "files" => ("wants to change files on this Mac", "folder.fill"), "cookies" => ("wants to use its cookies in this page", "person.crop.circle.fill")
+        "keys" => ("wants to take all keys that you press", "keyboard.fill"), "pointer" => ("wants to hide and hold your pointer", "cursorarrow")
+        "windows" => ("wants to put windows on your screens", "macwindow.on.rectangle")
         _ => ("wants to use a protected function", "lock.fill")
     }
 }

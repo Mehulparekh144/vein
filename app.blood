@@ -95,6 +95,8 @@ pub struct App {
     pub list: Scroll = Scroll {}
     pub note: Option<Note> = .None
     pub notes: u64 = 0
+    pub question: Seen = Seen {}
+    pub notice: Seen = Seen {}
     /// The list of downloads is open.
     pub shelf: bool = false
     /// The part of the settings that is open.
@@ -177,6 +179,12 @@ pub fn App.touch(mut s: App, mut c: ui.Cmds<Msg>) {
 }
 
 pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    if !s.stolen(m, now) { s.take(move m, mut c) }
+    s.watch(now)
+}
+
+priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
     match move m {
         .Web => s.drain(mut c)
         .Save => s.save()
