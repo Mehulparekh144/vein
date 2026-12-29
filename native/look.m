@@ -33,9 +33,9 @@ void vein_appearance(uint32_t mode) {
     NSApp.appearance = mode == 0 ? nil : [NSAppearance appearanceNamed:mode == 1 ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
 }
 
-int32_t vein_mark(uint8_t *px, size_t n) {
+int32_t vein_picture(const uint8_t *name, size_t len, uint8_t *px, size_t n) {
     POOL;
-    NSData *d = [NSData dataWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"mark" withExtension:@"rgba"]];
+    NSData *d = [NSData dataWithContentsOfFile:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:utf8(name, len)]];
     if (d.length != n) return 0;
     [d getBytes:px length:n];
     return 1;

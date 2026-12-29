@@ -50,18 +50,66 @@ pub fn command_bar(s: App, bar: Bar, l: Look, mut v: ui.View<Msg>) {
             let panel = v.style(l.sheet())
             v.col("panel", ui.Box { style: panel, w: .Fixed { pt: at.w }, h: .Fixed { pt: at.h } }) { mut v =>
                 v.describe_dialog()
-                v.row("top", ui.Box { w: .Fill, h: .Fixed { pt: FIELD }, gap: 4.0, align: .Center, pad: ui.Insets { left: 20.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
-                    symbol(mut v, "i", bar.ask.icon(), 22.0, 17.0, l.ink(DIM))
-                    let field = v.style(ui.Style { font: ui.Font.sized(19.0, ui.FACE_REGULAR), bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), color: .Some(l.typed(bar.field)), pad: ui.Insets.xy(8.0, 8.0), caret_ink: .Some(l.accent) })
-                    v.text_field("field", bar.ask.prompt(), bar.field, ui.FieldSpec { h: .Fixed { pt: 46.0 }, font: .Some(ui.Font.sized(19.0, ui.FACE_REGULAR)), style: field }) { move change => .Typed { change: move change } }
-                    v.on_key(.Down, NO_MODS, .Move { down: true })
-                    v.on_key(.Up, NO_MODS, .Move { down: false })
-                    v.on_key(.Enter, NO_MODS, .Enter)
-                    v.on_key(.Escape, NO_MODS, .Dismiss)
+                v.stack("top", ui.Box { w: .Fill, h: .Fixed { pt: FIELD } }) { mut v =>
+                    let lit = v.spring("lit", if bar.lit { 1.0 } else { 0.0 }, motion.MORPH)
+                    let run = v.spring("run", if bar.lit { 1.0 } else { 0.0 }, motion.REFLOW)
+                    let c = s.colors(l, bar.word)
+                    let shape = BAR_RADIUS * (if bar.hits.is_empty() { 1.0 } else { 0.0 })
+                    if lit > 0.004 { strip(mut v, "wash", c, at.w, FIELD, (if l.dark { 0.2 } else { 0.16 }) * std.num.min(lit, 1.0), (BAR_RADIUS, shape)) }
+                    v.row("row", ui.Box { w: .Fill, h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets { left: 20.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+                        mark(s, bar, l, lit, mut v)
+                        let field = v.style(ui.Style { font: ui.Font.sized(19.0, ui.FACE_REGULAR), bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), color: .Some(l.typed(bar.field)), pad: ui.Insets.xy(8.0, 8.0), caret_ink: .Some(if bar.lit { c[0] } else { l.accent }) })
+                        v.text_field("field", bar.ask.prompt(), bar.field, ui.FieldSpec { h: .Fixed { pt: 46.0 }, font: .Some(ui.Font.sized(19.0, ui.FACE_REGULAR)), style: field }) { move change => .Typed { change: move change } }
+                        v.on_key(.Down, NO_MODS, .Move { down: true })
+                        v.on_key(.Up, NO_MODS, .Move { down: false })
+                        v.on_key(.Enter, NO_MODS, .Enter)
+                        v.on_key(.Escape, NO_MODS, .Dismiss)
+                    }
+                    if run > 0.004 {
+                        // The line runs from the icon to the other end.
+                        let over = v.style(ui.Style { overlay: true, blocks_input: false })
+                        v.col("line", ui.Box { w: .Fill, h: .Fill, justify: .End, style: over }) { mut v => strip(mut v, "colors", c, at.w * run, 1.5, 1.0, (0.0, 0.0)) }
+                    }
                 }
                 if !bar.hits.is_empty() { hits(s, bar, l, at.w, mut v) }
             }
         }
+    }
+}
+
+/// The icon of the bar. A quick word turns it into the icon of its site.
+priv fn mark(s: App, bar: Bar, l: Look, lit: f32, mut v: ui.View<Msg>) {
+    let on = std.num.min(lit, 1.0)
+    v.stack("i", ui.Box { w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 } }) { mut v =>
+        if on < 0.996 {
+            let st = v.style(ui.Style { opacity: 1.0 - on, scale: 1.0 - 0.5 * on, rotation: 0.8 * on, group_opacity: true })
+            v.col("ask", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: st }) { mut v => symbol(mut v, "i", bar.ask.icon(), 22.0, 17.0, l.ink(DIM)) }
+        }
+        if on > 0.004 {
+            let st = v.style(ui.Style { opacity: on, scale: 0.4 + 0.6 * lit, group_opacity: true })
+            v.col("site", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: st }) { mut v => site_icon(s, l, mut v, bar.word, false, 22.0, 1.0) }
+        }
+    }
+}
+
+/// The colors of a site icon. A gray icon gives ink, and a site without an icon gives the color of the space.
+pub fn App.colors(s: App, l: Look, url: str) -> [ui.Color; 4] {
+    let out = [l.accent, l.accent, l.accent, l.accent]
+    if s.icons.lookup(site(url)) is .Some(i) {
+        if !i.id.is_none() { for k in 0..4 { out[k] = if i.colors[k] == 0 { l.ink(DIM) } else { ui.Color.from_rgb(i.colors[k], 1.0) } } }
+    }
+    out
+}
+
+/// Four colors that flow into each other. `round` = the radius of the upper and the lower corners.
+priv fn strip(mut v: ui.View<Msg>, key: str, c: [ui.Color; 4], w: f32, h: f32, a: f32, round: (f32, f32)) {
+    v.row(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
+        for i in 0..3 {
+            let corners = ui.CornerRadii { tl: if i == 0 { round.0 } else { 0.0 }, bl: if i == 0 { round.1 } else { 0.0 }, tr: if i == 2 { round.0 } else { 0.0 }, br: if i == 2 { round.1 } else { 0.0 } }
+            let st = v.style(ui.Style { gradient: .Some(ui.Gradient { from: c[i].with_alpha(a), to: c[i + 1].with_alpha(a) }), radii: .Some(corners) })
+            v.rect("c$i", ui.Box { w: .Fill, h: .Fill, style: st })
+        }
+        v.decorative()
     }
 }
 

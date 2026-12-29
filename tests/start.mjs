@@ -22,32 +22,45 @@ const line = async (re) => { for (let i = 0; i < 400; i++) { if (re.test(out.sli
 /// The window is not on the screen, so it draws only when an event comes.
 const settle = async () => { for (let i = 0; i < 12; i++) await send(`move 760 ${30 + (i % 2)}`); };
 const shot = async (name) => { if (process.env.SHOTS) { await settle(); await send(`shot ${process.env.SHOTS}-${name}.png`); await sleep(400); } };
-/// The brightest pixel of a box in the window, in points. sips makes a file without compression from the picture.
-const brightest = async (x, y, w, h) => {
+/// The pixels of a box in the window, in points. sips makes a file without compression from the picture.
+const pixels = async (x, y, w, h) => {
   const png = join(home, "shot.png"), bmp = join(home, "shot.bmp");
   await send(`shot ${png}`);
   await sleep(400);
   execFileSync("sips", ["-s", "format", "bmp", png, "--out", bmp], { stdio: "ignore" });
   const b = readFileSync(bmp), start = b.readUInt32LE(10), width = b.readInt32LE(18), height = b.readInt32LE(22), px = b.readUInt16LE(28) / 8;
   const scale = width / 1280, row = Math.ceil((width * px) / 4) * 4;
-  let max = 0;
+  const list = [];
   for (let j = y * scale; j < (y + h) * scale; j++) for (let i = x * scale; i < (x + w) * scale; i++) {
     const at = start + (height > 0 ? height - 1 - j : j) * row + i * px;
-    max = Math.max(max, Math.min(b[at], b[at + 1], b[at + 2]));
+    list.push([b[at + 2], b[at + 1], b[at]]);
   }
-  return max;
+  return list;
 };
 
 try {
   await line(/^ready/m);
   // The logo is white. It must be there without a move of the mouse.
   await sleep(500);
-  const logo = await brightest(735, 240, 50, 70);
+  const logo = Math.max(...(await pixels(735, 240, 50, 70)).map((c) => Math.min(...c)));
   assert.ok(logo > 240, `no logo on the first screen: ${logo}`);
   if (process.env.LOOK) await send(`look ${process.env.LOOK}`);
   await sleep(500);
   await settle();
   await shot("fresh");
+  // A quick word gives the bar the colors of its site: a line from blue to red below the text.
+  const line_of = async (word) => {
+    await send("key cmd+t", `text ${word}`);
+    for (let i = 0; i < 3; i++) await settle();
+    await shot(`word-${word}`);
+    const strong = async (x) => (await pixels(x, 184, 4, 8)).sort((a, b) => Math.max(...b) - Math.min(...b) - Math.max(...a) + Math.min(...a))[0];
+    const ends = [await strong(310), await strong(966)];
+    await send("key escape");
+    await settle();
+    return ends.map(([r, g, b]) => (b - r > 90 ? "blue" : r - b > 90 ? "red" : "none")).join();
+  };
+  assert.equal(await line_of("google"), "blue,red");
+  assert.equal(await line_of("googled"), "none,none");
   // The first row opens the command bar.
   await send("click 760 440", `text http://127.0.0.1:${web.address().port}/`, "key return");
   await line(/^event 1 \d+ 0 T go/m);

@@ -62,7 +62,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
 
 priv fn load_mark(mut s: App, mut w: ui.Window) needs { Web, ui.WindowHost } {
     let px = Vec.filled<u8>(256 * 256 * 4, 0)
-    if Web.mark(mut px) != 0 { s.mark = w.upload_image(px, 256, 256) }
+    if Web.picture("mark.rgba", mut px) != 0 { s.mark = w.upload_image(px, 256, 256) }
 }
 
 /// Where a part of the window is now.

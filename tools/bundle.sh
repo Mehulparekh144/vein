@@ -12,7 +12,7 @@ VERSION=$(sed -n 's/^ *version: "\(.*\)"$/\1/p' package.blood)
 rm -rf "$APP" && mkdir -p "$C/MacOS" "$F" "$C/Resources"
 blood --frozen build --release vein.main -o ./build/vein-bin
 mv build/vein-bin "$C/MacOS/Vein"
-cp assets/Vein.icns assets/mark.png assets/mark.rgba assets/block.txt "$C/Resources/"
+cp -R assets/Vein.icns assets/mark.png assets/mark.rgba assets/block.txt assets/icons "$C/Resources/"
 cp vendor/cef/CREDITS.html "$C/Resources/Licenses.html"
 cp vendor/cef/LICENSE.txt "$C/Resources/CEF-license.txt"
 cp -Rc "vendor/cef/Release/$FW" "$F/"
