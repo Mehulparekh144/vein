@@ -1,0 +1,46 @@
+namespace vein
+
+test "typed addresses" {
+    assert to_url("github.com/x") == .Some("https://github.com/x")
+    assert to_url("localhost:3000") == .Some("http://localhost:3000")
+    assert to_url("127.0.0.1:80/a") == .Some("http://127.0.0.1:80/a")
+    assert to_url("http://a") == .Some("http://a")
+    for s in ["blood", "a b.com", "javascript:alert(1)", "me@x.com:pw", "3.14", "a..b", "https://", "x."] {
+        assert to_url(s) is .None
+    }
+}
+
+test "ranking" {
+    let b = Browser.new()
+    let gh = b.open("https://github.com/", "GitHub")
+    let _ = b.open("https://news.ycombinator.com/", "Hacker News")
+    let past: Vec<Visit> = []
+    visit(mut past, "https://www.figma.com/files", "Figma", 1)
+    visit(mut past, "https://github.com/", "GitHub", 2)
+    visit(mut past, "https://a.com/", "About gitlab", 3)
+    let binds = Binds.load("")
+
+    // A site name start wins, then the search. The open tab hides its history row.
+    let h = suggest(b, past, binds, "git")
+    assert h[0].act == (Act.Show { tab: gh })
+    assert h[1].act == (Act.Go { url: "https://www.google.com/search?q=git" })
+    assert h[2].title == "About gitlab" && h.len() == 3
+    assert suggest(b, past, binds, "FIG")[0].act == (Act.Go { url: "https://www.figma.com/files" })
+    assert suggest(b, past, binds, "gh xyz")[0].act == (Act.Go { url: "https://github.com/xyz" })
+    assert suggest(b, past, binds, "x.dev")[0].act == (Act.Go { url: "https://x.dev" })
+    assert suggest(b, past, binds, "delete sp")[1].act == (Act.Run { action: .DeleteSpace })
+    // "News" is only in a title, so Enter searches.
+    assert suggest(b, past, binds, "news hacker")[0].title == "Search for news hacker"
+    // Empty text lists the other tabs.
+    assert suggest(b, past, binds, " ").len() == 1
+}
+
+test "history merges the same page and drops the oldest" {
+    let past: Vec<Visit> = []
+    visit(mut past, "https://a", "", 1)
+    visit(mut past, "https://a", "A", 2)
+    visit(mut past, "chrome://version", "v", 3)
+    assert past.len() == 1 && past[0].count == 2 && past[0].title == "A"
+    for i in 0..MAX_VISITS { visit(mut past, "https://p/$i", "p", 10 + i) }
+    assert past.len() == MAX_VISITS && past[0].url != "https://a"
+}
