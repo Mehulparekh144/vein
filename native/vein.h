@@ -20,7 +20,7 @@ static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 #define BASE(T) {sizeof(T), ref_add, ref_no, ref_no, ref_yes}
 
 enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_ACTION = 40, EV_PICK, EV_URL, EV_CHORD };
-enum { FROM_PRIVATE = 2 }; // EV_OPEN and EV_SEARCH. EV_OPEN also has 1 = in the background.
+enum { FROM_PRIVATE = 2 }; // EV_OPEN and EV_SEARCH. EV_OPEN also has 1 = in the background, and from bit 2 the CEF identifier of a page that waits for `vein_adopt`.
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent. EV_SEARCH: the selected text.
 
@@ -66,6 +66,7 @@ bool is_private(cef_browser_t *b); // true for its popups too
 bool is_gone(cef_browser_t *b);    // The tab is closed. Its page can still wait for a download, and nobody answers its questions.
 void vein_drop(uint64_t tab);
 void load_page(cef_browser_t *b, NSString *url);
+void page_unused(int ident); // the address of the page is only a file
 void page_done(int ident); // closes a page that waited for its downloads
 cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The caller releases it.
 cef_browser_host_t *shown_host(void);      // The page on screen, same rules.
@@ -93,6 +94,7 @@ int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const ce
                             const cef_string_t *realm, const cef_string_t *scheme, cef_auth_callback_t *cb);
 cef_jsdialog_handler_t *CEF_CALLBACK get_dialog(cef_client_t *s);
 void sheet_drop(int page);
+bool ask_app(cef_browser_t *b, NSString *address); // true = the address is for another app
 
 // block.m
 enum { EV_BLOCKED = 29 }; // how many requests of the page Vein stopped

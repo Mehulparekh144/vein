@@ -14,11 +14,12 @@
 
 static NSMutableDictionary<NSNumber *, Page *> *g_pages; // by tab
 static NSMutableDictionary<NSNumber *, Page *> *g_dying; // by CEF identifier, from the moment that the tab does not need it
-static NSMutableDictionary<NSNumber *, Page *> *g_popups; // by CEF identifier. They have a window of their own.
+static NSMutableDictionary<NSNumber *, Page *> *g_popups; // by CEF identifier. They have a window of their own, or wait for a tab.
 static uint64_t g_shown, g_creating;
 static int32_t g_typing;        // 1 = the page got the keyboard last, 0 = the Blood UI
 static cef_browser_t *g_full;   // The page in full screen. One at a time.
 static __weak NSWindow *g_wide; // The window that Vein made full screen for it.
+static NSString *g_opening;     // The address of the last tab that a script opened. The page itself knows it later.
 static cef_request_context_t *g_private; // The private pages share it. It has no folder, so nothing goes to the disk.
 int g_live;
 
@@ -54,12 +55,12 @@ __attribute__((constructor)) static void start(void) {
     }];
 }
 
-// 0 = a popup window. A page that is still in `p_create` is not in `g_pages` yet.
-uint64_t tab_of(cef_browser_t *b) {
-    int ident = b->get_identifier(b);
+static uint64_t tab_with(int ident) {
     for (NSNumber *k in g_pages) if (g_pages[k].ident == ident) return k.unsignedLongLongValue;
-    return b->is_popup(b) ? 0 : g_creating;
+    return 0;
 }
+// 0 = a popup window, or a page that waits for `vein_adopt`. A page that is still in `p_create` is not in `g_pages` yet.
+uint64_t tab_of(cef_browser_t *b) { return tab_with(b->get_identifier(b)) ?: (b->is_popup(b) ? 0 : g_creating); }
 
 bool is_gone(cef_browser_t *b) { return g_dying[@(b->get_identifier(b))] != nil; }
 
@@ -183,24 +184,54 @@ static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_f
     REL(f); REL(b);
 }
 static int CEF_CALLBACK on_browse(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_request_t *r, int gesture, int redirect) {
-    if (f->is_main(f)) page_blocked(b->get_identifier(b), PAGE_ASKED);
+    bool outside = ask_app(b, take(r->get_url(r)));
+    if (f->is_main(f) && !outside) page_blocked(b->get_identifier(b), PAGE_ASKED);
     REL(r); REL(f); REL(b);
-    return 0;
+    return outside;
 }
 static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, cef_frame_t *f, int popup_id, const cef_string_t *url,
                                  const cef_string_t *name, cef_window_open_disposition_t how, int gesture, const cef_popup_features_t *pf,
                                  cef_window_info_t *wi, cef_client_t **c, cef_browser_settings_t *bs, cef_dictionary_value_t **x, int *no_js) {
-    // Sign-in pages need a real popup window that can talk to its opener. All other links become tabs.
-    int block = !(gesture && how == CEF_WOD_NEW_POPUP);
-    if (block && gesture) push(EV_OPEN, tab_of(b), (how == CEF_WOD_NEW_BACKGROUND_TAB) | (is_private(b) ? FROM_PRIVATE : 0), str(url));
+    // A page can talk to the window or the tab that it opens: a sign-in page needs this. A tab in the background loads when the user opens it.
+    bool back = how == CEF_WOD_NEW_BACKGROUND_TAB, outside = gesture && ask_app(b, str(url));
+    if (gesture && back && !outside) push(EV_OPEN, tab_of(b), 1 | (is_private(b) ? FROM_PRIVATE : 0), str(url));
+    if (how != CEF_WOD_NEW_POPUP) {
+        g_opening = str(url);
+        wi->parent_view = (__bridge void *)g_host;
+        wi->hidden = 1;
+        wi->bounds = (cef_rect_t){0, 0, g_host.bounds.size.width, g_host.bounds.size.height};
+    }
     REL(f); REL(b);
-    return block;
+    return !gesture || back || outside;
+}
+/// Middle click and cmd+click. Without this, the link opens in its own tab.
+static int CEF_CALLBACK on_link(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *url, cef_window_open_disposition_t how, int gesture) {
+    bool other = how != CEF_WOD_CURRENT_TAB;
+    if (other && gesture && !ask_app(b, str(url))) push(EV_OPEN, tab_of(b), (how == CEF_WOD_NEW_BACKGROUND_TAB) | (is_private(b) ? FROM_PRIVATE : 0), str(url));
+    REL(f); REL(b);
+    return other;
+}
+static Page *page_new(cef_browser_t *b) {
+    Page *p = [Page new];
+    p.browser = b;
+    p.ident = b->get_identifier(b);
+    p.opens = true;
+    cef_browser_host_t *h = b->get_host(b);
+    NSView *v = (__bridge NSView *)h->get_window_handle(h);
+    REL(h);
+    if (v.superview == g_host) p.view = v;
+    p.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    return p;
 }
 static void CEF_CALLBACK on_created(cef_life_span_handler_t *s, cef_browser_t *b) {
     g_live++;
     if (!b->is_popup(b)) { REL(b); return; }
-    Page *p = g_popups[@(b->get_identifier(b))] = [Page new];
-    p.browser = b;
+    Page *p = page_new(b);
+    g_popups[@(p.ident)] = p;
+    if (!p.view) return;
+    cef_browser_host_t *h = b->get_host(b);
+    push(EV_OPEN, tab_with(h->get_opener_identifier(h)), p.ident << 2 | (is_private(b) ? FROM_PRIVATE : 0), g_opening.length ? g_opening : @"about:blank");
+    REL(h);
 }
 /// The page leaves its tab: the user agreed, or a script closed it.
 static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b) {
@@ -210,7 +241,7 @@ static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b
         [g_pages removeObjectForKey:@(tab)];
         push(EV_GONE, tab, 0, nil);
     }
-    Page *p = g_dying[@(b->get_identifier(b))];
+    Page *p = g_dying[@(b->get_identifier(b))] ?: g_popups[@(b->get_identifier(b))];
     NSView *v = p.view;
     if (p) dispatch_async(dispatch_get_main_queue(), ^{ [v removeFromSuperview]; });
     REL(b);
@@ -239,7 +270,7 @@ static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), 
 static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return &g_display; }
 static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
-static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_before_browse = on_browse, .on_render_process_terminated = on_crash, .get_auth_credentials = on_sign_in, .get_resource_request_handler = on_request};
+static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_before_browse = on_browse, .on_open_urlfrom_tab = on_link, .on_render_process_terminated = on_crash, .get_auth_credentials = on_sign_in, .get_resource_request_handler = on_request};
 static cef_request_handler_t *CEF_CALLBACK get_request(cef_client_t *s) { return &g_request; }
 static cef_input_handler_t g_input = {.base = BASE(cef_input_handler_t), .on_pre_keyboard_event = on_key};
 static cef_input_handler_t *CEF_CALLBACK get_input(cef_client_t *s) { return &g_input; }
@@ -280,15 +311,7 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
         cef_browser_t *b = p_create(&wi, &g_client, &cu, &bs, NULL, private ? g_private : NULL);
         g_creating = 0;
         if (!b) return;
-        Page *p = [Page new];
-        p.browser = b;
-        p.ident = b->get_identifier(b);
-        p.opens = true;
-        g_pages[@(tab)] = p;
-        cef_browser_host_t *h = host_of(tab);
-        p.view = (__bridge NSView *)h->get_window_handle(h);
-        REL(h);
-        p.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        g_pages[@(tab)] = page_new(b);
     }
     if (tab != g_shown && g_full && tab_of(g_full)) leave_full();
     g_shown = tab;
@@ -296,6 +319,23 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
     fill();
     g_host.hidden = tab == 0;
     vein_focus(tab != 0);
+}
+
+/// 1 = the page that a script opened is there and has no tab.
+int32_t vein_waits(uint32_t ident) { POOL; return g_popups[@(ident)] != nil; }
+
+void vein_adopt(uint64_t tab, uint32_t ident) {
+    POOL;
+    Page *p = g_popups[@(ident)];
+    [g_popups removeObjectForKey:@(ident)];
+    g_pages[@(tab)] = p;
+    // The page told these when it had no tab. An address without a document is only on its way.
+    cef_browser_t *b = p.browser;
+    cef_browser_host_t *h = host_of(tab);
+    cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
+    if (e) { push(EV_ADDRESS, tab, !b->has_document(b), take(e->get_url(e))); push(EV_TITLE, tab, 0, take(e->get_title(e))); }
+    push(EV_LOADING, tab, b->is_loading(b) ? 1 : 0, nil);
+    REL(e); REL(h);
 }
 
 void load_page(cef_browser_t *b, NSString *url) {
@@ -317,6 +357,19 @@ static void shut(Page *p) {
     REL(h);
 }
 
+/// Takes the page away from its tab and closes it.
+static void discard(Page *p) {
+    if (!p) return;
+    [g_pages removeObjectsForKeys:[g_pages allKeysForObject:p]];
+    [g_popups removeObjectForKey:@(p.ident)];
+    g_dying[@(p.ident)] = p;
+    asks_drop(p.ident);
+    p.view.hidden = YES;
+    if (!downloads_run(p.ident)) { shut(p); return; }
+    // The downloads of a closed page send no more news, so keep an empty page until they end.
+    load_page(p.browser, @"about:blank");
+}
+
 /// Asks the page to close. 1 = it answers later with EV_GONE, because it can ask the user about changes in a form.
 int32_t vein_close(uint64_t tab) {
     POOL;
@@ -329,17 +382,15 @@ int32_t vein_close(uint64_t tab) {
     return g_pages[@(tab)] != nil;
 }
 
-void vein_drop(uint64_t tab) {
-    POOL;
-    Page *p = g_pages[@(tab)];
-    if (!p) return;
-    [g_pages removeObjectForKey:@(tab)];
-    g_dying[@(p.ident)] = p;
-    asks_drop(p.ident);
-    p.view.hidden = YES;
-    if (!downloads_run(p.ident)) { shut(p); return; }
-    // The downloads of a closed page send no more news, so keep an empty page until they end.
-    load_page(p.browser, @"about:blank");
+void vein_drop(uint64_t tab) { POOL; discard(g_pages[@(tab)]); }
+
+/// The page of a new tab is only a file, so the tab goes away.
+void page_unused(int ident) {
+    uint64_t tab = tab_with(ident);
+    Page *p = g_pages[@(tab)] ?: g_popups[@(ident)];
+    if (!p.view) return; // a popup window
+    discard(p);
+    if (tab) push(EV_GONE, tab, 0, nil);
 }
 void page_done(int ident) { Page *p = g_dying[@(ident)]; if (p && !downloads_run(ident)) shut(p); }
 
