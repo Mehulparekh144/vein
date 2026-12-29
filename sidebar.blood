@@ -8,6 +8,7 @@ pub const IN: f32 = SIDE_W - 16.0
 pub const PINS: u64 = 4
 pub const PIN_GAP: f32 = 6.0
 pub const PIN_W: f32 = (IN - 3.0 * PIN_GAP) / 4.0
+pub const PIN_H: f32 = 44.0
 pub const PIN_STEP: f32 = 50.0
 
 pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
@@ -75,7 +76,7 @@ priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
                 let st = v.style(ui.Style { bg: .Some(if on { l.raised() } else { l.field(false) }), hover_bg: .Some(if on { l.raised() } else { l.field(true) }), pressed_bg: .Some(l.fill(0.16))
                     radius: 12.0, squircle: true, animate: true, fade_enter: true, shadow_blur: if on { 6.0 } else { 0.0 }, shadow_dy: 1.0, shadow_alpha: if on { 0.14 } else { 0.0 }
                     border_w: if id == 0 { 1.5 } else { 0.0 }, border: .Some(if id == 0 { l.accent } else { ui.Color.clear() }) })
-                v.col("tile", ui.Box { w: .Fixed { pt: PIN_W }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+                v.col("tile", ui.Box { w: .Fixed { pt: PIN_W }, h: .Fixed { pt: PIN_H }, align: .Center, justify: .Center, style: st }) { mut v =>
                     // The place for the tab in the hand.
                     if id == 0 { symbol(mut v, "i", "pin.fill", 18.0, 12.0, l.accent); return }
                     let t = s.b.tab_ix(id) ?? return
@@ -108,7 +109,8 @@ priv fn list(s: App, l: Look, mut v: ui.View<Msg>) {
                 // The edge in the direction of travel leads. The other edge follows.
                 let a = v.spring("a${s.b.space}", y, motion.LEAD)
                 let b = v.spring("b${s.b.space}", y, motion.TRAIL)
-                let st = v.style(ui.Style { bg: .Some(l.raised()), radius: 9.0, squircle: true, shadow_blur: 5.0, shadow_dy: 1.0, shadow_alpha: if l.dark { 0.2 } else { 0.12 } })
+                let empty = s.holds(rows[i])
+                let st = v.style(ui.Style { bg: .Some(if empty { l.fill(0.06) } else { l.raised() }), radius: 9.0, squircle: true, shadow_blur: 5.0, shadow_dy: 1.0, shadow_alpha: if empty { 0.0 } else if l.dark { 0.2 } else { 0.12 } })
                 v.col("pill", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 0.0, top: std.num.min(a, b), right: 0.0, bottom: 0.0 } }) { mut v =>
                     v.rect("p", ui.Box { w: .Fill, h: .Fixed { pt: ROW + std.f32.abs(a - b) }, style: st })
                     v.decorative()
@@ -142,6 +144,7 @@ priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     v.row("t$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 10.0 + inset, top: 0.0, right: 3.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Show { id })
         v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
+        if s.holds(.Tab { id }) { return }
         site_icon(s, l, mut v, s.b.tabs[i].url, s.busy.contains(id), 16.0, 1.0)
         let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if on { MAIN } else { BODY })) })
         let room = IN - 10.0 - inset - 16.0 - 9.0 - (if over { 36.0 } else { 10.0 })
@@ -157,6 +160,7 @@ priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     v.row("g$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
         v.on_click(.Fold { id })
         v.on_drag({ ev => .Some(.Drag { row: .Group { id }, ev }) })
+        if s.holds(.Group { id }) { return }
         symbol(mut v, "i", if open { "folder.fill" } else { "folder" }, 16.0, 12.5, l.ink(DIM))
         let text = v.style(ui.Style { font: bold(13.0), color: .Some(l.ink(BODY)) })
         v.text_box("t", fit(mut v, s.b.groups[i].name, bold(13.0), IN - 70.0), .Fill, .Hug, text)

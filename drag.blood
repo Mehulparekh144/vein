@@ -8,6 +8,8 @@ pub struct Drag {
     /// The top left corner of the row now, in the window.
     pub x: f32
     pub y: f32
+    /// From the corner to the pointer.
+    grab: ui.canvas.Pt
     /// The top left corner of the list or of the pinned tiles.
     left: f32, top: f32
     /// The person moved the row, not only pressed it.
@@ -30,7 +32,7 @@ pub fn App.drag(mut s: App, row: Row, ev: ui.DragEvent, mut c: ui.Cmds<Msg>) nee
             (ev.rect.x, ev.rect.y - (s.b.list().find_index({ r => r == row }) ?? 0).to_f32() * STEP)
         }
         let n = if s.held is .Some(old) { old.n + 1 } else { 0 }
-        s.held = .Some(Drag { row, x: ev.rect.x, y: ev.rect.y, left, top, n })
+        s.held = .Some(Drag { row, x: ev.rect.x, y: ev.rect.y, grab: ui.canvas.Pt.new(ev.start_x - ev.rect.x, ev.start_y - ev.rect.y), left, top, n })
         // The press shows the tab, so the page comes before the finger goes up.
         if row is .Tab { id } { s.b.activate(id); s.sync(); s.touch(mut c) }
         return
@@ -65,6 +67,11 @@ priv fn slot(at: f32, step: f32) -> u64 { std.num.max(at / step + 0.5, 0.0).to_u
 /// True when a release now pins the tab.
 pub fn Drag.pins(d: Drag) -> bool { d.live && !d.done && d.y <= d.top - PIN_AT }
 
+priv fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+/// True while the row is in the hand. Its place in the list is then empty.
+pub fn App.holds(s: App, row: Row) -> bool { if s.held is .Some(d) { d.live && !d.done && d.row == row } else { false } }
+
 /// The row under the pointer. It follows the hand and flows to its place after the release.
 pub fn held(s: App, l: Look, mut v: ui.View<Msg>) {
     let .Some(d) = s.held else { return }
@@ -72,16 +79,20 @@ pub fn held(s: App, l: Look, mut v: ui.View<Msg>) {
     let home = v.spring("home${d.n}", if d.done { 1.0 } else { 0.0 }, motion.LEAD)
     if !d.live || home > 0.995 { return }
     let .Some(i) = s.b.list().find_index({ r => r == d.row }) else { return }
-    let x = d.left + (d.x - d.left) * 0.12 * (1.0 - home)
-    let y = d.y + (d.top + i.to_f32() * STEP - d.y) * home
+    // Above the list the row shrinks to a tile under the pointer.
+    let tile = v.spring("tile${d.n}", if d.pins() { 1.0 } else { 0.0 }, motion.LEAD)
+    let x = mix(d.left + (d.x - d.left) * 0.12 * (1.0 - home), d.x + d.grab.x - PIN_W / 2.0, tile)
+    let y = mix(d.y + (d.top + i.to_f32() * STEP - d.y) * home, d.y + d.grab.y - PIN_H / 2.0, tile)
+    let icon = mix(16.0, 20.0, tile)
     let (name, url) = match d.row {
         .Tab { id } => { let t = s.b.tab_ix(id) ?? return; (s.b.tabs[t].title.clone(), s.b.tabs[t].url.clone()) }
         .Group { id } => { let g = s.b.group_ix(id) ?? return; (s.b.groups[g].name.clone(), "") }
     }
     v.col("held", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: std.num.max(x, 0.0), top: std.num.max(y, 0.0), right: 0.0, bottom: 0.0 } }) { mut v =>
-        let st = v.style(ui.Style { bg: .Some(l.float()), radius: 9.0, squircle: true, scale: 1.0 + 0.025 * lift, shadow_blur: 5.0 + 17.0 * lift, shadow_dy: 1.0 + 7.0 * lift, shadow_alpha: 0.12 + 0.16 * lift })
-        v.row("row", ui.Box { w: .Fixed { pt: IN }, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-            if url.is_empty() { symbol(mut v, "i", "folder.fill", 16.0, 12.5, l.ink(DIM)) } else { site_icon(s, l, mut v, url, false, 16.0, 1.0) }
+        let st = v.style(ui.Style { bg: .Some(l.float()), radius: mix(9.0, 12.0, tile), squircle: true, clip_children: true, scale: 1.0 + 0.025 * lift, shadow_blur: 5.0 + 17.0 * lift, shadow_dy: 1.0 + 7.0 * lift, shadow_alpha: 0.12 + 0.16 * lift })
+        v.row("row", ui.Box { w: .Fixed { pt: mix(IN, PIN_W, tile) }, h: .Fixed { pt: mix(ROW, PIN_H, tile) }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: mix(10.0, (PIN_W - 20.0) / 2.0, tile), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            if url.is_empty() { symbol(mut v, "i", "folder.fill", 16.0, 12.5, l.ink(DIM)) } else { site_icon(s, l, mut v, url, false, icon, 1.0) }
+            if tile > 0.5 { return }
             let f = if url.is_empty() { bold(13.0) } else { font(13.0) }
             let text = v.style(ui.Style { font: f, color: .Some(l.ink(MAIN)) })
             v.text("t", fit(mut v, name, f, IN - 50.0), text)
