@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { crx } from "./crx.mjs";
 
 const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
 const page = {
@@ -15,10 +16,24 @@ const page = {
   "/child": `<script>opener?.postMessage("hello", "*")</script>`,
   "/mail": `<a href="mailto:a@b.c" style="position:fixed;inset:0">mail</a>`,
   "/call": `<a href="facetime://a@b.c" style="position:fixed;inset:0">call</a>`,
+  "/store/item": `<script>globalThis.chrome ??= {}; chrome.webstorePrivate = {}; add = (id) => chrome.webstorePrivate.beginInstallWithManifest3({ id }).then((x) => (answer = "answer:" + x))</script>`,
   "/form": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
 };
+/// An extension that uses most parts of Chromium that an extension can use.
+const probe = {
+  "manifest.json": `{ "manifest_version": 3, "name": "__MSG_name__", "version": "1.0", "default_locale": "en", /* a comment */
+    "permissions": ["storage", "history"], "host_permissions": ["http://127.0.0.1/*"], "action": { "default_popup": "popup.html" }, "options_page": "options.html",
+    "update_url": "https://clients2.google.com/service/update2/crx", "icons": { "16": "icon.png", "128": "icon.png" },
+    "background": { "service_worker": "sw.js" }, "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["page.js"] }] }`,
+  "_locales/en/messages.json": `{ "Name": { "message": "Probe" } }`, "_metadata/verified_contents.json": "[]",
+  "sw.js": `chrome.runtime.onMessage.addListener((m, from, reply) => reply("worker " + m))`,
+  "page.js": `chrome.runtime.sendMessage("heard").then((x) => (document.documentElement.dataset.probe = x))`,
+  "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><p>Popup of Probe`, "options.html": "<title>options</title>", "icon.png": readFileSync(new URL("../assets/mark.png", import.meta.url)),
+};
+const shop = {};
 const web = createServer(async (q, r) => {
   const path = q.url.split("?")[0];
+  if (path === "/store/crx") return r.end(shop[/^id=([a-p]{32})&uc$/.exec(new URL(q.url, "http://x").searchParams.get("x"))[1]]);
   if (path === "/slow") return;
   if (path === "/file") return r.writeHead(200, { "content-disposition": `attachment; filename="${"n".repeat(300)}.txt"` }).end("data");
   r.setHeader("content-type", "text/html");
@@ -43,7 +58,7 @@ async function until(what, f, ms = 10000) {
 const apps = [];
 async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = true) {
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
+  const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home, VEIN_TEST_STORE: `${site}/store/` } });
   const app = {
     p, home, out: "", err: "",
     done: new Promise((r) => p.on("exit", (code, signal) => r(code ?? signal))),
@@ -67,7 +82,7 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = 
     paths: async () => (await app.pages()).map((t) => t.url.replace(site, "")).sort(),
     /// Runs JavaScript in the page with this path, as if the user clicked there.
     async js(path, expression) {
-      const t = (await app.pages()).find((t) => t.url === site + path);
+      const t = (await app.pages()).find((t) => t.url === site + path || t.url === path);
       const ws = new WebSocket(t.webSocketDebuggerUrl);
       await new Promise((r) => (ws.onopen = r));
       ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, userGesture: true, awaitPromise: true, returnByValue: true } }));
@@ -538,6 +553,43 @@ const checks = {
     assert.match(html, /^<!DOCTYPE NETSCAPE-Bookmark-file-1>/);
     assert.match(html, /<H3>Me<\/H3>\n<DL><p>\n<DT><H3>Work<\/H3>\n<DL><p>\n<DT><A HREF="https:\/\/two.test\/">Two<\/A>/);
     await app.quit();
+  },
+
+  async "extensions"() {
+    const app = await start(), data = join(app.home, "Library/Application Support/Vein");
+    const good = crx(probe), bad = crx(probe), old = crx({ ...probe, "manifest.json": `{ "manifest_version": 2, "name": "Old", "version": "1" }` });
+    for (const x of [good, bad, old]) shop[x.id] = x.file;
+    bad.file[bad.file.length - 1] ^= 1;
+    await app.open("/store/item");
+    const add = async (id) => { await app.js("/store/item", `answer = ""; add("${id}"); 1`); }, answer = (re) => until(`answer ${re}`, async () => re.test(await app.js("/store/item", "answer")));
+    // A file with a wrong signature, and an old extension.
+    await add(bad.id); await answer(/^answer:install_error$/);
+    await add(old.id); await answer(/^answer:install_error$/);
+    assert.match(app.out, /^event 51 0 0 The store did not send a signed file$/m);
+    // The user says no.
+    await add(good.id);
+    await app.sheet(/Add “Probe” to Vein\?.*Read and change your data on 127\.0\.0\.1.*Read and change your history/);
+    if (process.env.SHOTS) { await sleep(800); await app.send(`shot ${process.env.SHOTS}-ask.png`); }
+    await app.send("button Cancel"); await answer(/^answer:user_cancelled$/);
+    assert.deepEqual(readdirSync(join(data, "Extensions")), []);
+    // The user says yes.
+    await add(good.id);
+    await app.sheet(/Add “Probe”/);
+    await app.send("button Add Extension"); await answer(/^answer:$/);
+    await until("the list", () => app.state().extensions[0]);
+    assert.deepEqual(app.state().extensions, [{ id: good.id, profile: 0, name: "Probe", popup: "popup.html", options: "options.html" }]);
+    assert.ok(!existsSync(join(data, "Extensions", good.id, "link.txt")) && !existsSync(join(data, "Extensions", good.id, "_metadata", "verified_contents.json")));
+    const works = (path) => until("the extension works", async () => (await app.js(path, "document.documentElement.dataset.probe")) === "worker heard");
+    await app.open("/type"); await works("/type");
+    // It stays after a restart, and it does not run in the private space.
+    await app.quit();
+    const next = await start(app.home);
+    await next.open("/links");
+    await until("the extension after a restart", async () => (await next.js("/links", "document.documentElement.dataset.probe")) === "worker heard");
+    await next.send("menu File/New Private Space");
+    await next.open("/child"); await sleep(500);
+    assert.equal(await next.js("/child", "document.documentElement.dataset.probe"), undefined);
+    await next.quit();
   },
 
   async "two copies"() {

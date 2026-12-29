@@ -108,8 +108,8 @@ static void CEF_CALLBACK on_home(cef_request_context_handler_t *s, cef_request_c
 }
 static cef_request_context_handler_t g_home_handler = {.base = BASE(cef_request_context_handler_t), .on_request_context_initialized = on_home};
 
-/// The place for the data of a page: NULL = the first profile. False = not ready. EV_HOME comes when it is.
-static bool context_of(uint64_t home, cef_request_context_t **out) {
+/// NULL = the first profile. False = not ready. EV_HOME comes when it is.
+bool context_of(uint64_t home, cef_request_context_t **out) {
     cef_request_context_settings_t cs = {.size = sizeof cs, .persist_session_cookies = 1};
     *out = NULL;
     if (home == 1) return *out = g_private = g_private ?: p_context(&cs, NULL);
@@ -123,6 +123,17 @@ static bool context_of(uint64_t home, cef_request_context_t **out) {
     if (!c) return false;
     g_homes[g_homes_n++] = (Home){home, c, false};
     return false;
+}
+
+/// The profile of a page, with the same numbers as `context_of`.
+uint64_t home_of(cef_browser_t *b) {
+    if (is_private(b)) return 1;
+    cef_browser_host_t *h = b->get_host(b);
+    cef_request_context_t *x = h->get_request_context(h);
+    uint64_t home = 0;
+    for (int i = 0; i < g_homes_n; i++) if (x->is_same(x, (ADD(&g_homes[i].context->base), g_homes[i].context))) home = g_homes[i].home;
+    REL(&x->base); REL(h);
+    return home;
 }
 
 /// Chromium cannot close while a profile is in use.
@@ -263,7 +274,7 @@ static int CEF_CALLBACK on_key(cef_input_handler_t *s, cef_browser_t *b, const c
     return leave;
 }
 static void CEF_CALLBACK on_loading(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
-    if (!loading) fail_fill(b);
+    if (!loading) { fail_fill(b); ext_hook(b); }
     push(EV_LOADING, tab_of(b), (loading ? 1 : 0) | (back ? 2 : 0) | (fwd ? 4 : 0), nil);
     REL(b);
 }
@@ -274,6 +285,7 @@ static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_f
         asks_drop(b->get_identifier(b));
         page_blocked(b->get_identifier(b), PAGE_HERE);
         if (![take(f->get_url(f)) hasPrefix:@"data:"]) fail_forget(b->get_identifier(b));
+        ext_hook(b);
     }
     REL(f); REL(b);
 }
@@ -367,7 +379,7 @@ static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b)
 }
 // ---- Handlers
 
-static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full, .on_loading_progress_change = on_progress, .on_status_message = on_status, .on_favicon_urlchange = on_icons};
+static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full, .on_loading_progress_change = on_progress, .on_status_message = on_status, .on_favicon_urlchange = on_icons, .on_console_message = on_console};
 static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loading, .on_load_error = on_error, .on_load_start = on_start};
 static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_before_popup = on_popup, .on_after_created = on_created, .do_close = on_do_close, .on_before_close = on_closed};
 static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return &g_display; }
@@ -544,6 +556,7 @@ void vein_nav(uint64_t tab, uint32_t what) {
 }
 
 void drop_all(void) {
+    ext_end();
     for (NSNumber *k in g_pages.allKeys) vein_drop(k.unsignedLongLongValue);
     [g_dying addEntriesFromDictionary:g_popups];
     for (Page *p in g_dying.allValues) shut(p);

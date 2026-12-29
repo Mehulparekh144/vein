@@ -26,6 +26,10 @@ pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None, 
 /// Its spaces have their own cookies, sign-ins, site data and history. The first profile, "Personal", is not in the list.
 pub struct Profile { pub id: u64, pub name: str }
 
+@derive(Eq, std.Json)
+/// An extension of Chrome in one profile. `popup` and `options` are pages of it, "" = none.
+pub struct Extension { pub id: str, pub profile: u64, pub name: str, pub popup: str = "", pub options: str = "" }
+
 @derive(Copy, Eq, Show, std.Json)
 /// Two tabs that show side by side. `part` = how much of the width the left one has.
 pub struct Split { pub left: u64, pub right: u64, pub part: f32 = 0.5 }
@@ -51,6 +55,7 @@ pub struct Browser {
     pub unblocked_private: Vec<str> = []
     pub splits: Vec<Split> = []
     pub profiles: Vec<Profile> = []
+    pub extensions: Vec<Extension> = []
     /// Profiles that the user deleted. Their files go away after Chromium closed them.
     pub gone: Vec<u64> = []
     /// 0 = as macOS, 1 = light, 2 = dark.
@@ -447,7 +452,16 @@ pub fn Browser.set_profile(mut b: Browser, space: u64, profile: u64) -> bool {
 pub fn Browser.remove_profile(mut b: Browser, id: u64) {
     b.profiles.retain { p => p.id != id }
     for s in mut b.spaces { if s.profile == id { s.profile = 0 } }
+    b.extensions.retain { e => e.profile != id }
     b.gone.push(id)
+}
+
+/// Adds an extension, or takes its new version. `text` = "id, name, popup page, options page" with tab characters between them.
+pub fn Browser.add_extension(mut b: Browser, profile: u64, text: str) {
+    let f = text.split("\t")
+    if f.len() < 4 { return }
+    b.extensions.retain { e => e.id != f[0] || e.profile != profile }
+    b.extensions.push(Extension { id: f[0].clone(), profile, name: f[1].clone(), popup: f[2].clone(), options: f[3].clone() })
 }
 
 /// Shows the private space. There is only one.

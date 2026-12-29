@@ -437,3 +437,15 @@ test "the bookmarks file has no private tabs and no open HTML" {
     assert text.contains("<DT><H3>Work</H3>\n<DL><p>\n<DT><A HREF=\"https://b.com/\">B</A>\n</DL><p>")
     assert !text.contains("secret")
 }
+
+test "a profile has its own extensions" {
+    let b = Browser.new()
+    let work = b.add_profile("Work")
+    b.add_extension(0, "abc\tReader\tp.html\t")
+    b.add_extension(work, "abc\tReader\tp.html\t")
+    b.add_extension(work, "abc\tReader 2\t\to.html")
+    b.add_extension(0, "bad")
+    assert b.extensions.len() == 2 && b.extensions[1].name == "Reader 2" && b.extensions[1].options == "o.html"
+    b.remove_profile(work)
+    assert b.extensions.len() == 1 && b.extensions[0].profile == 0
+}
