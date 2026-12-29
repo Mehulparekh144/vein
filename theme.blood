@@ -47,7 +47,7 @@ priv fn over(c: ui.Color, a: f32) -> ui.Color {
 }
 
 priv fn Look.full(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0xFFFFFF } else { 0x16161A }, 1.0) }
-/// Text and icons. Keep text at 0.62 or more for a contrast of 4.5:1.
+/// Text and icons. Keep text at 0.66 or more for a contrast of 4.5:1.
 pub fn Look.ink(l: Look, a: f32) -> ui.Color { ui.Color.mix_srgb(l.base, l.full(), a) }
 /// A thin layer of ink that looks as strong on light as on dark.
 /// The GPU mixes in linear light, where dark on white fades and white on dark glares, so this finds the matching alpha.
@@ -60,7 +60,7 @@ pub fn Look.fill(l: Look, a: f32) -> ui.Color {
 pub fn Look.typed(l: Look, f: ui.TextField) -> ui.Color { l.ink(if f.value.is_empty() { DIM } else { MAIN }) }
 pub const MAIN: f32 = 0.94
 pub const BODY: f32 = 0.78
-pub const DIM: f32 = 0.62
+pub const DIM: f32 = 0.66
 
 /// The light that falls on the glass, at its strongest.
 pub fn Look.glow(l: Look) -> ui.Color { l.accent.with_alpha(if l.dark { 0.1 } else { 0.16 }) }
@@ -73,6 +73,8 @@ pub fn Look.field(l: Look, hover: bool) -> ui.Color {
 pub fn Look.raised(l: Look) -> ui.Color { if l.dark { l.fill(0.17) } else { ui.Color.from_rgb(0xFFFFFF, 0.9) } }
 /// The card below the page, and what shows before a page draws.
 pub fn Look.card(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0x1D1D20 } else { 0xFFFFFF }, 1.0) }
+/// A tile for an icon in the color of the space, on a card.
+pub fn Look.tint(l: Look) -> ui.Color { ui.Color.mix_srgb(l.card(), l.accent, 0.16) }
 /// Small floating things above the page. They have no glass below them, so they are solid.
 pub fn Look.float(l: Look) -> ui.Color { if l.dark { l.ink(0.12) } else { ui.Color.from_rgb(0xFDFDFE, 1.0) } }
 /// Something went wrong. Only for that, so it is not the color of a space.
