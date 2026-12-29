@@ -1,0 +1,109 @@
+/// The command bar: one field above the page, and what it finds.
+namespace vein
+
+pub const BAR_RADIUS: f32 = 22.0
+priv const BAR_W: f32 = 680.0
+priv const FIELD: f32 = 58.0
+priv const HIT: f32 = 44.0
+
+@derive(Copy, Eq)
+pub struct Panel { pub x: f32 = 0.0, pub y: f32 = 0.0, pub w: f32 = 0.0, pub h: f32 = 0.0 }
+pub const PANEL_NONE: Panel = Panel {}
+
+/// Where the bar is, for the native glass below it.
+pub fn App.panel(s: App, size: ui.Size) -> Panel {
+    let .Some(bar) = s.bar else { return PANEL_NONE }
+    let n = bar.hits.len()
+    let w = std.num.min(BAR_W, size.w - 48.0)
+    Panel { x: (size.w - w) / 2.0, y: size.h * 0.16, w, h: FIELD + (if n == 0 { 0.0 } else { HIT * n.to_f32() + 8.0 }) }
+}
+
+pub fn command_bar(s: App, bar: Bar, l: Look, mut v: ui.View<Msg>) {
+    let at = s.panel(v.vp())
+    let shade = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, if l.dark { 0.24 } else { 0.1 })), fade_enter: true, fade_exit: true })
+    v.stack("bar", ui.Box { style: shade, w: .Fill, h: .Fill }) { mut v =>
+        v.rect("back", ui.Box { w: .Fill, h: .Fill })
+        v.on_click(.Dismiss)
+        v.col("mid", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 24.0, top: at.y, right: 24.0, bottom: 0.0 } }) { mut v =>
+            let panel = v.style(ui.Style { overlay: true, bg: .Some(l.panel()), border_w: 0.5, border: .Some(l.fill(if l.dark { 0.16 } else { 0.1 })), radius: BAR_RADIUS, squircle: true
+                shadow_blur: 44.0, shadow_dy: 16.0, shadow_alpha: if l.dark { 0.5 } else { 0.24 }, clip_children: true, fade_enter: true, fade_exit: true })
+            v.col("panel", ui.Box { style: panel, w: .Fixed { pt: at.w }, h: .Fixed { pt: at.h } }) { mut v =>
+                v.describe_dialog()
+                v.row("top", ui.Box { w: .Fill, h: .Fixed { pt: FIELD }, gap: 4.0, align: .Center, pad: ui.Insets { left: 20.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+                    symbol(mut v, "i", bar.ask.icon(), 22.0, 17.0, l.ink(DIM))
+                    let field = v.style(ui.Style { font: ui.Font.sized(19.0, ui.FACE_REGULAR), bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), color: .Some(l.ink(MAIN)), pad: ui.Insets.xy(8.0, 8.0), caret_ink: .Some(l.accent) })
+                    v.text_field("field", bar.ask.prompt(), bar.field, ui.FieldSpec { h: .Fixed { pt: 46.0 }, font: .Some(ui.Font.sized(19.0, ui.FACE_REGULAR)), style: field }) { move change => .Typed { change: move change } }
+                    v.on_key(.Down, NO_MODS, .Move { down: true })
+                    v.on_key(.Up, NO_MODS, .Move { down: false })
+                    v.on_key(.Enter, NO_MODS, .Enter)
+                    v.on_key(.Escape, NO_MODS, .Dismiss)
+                }
+                if !bar.hits.is_empty() { hits(s, bar, l, at.w, mut v) }
+            }
+        }
+    }
+}
+
+priv fn Ask.prompt(a: Ask) -> str {
+    match a { .Open => "Search or enter an address", .Edit => "Edit the address", .Group => "Name of the group", .Space => "Name of the space" }
+}
+priv fn Ask.icon(a: Ask) -> str {
+    match a { .Open => "magnifyingglass", .Edit => "pencil", .Group => "folder.badge.plus", .Space => "square.stack.3d.up.fill" }
+}
+
+pub fn Action.icon(a: Action) -> str {
+    match a {
+        .CommandBar => "plus", .EditAddress => "pencil", .CloseTab => "xmark", .ReopenTab => "arrow.uturn.backward", .PinTab => "pin.fill"
+        .NewGroup => "folder.badge.plus", .Ungroup => "folder.badge.minus", .NewSpace => "plus.square.on.square", .DeleteSpace => "trash"
+        .NextTab => "arrow.down", .PreviousTab => "arrow.up", .NextSpace => "arrow.right.square", .PreviousSpace => "arrow.left.square"
+        .ToggleSidebar => "sidebar.left", .Reload => "arrow.clockwise", .Back => "chevron.left", .Forward => "chevron.right"
+        .CopyAddress => "link", .EditBinds => "keyboard", .Find => "text.magnifyingglass", .FindNext => "chevron.down", .FindPrevious => "chevron.up"
+        .ZoomIn => "plus.magnifyingglass", .ZoomOut => "minus.magnifyingglass", .ZoomReset => "1.magnifyingglass", .Print => "printer"
+        .HardReload => "arrow.clockwise.circle", .Stop => "xmark", .ViewSource => "chevron.left.forwardslash.chevron.right", .DevTools => "hammer"
+    }
+}
+
+priv fn hits(s: App, bar: Bar, l: Look, w: f32, mut v: ui.View<Msg>) {
+    v.stack("hits", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 8.0 } }) { mut v =>
+        let y = v.spring("pick", bar.pick.to_f32() * HIT, motion.LEAD)
+        let st = v.style(ui.Style { bg: .Some(l.fill(if l.dark { 0.13 } else { 0.08 })), radius: BAR_RADIUS - 8.0, squircle: true })
+        v.col("pick", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 0.0, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
+            v.rect("p", ui.Box { w: .Fill, h: .Fixed { pt: HIT }, style: st })
+            v.decorative()
+        }
+        v.col("rows", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            for i in 0..bar.hits.len() { hit_row(s, bar, l, i, w - 16.0, mut v) }
+        }
+    }
+}
+
+priv fn hit_row(s: App, bar: Bar, l: Look, i: u64, w: f32, mut v: ui.View<Msg>) {
+    let on = i == bar.pick
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if on { 0.0 } else { 0.05 })), radius: BAR_RADIUS - 8.0, squircle: true })
+    v.row_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: HIT }, gap: 11.0, align: .Center, style: st, pad: ui.Insets { left: 14.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+        v.on_click(.Pick { ix: i })
+        let (icon, url, hint) = match bar.hits[i].act {
+            .Show { tab } => ("", if s.b.tab_ix(tab) is .Some(t) { s.b.tabs[t].url.clone() } else { "" }, "Switch to Tab")
+            .Go { url } => (if url == s.binds.search(bar.field.value.trim()) { "magnifyingglass" } else { "" }, url.clone(), "Open")
+            .Run { action } => (action.icon(), "", "Run")
+            .Join { .. } => ("folder", "", "Move")
+            .NewGroup { .. } => ("folder.badge.plus", "", "Create")
+            .NewSpace { .. } => ("plus", "", "Create")
+            .Nothing => ("text.cursor", "", "")
+        }
+        if icon.is_empty() { site_icon(s, l, mut v, url, false, 18.0, 1.0) } else { symbol(mut v, "i", icon, 18.0, 13.5, l.ink(BODY)) }
+        let title = fit(mut v, bar.hits[i].title, font(14.0), w * 0.52)
+        let used = v.measure_text(title, font(14.0))
+        let a = v.style(ui.Style { font: font(14.0), color: .Some(l.ink(MAIN)) })
+        v.text("title", title, a)
+        let b = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
+        v.text_box("detail", fit(mut v, short(bar.hits[i].detail), font(12.0), std.num.max(w - used - 190.0, 40.0)), .Fill, .Hug, b)
+        if on && !hint.is_empty() {
+            v.text("hint", hint, b)
+            keycap(mut v, l, "key", "↩")
+        } else if bar.hits[i].act is .Run { action } {
+            let keys = s.binds.keys_of(action)
+            if !keys.is_empty() { keycap(mut v, l, "key", keys) }
+        }
+    }
+}

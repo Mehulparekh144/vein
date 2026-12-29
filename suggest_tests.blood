@@ -28,6 +28,7 @@ test "ranking" {
     assert suggest(b, past, binds, "FIG")[0].act == (Act.Go { url: "https://www.figma.com/files" })
     assert suggest(b, past, binds, "gh xyz")[0].act == (Act.Go { url: "https://github.com/xyz" })
     assert suggest(b, past, binds, "x.dev")[0].act == (Act.Go { url: "https://x.dev" })
+    assert suggest(b, past, binds, "delete sp")[1].title == "Delete Space"
     assert suggest(b, past, binds, "delete sp")[1].act == (Act.Run { action: .DeleteSpace })
     // "News" is only in a title, so Enter searches.
     assert suggest(b, past, binds, "news hacker")[0].title == "Search for news hacker"

@@ -35,8 +35,8 @@ key cmd+,            edit-binds
 key cmd+f            find
 key cmd+g            find-next
 key cmd+shift+g      find-previous
-key cmd+=            zoom-in
 key cmd+shift+=      zoom-in
+key cmd+=            zoom-in
 key cmd+-            zoom-out
 key cmd+0            zoom-reset
 key cmd+p            print
@@ -150,6 +150,27 @@ pub fn Chord.name(c: Chord) -> str {
     if c.shift { s.push("shift+") }
     s.push(c.key)
     s
+}
+
+/// The form on a keycap: `⇧⌘T`, in the macOS order.
+pub fn Chord.symbols(c: Chord) -> str {
+    let s = ""
+    if c.ctrl { s.push("⌃") }
+    if c.alt { s.push("⌥") }
+    if c.shift { s.push("⇧") }
+    if c.cmd { s.push("⌘") }
+    s.push(match c.key {
+        "tab" => "⇥", "return" => "↩", "escape" => "⎋", "space" => "␣", "delete" => "⌫"
+        "left" => "←", "right" => "→", "up" => "↑", "down" => "↓"
+        k => std.text.upper(k)
+    })
+    s
+}
+
+/// The shortcut of an action as text for a keycap, or "".
+pub fn Binds.keys_of(b: Binds, a: Action) -> str {
+    for k in b.keys { if k.action == a { return k.chord.symbols() } }
+    ""
 }
 
 pub fn Binds.action(b: Binds, c: Chord) -> Option<Action> {
