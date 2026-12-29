@@ -46,17 +46,17 @@ void vein_print(uint64_t tab) {
     if (h) { h->print(h); REL(h); }
 }
 
+void inspect(cef_browser_host_t *h, const cef_point_t *at) {
+    cef_window_info_t wi = {.size = sizeof wi, .bounds = {120, 120, 1100, 760}, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
+    cef_browser_settings_t bs = {.size = sizeof bs};
+    h->show_dev_tools(h, &wi, h->get_client(h), &bs, at);
+}
+
 /// Opens DevTools in its own window, or closes them.
 void vein_devtools(uint64_t tab) {
     POOL;
     cef_browser_host_t *h = host_of(tab);
     if (!h) return;
-    if (h->has_dev_tools(h)) h->close_dev_tools(h);
-    else {
-        cef_window_info_t wi = {.size = sizeof wi, .bounds = {120, 120, 1100, 760}, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
-        cef_browser_settings_t bs = {.size = sizeof bs};
-        cef_client_t *c = h->get_client(h);
-        h->show_dev_tools(h, &wi, c, &bs, NULL);
-    }
+    if (h->has_dev_tools(h)) h->close_dev_tools(h); else inspect(h, NULL);
     REL(h);
 }

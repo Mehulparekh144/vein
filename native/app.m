@@ -173,11 +173,11 @@ int32_t vein_poll(VeinEvent *ev, uint8_t *buf, size_t cap) {
 
 void vein_layout(float left) { POOL; g_left = left; if (g_ready) layout(); }
 void vein_chords(const uint8_t *p, size_t n) { POOL; g_chords = [NSSet setWithArray:[utf8(p, n) componentsSeparatedByString:@"\n"]]; }
-void vein_copy(const uint8_t *p, size_t n) {
-    POOL;
+void copy_text(NSString *text) {
     [NSPasteboard.generalPasteboard clearContents];
-    [NSPasteboard.generalPasteboard setString:utf8(p, n) forType:NSPasteboardTypeString];
+    [NSPasteboard.generalPasteboard setString:text forType:NSPasteboardTypeString];
 }
+void vein_copy(const uint8_t *p, size_t n) { POOL; copy_text(utf8(p, n)); }
 void vein_edit(const uint8_t *p, size_t n) {
     POOL;
     // The binds file has no extension, so macOS has no default application for it.

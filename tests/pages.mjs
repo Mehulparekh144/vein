@@ -1,7 +1,7 @@
 // Integration test of the page features: drives the real Vein.app against a local web server, in the background. Run: node tests/pages.mjs
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -12,16 +12,22 @@ const hits = [];
 const body = {
   "/words": `<body style="margin:0"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
   "/slow": `<p>slow`,
+  "/menu": `<style>*{position:fixed;left:0;width:400px;height:50px;margin:0}</style><a href="/linked" style="top:0">link</a><img src="/dot.svg" style="top:100px">
+    <input value="wrod  R&D" style="top:200px"><p id="p" style="top:300px">R&amp;D text`,
 };
 const web = createServer((q, r) => {
   hits.push(q);
-  r.setHeader("content-type", "text/html");
   r.setHeader("cache-control", "max-age=999");
+  if (q.url === "/dot.svg") return r.setHeader("content-type", "image/svg+xml").end(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>`);
+  r.setHeader("content-type", "text/html");
   r.write(`<!doctype html><title>T ${q.url}</title>${body[q.url] ?? `<p>${q.url}`}`);
   if (q.url !== "/slow") r.end();
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
 const site = `http://127.0.0.1:${web.address().port}`;
+
+mkdirSync(join(home, ".config/vein"), { recursive: true });
+writeFileSync(join(home, ".config/vein/binds"), `? ${site}/search/{q}\n`);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f) {
@@ -49,6 +55,16 @@ const line = (re) => until(re, () => out.slice(mark).match(re));
 /// Waits for an event with this kind. `flag` and `text` are regular expressions.
 const event = (kind, tab, flag, text = "") => line(new RegExp(`^event ${kind} ${tab} ${flag} ${text}$`, "m"));
 const targets = async () => (await fetch(`http://127.0.0.1:${port}/json`)).json();
+/// Runs JavaScript in the page with this path, as if the user clicked there.
+async function js(path, expression) {
+  const t = (await targets()).find((t) => t.url === site + path);
+  const ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, userGesture: true, awaitPromise: true, returnByValue: true } }));
+  const answer = JSON.parse((await new Promise((r) => (ws.onmessage = r))).data);
+  ws.close();
+  return answer.result.result.value;
+}
 async function open(path) {
   await send("key cmd+t", `text ${site}${path}`, "key return");
   return (await line(new RegExp(`^event 1 (\\d+) 0 T ${path}$`, "m")))[1];
@@ -108,6 +124,41 @@ const checks = {
         await send("key cmd+.");
     await event(5, slow, 0);
     await send("key cmd+w", "key cmd+w");
+  },
+
+  async "context menu"() {
+    const id = await open("/menu");
+    await event(5, id, 0);
+    const at = { link: "300 30", image: "300 130", input: "265 225", text: "300 330", page: "900 600" };
+    /// The items of the menu at this place. `item` is the one to run.
+    const menu = async (where, item) => { await send(...(item ? [`pick ${item}`] : []), `rclick ${at[where]}`); return (await line(/^menu \| (.*)$/m))[1]; };
+    assert.equal(await menu("page"), "Reload Page | - | View Page Source | - | Inspect Element");
+    assert.equal(await menu("link", "Copy Link"), "Open Link in New Tab | Open Link in Background | Copy Link | - | Inspect Element");
+    await send("clip");
+    await line(new RegExp(`^clip .* ${site}/linked$`, "m"));
+    await menu("link", "Open Link in Background");
+    await event(3, id, 1, `${site}/linked`);
+    assert.equal(await menu("image", "Copy Image Address"), "Copy Image | Copy Image Address | - | Inspect Element");
+    await send("clip");
+    await line(new RegExp(`^clip .* ${site}/dot.svg$`, "m"));
+    await menu("image", "Copy Image");
+    await until("image copy", async () => { await send("clip"); return /clip .*(png|tiff)/.test(out.slice(mark)); });
+    assert.equal(await menu("input"), "Cut | Copy | Paste | Select All | Search for “wrod” | - | Inspect Element");
+    await js("/menu", "document.querySelector('input').focus(); document.execCommand('insertText', false, 'helllo ')");
+    // The spelling check of macOS answers after a moment.
+    await until("spelling", async () => /Learn Spelling \| - \| Undo \| - \| Cut \| Copy/.test(await menu("input", "hello")));
+    await until("correction", async () => (await js("/menu", "document.querySelector('input').value")).startsWith("hello "));
+    await js("/menu", "getSelection().selectAllChildren(p)");
+    assert.equal(await menu("text", "Copy"), "Copy | Search for “R&D text” | - | Inspect Element");
+    await send("clip");
+    await line(/^clip .* R&D text$/m);
+    await menu("text", "Inspect Element");
+    await until("DevTools", async () => (await targets()).some((t) => t.url.startsWith("devtools://")));
+    await send("key cmd+alt+i");
+    await menu("text", "Search for “R&D text”");
+    await event(24, id, 0, "R&D text");
+    await until("search", () => hits.some((q) => q.url === "/search/R%26D%20text"));
+    await send("key cmd+w", "key cmd+w", "key cmd+w");
   },
 
   async "view source and DevTools"() {
