@@ -1,7 +1,7 @@
 // Integration test of the page features: drives the real Vein.app against a local web server, in the background. Run: node tests/pages.mjs
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -12,6 +12,7 @@ const hits = [];
 const body = {
   "/words": `<body style="margin:0"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
   "/slow": `<p>slow`,
+  "/files": `<a id="a" href="/file" style="position:fixed;inset:0">file</a>`,
   "/menu": `<style>*{position:fixed;left:0;width:400px;height:50px;margin:0}</style><a href="/linked" style="top:0">link</a><img src="/dot.svg" style="top:100px">
     <input value="wrod  R&D" style="top:200px"><p id="p" style="top:300px">R&amp;D text`,
 };
@@ -19,6 +20,16 @@ const web = createServer((q, r) => {
   hits.push(q);
   r.setHeader("cache-control", "max-age=999");
   if (q.url === "/dot.svg") return r.setHeader("content-type", "image/svg+xml").end(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>`);
+  if (/^\/file(\?|$)/.test(q.url)) {
+    // 1 MB. `slow` needs about 2 seconds.
+    r.setHeader("content-type", "application/octet-stream");
+    r.setHeader("content-disposition", `attachment; filename="${new URL(q.url, site).searchParams.get("name") ?? "a b.bin"}"`);
+    r.setHeader("content-length", 1 << 20);
+    const part = Buffer.alloc(1 << 14, 7);
+    let n = 0;
+    const next = () => { if (++n > 64) return r.end(); r.write(part); q.url.includes("slow") ? setTimeout(next, 30) : next(); };
+    return next();
+  }
   r.setHeader("content-type", "text/html");
   r.write(`<!doctype html><title>T ${q.url}</title>${body[q.url] ?? `<p>${q.url}`}`);
   if (q.url !== "/slow") r.end();
@@ -138,10 +149,12 @@ const checks = {
     await line(new RegExp(`^clip .* ${site}/linked$`, "m"));
     await menu("link", "Open Link in Background");
     await event(3, id, 1, `${site}/linked`);
-    assert.equal(await menu("image", "Copy Image Address"), "Copy Image | Copy Image Address | - | Inspect Element");
+    assert.equal(await menu("image", "Copy Image Address"), "Save Image | Copy Image | Copy Image Address | - | Inspect Element");
     await send("clip");
     await line(new RegExp(`^clip .* ${site}/dot.svg$`, "m"));
     await menu("image", "Copy Image");
+    await menu("image", "Save Image");
+    await event(25, "\\d+", 2, ".*/Downloads/dot.svg");
     await until("image copy", async () => { await send("clip"); return /clip .*(png|tiff)/.test(out.slice(mark)); });
     assert.equal(await menu("input"), "Cut | Copy | Paste | Select All | Search for “wrod” | - | Inspect Element");
     await js("/menu", "document.querySelector('input').focus(); document.execCommand('insertText', false, 'helllo ')");
@@ -159,6 +172,54 @@ const checks = {
     await event(24, id, 0, "R&D text");
     await until("search", () => hits.some((q) => q.url === "/search/R%26D%20text"));
     await send("key cmd+w", "key cmd+w", "key cmd+w");
+  },
+
+  async "downloads"() {
+    const dir = join(home, "Downloads");
+    const id = await open("/files");
+    await event(5, id, 0);
+    // A real click: Chromium asks before a page starts more downloads by script.
+    const start = async (path) => { await js("/files", `a.href = "${path}"`); await send("click 700 400"); return (await line(/^event 25 (\d+) 0 /m))[1]; };
+    let d = await start("/file");
+    await event(25, d, 2, `${1 << 20}\t${1 << 20}\t${dir}/a b.bin`);
+    assert.equal(statSync(join(dir, "a b.bin")).size, 1 << 20);
+    d = await start("/file?name=../../../evil%2Fa+b.bin");
+    await event(25, d, 2, `.*\t${dir}/[^/]+`);
+    assert.equal(readdirSync(dir).filter((f) => f.endsWith("a b.bin")).length, 2);
+    // macOS checks a file with this mark before it opens.
+    assert.match(execFileSync("xattr", ["-p", "com.apple.quarantine", join(dir, "a b.bin")]).toString(), /^0/);
+
+    // Pause, resume and cancel.
+    d = await start("/file?slow");
+    await event(25, d, 0, `\\d+\t${1 << 20}\t${dir}/a b 2.bin`);
+    await send(`download ${d} 0`);
+    await event(25, d, 1, ".*");
+    await send(`download ${d} 1`);
+    await event(25, d, 2, ".*");
+    await send(`download ${d} 3`);
+    await line(/^open file:.*\/a%20b%202.bin$/m);
+    await send(`download ${d} 4`);
+    await line(/^show file:.*\/a%20b%202.bin$/m);
+    d = await start("/file?slow&2");
+    await send(`download ${d} 2`);
+    await event(25, d, 3, ".*");
+    await until("no file after cancel", () => !existsSync(join(dir, "a b 3.bin")));
+
+    // A download goes on when its tab closes. The page then goes away.
+    const before = (await targets()).length;
+    d = await start("/file?slow&3");
+    await send("key cmd+w");
+    await event(25, d, 2, ".*");
+    await until("page gone", async () => (await targets()).length === before - 1);
+
+    // A tab that opens only for a file closes.
+    await event(5, await open("/files"), 0);
+    await js("/files", `a.target = "_blank"`);
+    await send("click 700 400");
+    d = (await event(25, "(\\d+)", 2, ".*"))[1];
+    await event(6, "\\d+", 0);
+    await until("empty tab gone", async () => (await targets()).length === before);
+    await send("key cmd+w");
   },
 
   async "view source and DevTools"() {
@@ -190,6 +251,7 @@ try {
   await send("quit");
   assert.equal(await Promise.race([done, sleep(8000)]), 0);
   assert.doesNotMatch(err, /did not close|vein helper/);
+  assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus");
   console.log("pages: ok");
 } catch (e) {
   console.error(err);

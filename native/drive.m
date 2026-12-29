@@ -1,5 +1,5 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | rclick X Y | move X Y | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
+//   key cmd+t | text gh xyz | click X Y | rclick X Y | move X Y | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | download ID WHAT | bar | quit
 //   popup ID ROWS | choose A/B | menushot FILE.png
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 void vein_find(uint64_t tab, const uint8_t *text, size_t n, int32_t forward, int32_t next);
+void vein_download(uint64_t ident, uint32_t what);
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 
 static NSWindow *g_win;
@@ -143,6 +144,8 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"find"]) {
         const char *t = [[w subarrayWithRange:NSMakeRange(4, w.count - 4)] componentsJoinedByString:@" "].UTF8String;
         vein_find(w[1].integerValue, (const uint8_t *)t, strlen(t), w[2].intValue, w[3].intValue);
+    } else if ([w[0] isEqualToString:@"download"]) {
+        vein_download(w[1].longLongValue, w[2].intValue);
     } else if ([w[0] isEqualToString:@"clip"]) {
         NSString *types = [NSPasteboard.generalPasteboard.types componentsJoinedByString:@" "];
         printf("clip %s %s\n", types.UTF8String ?: "", [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].UTF8String ?: "");
@@ -176,6 +179,9 @@ void vein_background(void) {
     swap(NSApplication.class, @selector(setActivationPolicy:), ^BOOL(id a, NSInteger p) { return YES; });
     swap(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id a, BOOL force) {});
     swap(NSApplication.class, @selector(activate), ^(id a) {});
+    // An active test app would take the user's keys.
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil
+        usingBlock:^(id n) { printf("ACTIVE\n"); fflush(stdout); [NSApp deactivate]; }];
     void (^show)(NSWindow *, id) = ^(NSWindow *w, id from) {
         w.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
         w.collectionBehavior = NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
@@ -202,6 +208,9 @@ void vein_background(void) {
         g_choice = nil;
         if ([m.delegate respondsToSelector:@selector(menuDidClose:)]) [m.delegate menuDidClose:m];
     });
+    // No other application opens.
+    swap(NSWorkspace.class, @selector(openURL:), ^BOOL(id c, NSURL *u) { printf("open %s\n", u.absoluteString.UTF8String); fflush(stdout); return YES; });
+    swap(NSWorkspace.class, @selector(activateFileViewerSelectingURLs:), ^(id c, NSArray<NSURL *> *u) { printf("show %s\n", u[0].absoluteString.UTF8String); fflush(stdout); });
     // The user's clipboard stays as it is.
     NSPasteboard *own = [NSPasteboard pasteboardWithUniqueName];
     swap(object_getClass(NSPasteboard.class), @selector(generalPasteboard), ^NSPasteboard *(id c) { return own; });

@@ -21,7 +21,8 @@ static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent. EV_SEARCH: the selected text.
-enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_PICK = 41 };
+// EV_DOWNLOAD: the id of the download in place of the tab, 0 = runs, 1 = paused, 2 = done, 3 = cancelled, 4 = failed, "received\ttotal\tpath".
+enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_DOWNLOAD, EV_PICK = 41 };
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent.
 
 // Borrows the characters of `d`, which must live as long as the result.
@@ -54,11 +55,17 @@ extern int g_live;       // open pages and popups
 void layout(void);
 void drop_all(void);
 uint64_t tab_of(cef_browser_t *b);
+void vein_drop(uint64_t tab);
+void page_done(int ident); // closes a page that waited for its downloads
 cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The caller releases it.
 
 // tools.m
 cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);
 void inspect(cef_browser_host_t *h, const cef_point_t *at); // opens DevTools, `at` can be NULL
+
+// download.m
+cef_download_handler_t *CEF_CALLBACK get_down(cef_client_t *s);
+bool downloads_run(int page); // page 0 = any page
 
 // menu.m
 cef_context_menu_handler_t *CEF_CALLBACK get_menu(cef_client_t *s);

@@ -22,6 +22,7 @@ pub extern service Web {
     fn zoom(tab: u64, what: u32) = "vein_zoom";
     fn print(tab: u64) = "vein_print";
     fn devtools(tab: u64) = "vein_devtools";
+    fn download(id: u64, what: u32) = "vein_download";
     fn copy(text: [u8]) = "vein_copy";
     fn edit(path: [u8]) = "vein_edit";
     /// The line format is in `native/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
@@ -263,6 +264,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         4 => if Chord.parse(text) is .Some(k) { if s.binds.action(k) is .Some(a) { s.run(a, mut c) } }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.b.open(url, url); s.sync(); s.touch(mut c) }
+        25 => s.live.download(ev, text)
         // The page closed itself with `window.close()`.
         6 => if at is .Some(i) {
             s.live.forget(ev.tab)
