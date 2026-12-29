@@ -51,6 +51,8 @@ pub extern service Web {
     fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
     /// Takes the rows of `menu_text()`. A chosen item sends event 40 with the action name as text.
     fn menubar(rows: [u8]) = "vein_menubar";
+    /// 1 = the Terminal runs the update.
+    fn update() -> i32 = "vein_update";
     fn stop() = "vein_stop";
 }
 
@@ -114,6 +116,8 @@ pub struct App {
     pub icons: Map<str, Icon>
     /// Hosts with an icon file to load.
     pub want: Vec<str> = []
+    /// The version of a newer Chromium, for the sidebar.
+    pub newer: str = ""
     /// The first save error, for the sidebar.
     pub problem: str = ""
 }
@@ -339,6 +343,10 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
         .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
+        .Update => {
+            let on = Web.update() != 0
+            s.say("arrow.down.circle", if on { "The update runs in the Terminal" } else { "Run tools/update.sh in the Vein folder" }, .None, mut c)
+        }
         .Settings => s.open_settings(if s.set is .Some(_) { .None } else { .Some(.General) })
         _ => s.run_page(a, id, mut c)
     }
@@ -407,6 +415,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         6 => if at is .Some(_) { s.gone(ev.tab, mut c) }
         41 => if ev.flag != 0xFFFF_FFFF { s.choose(ev.flag.to_u64(), mut c) }
         43 => s.recorded(text)
+        44 => s.newer = text.clone()
         40 => if Action.from_name(text) is .Some(a) { s.run(a, mut c) }
         // A link from another app. A long address arrives empty.
         42 => if !text.is_empty() { s.bar = .None; let _ = s.open_from(ev, text); s.sync(); s.touch(mut c) }

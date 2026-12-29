@@ -55,7 +55,7 @@ pub enum Action {
     CommandBar, EditAddress, CloseTab, ReopenTab, PinTab, NewGroup, Ungroup, NewSpace, NewPrivateSpace, DeleteSpace, NextTab, PreviousTab
     NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds, Settings
     Find, FindNext, FindPrevious, ZoomIn, ZoomOut, ZoomReset, Print, HardReload, Stop, ViewSource, DevTools
-    MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking
+    MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking, Update
 }
 
 /// The name in the binds file, the action, and the title for people. The menus use the same titles.
@@ -73,7 +73,7 @@ pub fn actions() -> Vec<(str, Action, str)> {
         ("print", .Print, "Print"), ("hard-reload", .HardReload, "Reload Page Without Cache"), ("stop", .Stop, "Stop")
         ("view-source", .ViewSource, "View Source"), ("devtools", .DevTools, "Developer Tools"), ("mute-tab", .MuteTab, "Mute or Unmute Tab")
         ("picture-in-picture", .PictureInPicture, "Picture in Picture"), ("open-elsewhere", .OpenElsewhere, "Open in Another Browser"), ("toggle-blocker", .ToggleBlocker, "Block or Allow Ads on This Site")
-        ("toggle-all-blocking", .ToggleAllBlocking, "Block or Allow Ads on All Sites")
+        ("toggle-all-blocking", .ToggleAllBlocking, "Block or Allow Ads on All Sites"), ("update", .Update, "Update Vein")
     ]
 }
 

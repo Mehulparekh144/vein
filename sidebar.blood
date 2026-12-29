@@ -31,7 +31,7 @@ pub fn App.follow(mut s: App) {
     if s.list.tall == 0.0 { return }
     let rows = s.b.list()
     let pins = (s.b.pins().len() + PINS - 1) / PINS
-    let line = !s.problem.is_empty() || !s.binds.errors.is_empty()
+    let line = !s.problem.is_empty() || !s.binds.errors.is_empty() || !s.newer.is_empty()
     let room = s.list.tall - 174.0 - pins.to_f32() * PIN_STEP - (if line { 40.0 } else { 0.0 })
     let was = s.list.y
     let tab = s.b.active() ?? 0
@@ -68,14 +68,17 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
             navigation(s, l, mut v)
             address(s, l, mut v)
             space(s, l, mut v)
-            let line = s.problem.is_empty() && !s.binds.errors.is_empty()
-            let first = if line { "Quick Words file, ${s.binds.errors[0]}" } else { s.problem.clone() }
-            if !first.is_empty() {
+            // One line at a time. A problem comes before an update.
+            let (first, act, icon): (str, Option<Action>, str) = if !s.problem.is_empty() { (s.problem.clone(), .None, "exclamationmark.triangle.fill") }
+                else if !s.binds.errors.is_empty() { ("Quick Words file, ${s.binds.errors[0]}", .Some(.EditBinds), "exclamationmark.triangle.fill") }
+                else { ("Update to Chromium ${s.newer}", .Some(.Update), "arrow.down.circle.fill") }
+            let update = act == Option.Some(Action.Update)
+            if !update || !s.newer.is_empty() {
                 let st = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(BODY)) })
-                let box = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if line { 0.07 } else { 0.0 })), radius: 9.0, squircle: true })
-                v.row("problem", ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, gap: 9.0, align: .Center, style: box, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-                    if line { v.on_click(.Do { action: .EditBinds }) }
-                    symbol(mut v, "i", "exclamationmark.triangle.fill", 16.0, 12.0, l.warn())
+                let box = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if act is .Some(_) { 0.07 } else { 0.0 })), radius: 9.0, squircle: true })
+                v.row(if update { "update" } else { "problem" }, ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, gap: 9.0, align: .Center, style: box, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                    if act is .Some(a) { v.on_click(.Do { action: a }) }
+                    symbol(mut v, "i", icon, 16.0, 12.0, if update { l.accent } else { l.warn() })
                     v.text_box("t", fit(mut v, first, font(11.0), (IN - 45.0) * 1.8), .Fill, .Hug, st)
                 }
             }
