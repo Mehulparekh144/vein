@@ -485,11 +485,13 @@ const checks = {
     await until("a normal host", () => got("fine.example"));
     assert.ok(!hits.some((h) => h.headers.host.includes("adnxs")), "an ad host got a request");
 
-    await send("menu View/Block or Allow Ads on This Site");
+    // The number in the address row is a button. The hidden window draws it only when an event comes.
+    const shield = async () => { for (let i = 0; i < 8; i++) await send(`move 223 ${66 + (i % 2)}`); await send("click 223 68"); };
+    await shield();
     await event(29, id, 0);
     await until("ads", () => got("cdn.adnxs.com") && got("adnxs.com") && got("a.b.adnxs.com"));
     await until("saved", () => session().unblocked[0] === site.slice(7));
-    await send("menu View/Block or Allow Ads on This Site");
+    await shield();
     await event(29, id, 3);
     await send("menu View/Block or Allow Ads on All Sites");
     await event(29, id, 0);

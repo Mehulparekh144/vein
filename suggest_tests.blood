@@ -45,3 +45,13 @@ test "history merges the same page and drops the oldest" {
     for i in 0..MAX_VISITS { visit(mut past, "https://p/$i", "p", 10 + i) }
     assert past.len() == MAX_VISITS && past[0].url != "https://a"
 }
+
+test "a normal space does not find private tabs" {
+    let b = Browser.new()
+    let home = b.space
+    let _ = b.add_private()
+    let _ = b.open("https://secret.example/", "Secret")
+    assert suggest(b, [], Binds.load(""), "secret").any { h => h.act is .Show { .. } }
+    b.space = home
+    assert !suggest(b, [], Binds.load(""), "secret").any { h => h.act is .Show { .. } }
+}

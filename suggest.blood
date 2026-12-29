@@ -34,13 +34,14 @@ pub fn suggest(b: Browser, past: Vec<Visit>, binds: Binds, input: str) -> Vec<Hi
     let terms = [std.text.lower(w.to_owned()) for w in std.text.words_views(text)]
     let top: Vec<Ranked> = []
     for i in 0..b.tabs.len() {
+        if b.hides(b.tabs[i]) { continue }
         let s = score(b.tabs[i].url, b.tabs[i].title, terms)
         // An open tab is better than the same page in the history.
         if s > 0 { top.insert_top_k(Ranked { ix: i, tab: true, score: s + 40, last: 0 }, MAX_HITS, better) }
     }
     for i in 0..past.len() {
         let s = score(past[i].url, past[i].title, terms)
-        if s > 0 && !b.tabs.any({ t => t.url == past[i].url }) {
+        if s > 0 && !b.tabs.any({ t => t.url == past[i].url && !b.hides(t) }) {
             let freq = std.num.min(past[i].count, 30)
             top.insert_top_k(Ranked { ix: i, tab: false, score: s + freq, last: past[i].last }, MAX_HITS, better)
         }

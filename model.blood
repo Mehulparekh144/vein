@@ -73,6 +73,9 @@ pub fn Browser.space_ix(b: Browser, id: u64) -> Option<u64> { b.spaces.find_inde
 
 pub fn Browser.is_private(b: Browser, space: u64) -> bool { if b.space_ix(space) is .Some(i) { b.spaces[i].private } else { false } }
 
+/// True for a private tab while a normal space is on the screen.
+pub fn Browser.hides(b: Browser, t: Tab) -> bool { b.is_private(t.space) && !b.is_private(b.space) }
+
 /// The space on screen, or the first normal one when that is private.
 pub fn Browser.normal_space(b: Browser) -> u64 {
     if !b.is_private(b.space) { return b.space }
