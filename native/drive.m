@@ -1,5 +1,8 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | rclick X Y | move X Y | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | pick TITLE | clip | bar | quit
+//   key cmd+t | text gh xyz | click X Y | rclick X Y | move X Y | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
+//   popup ID ROWS | choose A/B | menushot FILE.png
+// `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
+// `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
 // `bar` presses cmd+t and prints the milliseconds until the command bar is on the screen.
 // It posts normal AppKit events, so a test uses the same path as a person.
 #import <AppKit/AppKit.h>
@@ -9,9 +12,79 @@
 #include <unistd.h>
 
 void vein_find(uint64_t tab, const uint8_t *text, size_t n, int32_t forward, int32_t next);
+void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 
 static NSWindow *g_win;
-static NSString *g_pick; // the menu item that the next context menu runs
+static NSString *g_choice;
+static NSMenu *g_menu;
+
+static NSString *shortcut(NSMenuItem *i) {
+    NSEventModifierFlags m = i.keyEquivalentModifierMask;
+    NSString *k = i.keyEquivalent;
+    if (!k.length) return @"";
+    NSDictionary *names = @{@"\t": @"⇥", @"\r": @"↩", @"\x1b": @"⎋", @"\x7f": @"⌫", @"\uF702": @"←", @"\uF703": @"→", @"\uF701": @"↓", @"\uF700": @"↑", @" ": @"Space"};
+    return [NSString stringWithFormat:@"%@%@%@%@%@", m & NSEventModifierFlagControl ? @"⌃" : @"", m & NSEventModifierFlagOption ? @"⌥" : @"",
+            m & NSEventModifierFlagShift ? @"⇧" : @"", m & NSEventModifierFlagCommand ? @"⌘" : @"", names[k] ?: k.uppercaseString];
+}
+
+static void print_menu(NSMenu *m, NSString *at) {
+    for (NSMenuItem *i in m.itemArray) {
+        NSString *path = [at stringByAppendingString:i.separatorItem ? @"-" : i.title];
+        printf("item %s|%s|%s%s%s\n", path.UTF8String, shortcut(i).UTF8String, i.enabled ? "" : "disabled ", i.state ? "checked " : "", i.image ? "image" : "");
+        if (i.submenu) print_menu(i.submenu, [path stringByAppendingString:@"/"]);
+    }
+    fflush(stdout);
+}
+
+static NSMenuItem *item_at(NSMenu *m, NSString *path) {
+    NSMenuItem *i;
+    for (NSString *name in [path componentsSeparatedByString:@"/"]) { i = [m itemWithTitle:name]; m = i.submenu; }
+    return i;
+}
+
+static bool take_item(NSMenuItem *i) {
+    if (i.enabled) [i.menu performActionForItemAtIndex:[i.menu indexOfItem:i]];
+    return i.enabled;
+}
+
+static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
+    CGFloat w = 268, h = 0;
+    for (NSMenu *m in menus) { CGFloat t = 44; for (NSMenuItem *i in m.itemArray) t += i.separatorItem ? 11 : 24; h = MAX(h, t); }
+    NSBitmapImageRep *r = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:w * menus.count * 2 pixelsHigh:h * 2 bitsPerSample:8 samplesPerPixel:4
+        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    r.size = NSMakeSize(w * menus.count, h);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:r];
+    [[NSColor colorWithSRGBRed:.85 green:.86 blue:.88 alpha:1] setFill];
+    NSRectFill(NSMakeRect(0, 0, w * menus.count, h));
+    [[NSAppearance appearanceNamed:NSAppearanceNameAqua] performAsCurrentDrawingAppearance:^{
+        NSUInteger col = 0;
+        for (NSMenu *m in menus) {
+            CGFloat x = w * col++ + 8, y = h - 28, end = 0;
+            NSDictionary *bold = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: NSColor.blackColor};
+            [m.title drawAtPoint:NSMakePoint(x + 10, y + 5) withAttributes:bold];
+            for (NSMenuItem *i in m.itemArray) end += i.separatorItem ? 11 : 24;
+            [NSColor.whiteColor setFill];
+            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(x, y - end - 10, w - 16, end + 10) xRadius:12 yRadius:12] fill];
+            y -= 5;
+            for (NSMenuItem *i in m.itemArray) {
+                if (i.separatorItem) { y -= 11; [[NSColor colorWithWhite:.88 alpha:1] setFill]; NSRectFill(NSMakeRect(x + 14, y + 5, w - 44, 1)); continue; }
+                y -= 24;
+                NSColor *ink = i.enabled ? NSColor.blackColor : [NSColor colorWithWhite:.65 alpha:1];
+                NSDictionary *a = @{NSFontAttributeName: [NSFont menuFontOfSize:13], NSForegroundColorAttributeName: ink};
+                if (i.state) [@"✓" drawAtPoint:NSMakePoint(x + 10, y + 4) withAttributes:a];
+                NSImage *pic = [i.image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:ink]];
+                NSSize s = pic.size;
+                [pic drawInRect:NSMakeRect(x + 34 - s.width / 2, y + 12 - s.height / 2, s.width, s.height)];
+                [i.title drawAtPoint:NSMakePoint(x + (pic ? 50 : 26), y + 4) withAttributes:a];
+                NSString *end = i.submenu ? @"›" : shortcut(i);
+                [end drawAtPoint:NSMakePoint(x + w - 30 - [end sizeWithAttributes:a].width, y + 4) withAttributes:a];
+            }
+        }
+    }];
+    [NSGraphicsContext restoreGraphicsState];
+    [[r representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:file atomically:YES];
+}
 
 static void key(NSString *chars, unsigned short code, NSEventModifierFlags mods) {
     for (int up = 0; up < 2; up++)
@@ -70,13 +143,20 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"find"]) {
         const char *t = [[w subarrayWithRange:NSMakeRange(4, w.count - 4)] componentsJoinedByString:@" "].UTF8String;
         vein_find(w[1].integerValue, (const uint8_t *)t, strlen(t), w[2].intValue, w[3].intValue);
-    } else if ([w[0] isEqualToString:@"pick"]) {
-        g_pick = rest;
     } else if ([w[0] isEqualToString:@"clip"]) {
         NSString *types = [NSPasteboard.generalPasteboard.types componentsJoinedByString:@" "];
         printf("clip %s %s\n", types.UTF8String ?: "", [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].UTF8String ?: "");
     } else if ([w[0] isEqualToString:@"windows"]) {
         for (NSWindow *x in NSApp.windows) if (x.visible) printf("window %ld %s %s\n", x.level, x.className.UTF8String, x.title.UTF8String);
+    } else if ([w[0] isEqualToString:@"popup"]) {
+        rest = [[[rest substringFromIndex:w[1].length + 1] stringByReplacingOccurrencesOfString:@"\\n" withString:@"\n"] stringByReplacingOccurrencesOfString:@"\\t" withString:@"\t"];
+        vein_menu(w[1].longLongValue, (const uint8_t *)rest.UTF8String, strlen(rest.UTF8String), 100, 100);
+    } else if ([w[0] isEqualToString:@"choose"]) {
+        g_choice = rest;
+    } else if ([w[0] isEqualToString:@"menushot"]) {
+        NSMutableArray *all = [NSMutableArray arrayWithObject:g_menu];
+        for (NSMenuItem *i in g_menu.itemArray) if (i.submenu) { i.submenu.title = i.title; [all addObject:i.submenu]; }
+        draw_menus(all, rest);
     } else if ([w[0] isEqualToString:@"bar"]) {
         run(@"key cmd+t");
         wait_bar(NSProcessInfo.processInfo.systemUptime);
@@ -118,15 +198,18 @@ void vein_background(void) {
         for (NSMenuItem *i in m.itemArray) printf(" | %s", i.separatorItem ? "-" : i.title.UTF8String);
         printf("\n");
         fflush(stdout);
-        NSInteger at = g_pick ? [m indexOfItemWithTitle:g_pick] : -1;
-        g_pick = nil;
-        if (at >= 0) [m performActionForItemAtIndex:at];
+        take_item(item_at(g_menu = m, g_choice ?: @""));
+        g_choice = nil;
         if ([m.delegate respondsToSelector:@selector(menuDidClose:)]) [m.delegate menuDidClose:m];
     });
     // The user's clipboard stays as it is.
     NSPasteboard *own = [NSPasteboard pasteboardWithUniqueName];
     swap(object_getClass(NSPasteboard.class), @selector(generalPasteboard), ^NSPasteboard *(id c) { return own; });
     swap(NSPrintPanel.class, @selector(runModalWithPrintInfo:), ^NSInteger(id p, id info) { printf("print panel\n"); fflush(stdout); return NSModalResponseCancel; });
+    swap(NSMenu.class, @selector(popUpMenuPositioningItem:atLocation:inView:), ^BOOL(NSMenu *m, id first, NSPoint at, id v) {
+        print_menu(g_menu = m, @"");
+        return take_item(item_at(m, g_choice ?: @""));
+    });
     swap(NSWindow.class, @selector(makeKeyWindow), ^(NSWindow *w) {});
     swap(NSWindow.class, @selector(isKeyWindow), ^BOOL(NSWindow *w) { return w.isVisible; });
     swap(NSApplication.class, @selector(keyWindow), ^NSWindow *(id a) { return g_win; });

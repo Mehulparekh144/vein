@@ -14,14 +14,15 @@ static inline void pool_pop(void **p) { objc_autoreleasePoolPop(*p); }
 #define POOL void *pool __attribute__((cleanup(pool_pop), unused)) = objc_autoreleasePoolPush()
 
 // Handlers live for the whole run, so their reference counts do nothing.
-static void CEF_CALLBACK ref_add(cef_base_ref_counted_t *s) {}
-static int CEF_CALLBACK ref_no(cef_base_ref_counted_t *s) { return 0; }
-static int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
+static inline void CEF_CALLBACK ref_add(cef_base_ref_counted_t *s) {}
+static inline int CEF_CALLBACK ref_no(cef_base_ref_counted_t *s) { return 0; }
+static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 #define BASE(T) {sizeof(T), ref_add, ref_no, ref_no, ref_yes}
 
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent. EV_SEARCH: the selected text.
-enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH };
+enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_PICK = 41 };
+// EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent.
 
 // Borrows the characters of `d`, which must live as long as the result.
 extern __typeof__(&cef_string_userfree_utf16_free) p_free;

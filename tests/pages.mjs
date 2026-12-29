@@ -131,7 +131,7 @@ const checks = {
     await event(5, id, 0);
     const at = { link: "300 30", image: "300 130", input: "265 225", text: "300 330", page: "900 600" };
     /// The items of the menu at this place. `item` is the one to run.
-    const menu = async (where, item) => { await send(...(item ? [`pick ${item}`] : []), `rclick ${at[where]}`); return (await line(/^menu \| (.*)$/m))[1]; };
+    const menu = async (where, item) => { await send(...(item ? [`choose ${item}`] : []), `rclick ${at[where]}`); return (await line(/^menu \| (.*)$/m))[1]; };
     assert.equal(await menu("page"), "Reload Page | - | View Page Source | - | Inspect Element");
     assert.equal(await menu("link", "Copy Link"), "Open Link in New Tab | Open Link in Background | Copy Link | - | Inspect Element");
     await send("clip");
