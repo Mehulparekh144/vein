@@ -20,11 +20,11 @@ static inline int CEF_CALLBACK ref_no(cef_base_ref_counted_t *s) { return 0; }
 static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 #define BASE(T) {sizeof(T), ref_add, ref_no, ref_no, ref_yes}
 
-enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_ACTION = 40, EV_PICK, EV_URL, EV_CHORD, EV_UPDATE, EV_FULL, EV_SWITCH, EV_FOCUS, EV_HOME, EV_SURE, EV_CHROME, EV_EXT };
+enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_ACTION = 40, EV_PICK, EV_URL, EV_CHORD, EV_UPDATE, EV_FULL, EV_SWITCH, EV_FOCUS, EV_HOME, EV_SURE, EV_CHROME, EV_EXT, EV_SERVE };
 enum { FROM_PRIVATE = 2 }; // EV_OPEN and EV_SEARCH. EV_OPEN also has 1 = in the background, and from bit 2 the CEF identifier of a page that waits for `vein_adopt`.
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent. EV_SEARCH: the selected text. EV_UPDATE: the version of a newer Chromium.
-// EV_ADDRESS: 1 = the site did not open, 2 = the certificate proves the site. EV_FULL: the page fills the screen. EV_SWITCH: the user let go of the keys, 1 = pressed Escape. EV_FOCUS: the user went to the page beside the active one. EV_HOME: a profile is ready. EV_SURE: the user said yes to `vein_sure`. EV_CHROME: the file of `vein_import` is ready. EV_EXT: 1 = the profile in place of the tab has a new extension, "id\tname\tpopup page\toptions page". 2 = the user removed the one with this id. 0 = the text tells the problem.
+// EV_ADDRESS: 1 = the site did not open, 2 = the certificate proves the site. EV_FULL: the page fills the screen. EV_SWITCH: the user let go of the keys, 1 = pressed Escape. EV_FOCUS: the user went to the page beside the active one. EV_HOME: a profile is ready. EV_SURE: the user said yes to `vein_sure`. EV_CHROME: the file of `vein_import` is ready. EV_EXT: 1 = the profile in place of the tab has a new extension, "id\tname\tpopup page\toptions page". 2 = the user removed the one with this id. 0 = the text tells the problem. EV_SERVE: question number `flag` of an extension of the profile in place of the tab, as JSON.
 
 extern __typeof__(&cef_string_userfree_utf16_free) p_free;
 // Borrows the characters of `d`, which must live as long as the result.
@@ -103,6 +103,13 @@ NSArray<NSString *> *ext_powers(NSDictionary *m);
 void ext_hook(cef_browser_t *b);
 void ext_end(void);
 int CEF_CALLBACK on_console(cef_display_handler_t *s, cef_browser_t *b, cef_log_severity_t level, const cef_string_t *text, const cef_string_t *source, int line);
+
+// serve.m
+#define HELPER @"hdfkocfkpnncbooajhgojbklmmocjice" // the id of the extension in assets/helper
+NSString *helper_dir(void);
+bool serve(cef_browser_t *b, NSString *text);
+void serve_forget(cef_browser_t *b);
+bool serve_again(cef_browser_t *b);
 
 // popup.m
 int CEF_CALLBACK on_size(cef_display_handler_t *s, cef_browser_t *b, const cef_size_t *to);

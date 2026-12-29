@@ -221,6 +221,7 @@ void vein_extension(uint64_t home, const uint8_t *p, size_t n, uint32_t what) {
 /// The page tells its wish here. A script can tell it too, so the user must agree.
 int CEF_CALLBACK on_console(cef_display_handler_t *s, cef_browser_t *b, cef_log_severity_t level, const cef_string_t *text, const cef_string_t *source, int line) {
     NSString *t = str(text);
+    if (serve(b, t)) { REL(b); return 1; }
     bool ours = [t hasPrefix:@"vein-install "] && in_store(b);
     NSString *ident = ours ? [t substringFromIndex:13] : nil;
     if (ours && [ident rangeOfString:@"^[a-p]{32}$" options:NSRegularExpressionSearch].length) install(tab_of(b), home_of(b), ident);

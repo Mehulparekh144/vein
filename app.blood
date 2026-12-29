@@ -72,6 +72,9 @@ pub extern service Web {
     fn end_private() = "vein_end_private";
     /// 0 = turns the extension off, 1 = on, 2 = asks to remove it: event 51 with flag 2 is a yes. `who` = "id, name" with a tab character between them.
     fn extension(home: u64, who: [u8], what: u32) = "vein_extension";
+    /// Opens the page that answers the extensions of a profile, once. It asks with event 52, and `served` brings the answer to question `n`.
+    fn helper(home: u64) = "vein_helper";
+    fn served(home: u64, n: u32, json: [u8]) = "vein_served";
     /// Shows the small page of an extension at this point of the window, or closes it.
     fn popup(url: [u8], home: u64, x: f32, y: f32, dark: u32) = "vein_popup";
     /// 1 = the user wants to clear the browsing data.
@@ -175,6 +178,7 @@ pub fn App.sync(s: App) needs { Web } {
                 Web.beside(o, s.b.tabs[s.b.tab_ix(o) ?? 0].url, home, if p.right == o { 1 } else { 0 }, p.part)
             } else { Web.beside(0, "", 0, 0, 0.0) }
             Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url, home)
+            if !s.b.own_extensions().is_empty() { Web.helper(home) }
         }
         .None => Web.show(0, "", 0)
     }
@@ -527,10 +531,12 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.b.add_extension(ev.tab, text)
             let id = s.b.extensions[s.b.extensions.len() - 1].id.clone()
             let _ = s.icons.remove(id)
+            Web.helper(ev.tab)
             s.want.push(id)
             s.say("puzzlepiece.extension", "${s.b.extensions[s.b.extensions.len() - 1].name} is ready", .None, mut c)
             s.touch(mut c)
         }
+        52 => s.serve(ev.tab, ev.flag, text, mut c)
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }

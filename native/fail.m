@@ -40,7 +40,7 @@ static NSString *html_of(int code, NSString *url, NSString *detail) {
 
 void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code, const cef_string_t *text, const cef_string_t *url) {
     if (!g_waiting) g_waiting = [NSMutableDictionary new];
-    if (f->is_main(f) && code != ERR_ABORTED) {
+    if (f->is_main(f) && code != ERR_ABORTED && !serve_again(b)) {
         // For a wrong certificate Chromium has its own warning, which knows when the user can go on. Only the advertisement for Chrome goes.
         bool warning = code <= ERR_CERT_COMMON_NAME_INVALID && code > ERR_CERT_END;
         NSData *html = warning ? nil : [NSJSONSerialization dataWithJSONObject:html_of(code, str(url), str(text)) options:NSJSONWritingFragmentsAllowed error:nil];
@@ -70,7 +70,7 @@ void CEF_CALLBACK on_crash(cef_request_handler_t *s, cef_browser_t *b, cef_termi
     int ident = b->get_identifier(b);
     REL(f);
     asks_drop(ident);
-    if (url.length && ![url hasPrefix:@"data:"]) {
+    if (url.length && ![url hasPrefix:@"data:"] && !serve_again(b)) {
         g_crashed[@(ident)] = url;
         NSData *html = [html_of(0, url, str(text)) dataUsingEncoding:NSUTF8StringEncoding];
         load_page(b, [@"data:text/html;base64," stringByAppendingString:[html base64EncodedStringWithOptions:0]]);

@@ -1,0 +1,2 @@
+{ "manifest_version": 3, "name": "Vein", "version": "1", "description": "The link between the extensions and Vein", "permissions": ["debugger"],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx+9qNJpZsZHCKKbpI1xVGjq77FWsG14Y4VU2lqj1lZR7DU5XtB+oR3DmPOYJUE/iP9z2qMCnvO+iosKx4Es7mlW83iQDkT4SkKyPXGT41DFKQuLaGHbeQS0oI0q2ZQSmpgNziSup/MXKY6hsZ3KSDjFHlGvgTPEjOmxzqHg8Bj1OGRZsOmMjzBhMkwtAUMqOVLEKkCql8Clp3B6NbaLsOkVdzI4aPGCsEjU87Axuf3RiPXTFZCYM7IYXe5C04z30kRVc3KOKEGwcI9blIdrJQTrLYK85qCtHFKaLr39T2AmVC1RmE4/VKJVVwW7Mr/QgV60mFrXUU1BqPOYrqM8bjQIDAQAB" }
