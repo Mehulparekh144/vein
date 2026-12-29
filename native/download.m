@@ -52,8 +52,8 @@ static int CEF_CALLBACK on_download(cef_download_handler_t *s, cef_browser_t *b,
     cef_string_t path = cstr(w);
     cb->cont(cb, &path, 0);
     // A link that opened a new tab only for this file leaves that tab empty.
-    uint64_t tab = tab_of(b);
-    if (tab && !b->has_document(b)) dispatch_async(dispatch_get_main_queue(), ^{ vein_drop(tab); push(EV_GONE, tab, 0, nil); });
+    int page = d.page;
+    if (!b->has_document(b)) dispatch_async(dispatch_get_main_queue(), ^{ page_unused(page); });
     REL(cb); REL(i); REL(b);
     return 1;
 }

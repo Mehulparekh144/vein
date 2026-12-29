@@ -11,13 +11,20 @@ const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pa
 const page = {
   "/full": `<div id="d" style="position:fixed;inset:0">video</div><input id="i"><script>keys = []; onkeydown = (e) => keys.push(e.key)</script>`,
   "/type": `<input id="i" autofocus>`,
+  "/links": `<a href="/next" style="position:fixed;inset:0">link</a><form action="/post" method="post" target="_blank"><input name="a" value="1"></form><script>onmessage = (e) => (got = e.data)</script>`,
+  "/child": `<script>opener?.postMessage("hello", "*")</script>`,
+  "/mail": `<a href="mailto:a@b.c" style="position:fixed;inset:0">mail</a>`,
+  "/call": `<a href="facetime://a@b.c" style="position:fixed;inset:0">call</a>`,
   "/form": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
 };
-const web = createServer((q, r) => {
+const web = createServer(async (q, r) => {
   const path = q.url.split("?")[0];
+  if (path === "/slow") return;
   if (path === "/file") return r.writeHead(200, { "content-disposition": `attachment; filename="${"n".repeat(300)}.txt"` }).end("data");
   r.setHeader("content-type", "text/html");
-  r.end(`<!doctype html><title>T ${path}</title>${page[path] ?? `<p>${path}`}`);
+  let body = "";
+  for await (const part of q) body += part;
+  r.end(`<!doctype html><title>T ${path}</title>${page[path] ?? `<p>${path} ${body}`}`);
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
 const site = `http://127.0.0.1:${web.address().port}`;
@@ -51,7 +58,10 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = 
     async open(path) {
       const from = app.out.length;
       for (const c of ["key cmd+t", `text ${site}${path}`, "key return"]) await app.send(c);
-      return (await until(`page ${path}`, () => app.out.slice(from).match(new RegExp(`^event 1 (\\d+) 0 T ${path.split("?")[0]}$`, "m"))))[1];
+      const id = (await until(`page ${path}`, () => app.out.slice(from).match(new RegExp(`^event 1 (\\d+) 0 T ${path.split("?")[0]}$`, "m"))))[1];
+      // A click before the first picture of the page goes nowhere.
+      await app.js(path, "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
+      return id;
     },
     pages: async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === "page"),
     paths: async () => (await app.pages()).map((t) => t.url.replace(site, "")).sort(),
@@ -205,6 +215,83 @@ const checks = {
     await next.send("key cmd+w");
     await next.sheet(/Leave this page\?/);
     await next.quit();
+  },
+
+  async "links to a new tab"() {
+    const app = await start();
+    await app.open("/links");
+    await app.send("click 700 400 cmd");
+    await app.send("mclick 700 400");
+    await until("two new tabs", () => app.state().tabs.length === 3);
+    assert.deepEqual(app.state().tabs.map((t) => t.url), ["/links", "/next", "/next"].map((p) => site + p));
+    assert.deepEqual(await app.paths(), ["/links"], "a tab in the background loads later");
+    await app.quit();
+  },
+
+  async "tabs that a script opens"() {
+    const app = await start();
+    const links = await app.open("/links");
+    const active = () => app.state().spaces[0].active;
+    assert.equal(await app.js("/links", `!!(w = window.open("/child"))`), true);
+    await until("the message from the new tab", async () => (await app.js("/links", "got")) === "hello");
+    await until("the new tab shows", () => app.state().tabs.length === 2 && active() !== +links && app.state().tabs[1].title === "T /child");
+    assert.equal(await app.js("/child", "document.visibilityState + document.hasFocus()"), "visibletrue");
+    await app.js("/links", "w.close()");
+    await until("the script closed it", () => app.state().tabs.length === 1 && active() === +links);
+
+    // A page can write the text of its new tab, change its address, or close it at once.
+    await app.js("/links", `w = window.open(), w.document.write("<title>T bill</title>bill"), w.document.close()`);
+    await until("written tab", () => app.state().tabs[1]?.title === "T bill");
+    await app.send("key cmd+w");
+    await app.js("/links", `w = window.open("", "_blank"), w.location = "/child", 1`);
+    await until("later address", () => app.state().tabs[1]?.url === site + "/child" && app.state().tabs[1].title === "T /child");
+    await app.send("key cmd+w");
+    await app.js("/links", `window.open("/slow"), 1`);
+    await until("slow page", () => app.state().tabs[1]?.title === site + "/slow");
+    await app.send("key cmd+w");
+    await app.js("/links", `window.open("/child").close()`);
+    await app.js("/links", `document.forms[0].submit()`);
+    await until("posted", async () => (await app.js("/post", "document.body.innerText")) === "/post a=1");
+    await until("one more tab", () => app.state().tabs.map((t) => t.url.replace(site, "")).join() === "/links,/post");
+
+    // The new tab stays when the first one closes.
+    await app.send("key ctrl+tab");
+    await app.send("key cmd+w");
+    await until("the first tab closed", async () => (await app.paths()).join() === "/post");
+    await app.quit();
+  },
+
+  async "a long address"() {
+    const app = await start();
+    await app.open("/type");
+    const long = `${site}/type#${"x".repeat(30000)}`;
+    await app.js("/type", `location.hash = "x".repeat(30000), 1`);
+    await until("long address", () => app.state().tabs[0].url === long);
+    await app.quit();
+  },
+
+  async "links to other apps"() {
+    const app = await start();
+    for (const path of ["/mail", "/call"]) {
+      await app.open(path);
+      await app.send("click 700 400");
+      await app.sheet(/^ \| Open this link in .*\?.* \| (mailto:|facetime:\/\/)a@b\.c/);
+      await app.send("key escape");
+      await app.sheet(/^$/);
+      assert.doesNotMatch(app.out, /^open /m);
+      await app.send("click 700 400");
+      await app.sheet(/Open this link/);
+      await app.send("key return");
+      await until("open", () => app.out.match(/^open (.*)$/m));
+      app.out = app.out.replace(/^open /gm, "opened ");
+      assert.ok((await app.paths()).includes(path), "the page stays");
+    }
+    // A link that no app knows does nothing.
+    await app.js("/call", `location = "vein-unknown:x", 1`);
+    await sleep(500);
+    await app.sheet(/^$/);
+    assert.equal(app.state().tabs.at(-1).title, "T /call");
+    await app.quit();
   },
 
   async "two copies"() {

@@ -42,7 +42,7 @@ const web = createServer((q, r) => {
     const part = Buffer.alloc(1 << 14, 7);
     let n = 0;
     const next = () => { if (++n > 64) return r.end(); r.write(part); q.url.includes("slow") ? setTimeout(next, 30) : next(); };
-    return next();
+    return q.url.includes("late") ? setTimeout(next, 500) : next();
   }
   r.setHeader("content-type", "text/html");
   r.write(`<!doctype html><title>T ${q.url}</title>${body[q.url] ?? `<p>${q.url}`}`);
@@ -259,13 +259,16 @@ const checks = {
     await event(25, d, 2, ".*");
     await until("page gone", async () => (await targets()).length === before - 1);
 
-    // A tab that opens only for a file closes.
+    // A tab that opens only for a file closes. The file can start before the tab has its page, or after that.
     await event(5, await open("/files"), 0);
     await js("/files", `a.target = "_blank"`);
-    await send("click 700 400");
-    d = (await event(25, "(\\d+)", 2, ".*"))[1];
-    await event(6, "\\d+", 0);
-    await until("empty tab gone", async () => (await targets()).length === before);
+    for (const path of ["/file?now", "/file?late"]) {
+      await start(path);
+      await event(25, "\\d+", 2, ".*");
+      await until("empty tab gone", async () => (await targets()).length === before);
+    }
+    await sleep(1200);
+    assert.ok(!session().tabs.some((t) => t.url.includes("/file?")), "an empty tab stays");
     await send("key cmd+w");
   },
 
@@ -518,7 +521,7 @@ const checks = {
     await event(28, id, 0);
     // A link in the page stays private, and a link from another app does not become private.
     await send("click 700 300");
-    await event(3, id, 2, `${secret}/hush-next`);
+    assert.equal((await event(3, id, "(\\d+)", `${secret}/hush-next`))[1] & 2, 2);
     await event(1, "\\d+", 0, "T /hush-next");
     await send("menu View/Block or Allow Ads on This Site");
     await event(1, "\\d+", 0, "T /hush-next");

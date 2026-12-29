@@ -36,6 +36,22 @@ void sheet_drop(int page) { [g_tried removeObject:@(page)]; end(page); }
 
 static NSString *cut(NSString *s, NSUInteger n) { return s.length > n ? [[s substringToIndex:n] stringByAppendingString:@"…"] : s; }
 
+/// Asks to open a link for another app, for example mailto:. A page can send it without a click. False = Chromium opens the address.
+bool ask_app(cef_browser_t *b, NSString *address) {
+    NSURL *url = [NSURL URLWithString:address];
+    if (!url.scheme || [url.scheme hasPrefix:@"chrome"]
+        || [@[@"http", @"https", @"file", @"about", @"data", @"blob", @"javascript", @"view-source", @"devtools", @"filesystem"] containsObject:url.scheme]) return false;
+    NSURL *app = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url];
+    if (!app || is_gone(b) || g_sheets[@(b->get_identifier(b))]) return true;
+    NSAlert *a = [NSAlert new];
+    a.messageText = [NSString stringWithFormat:@"Open this link in %@?", app.URLByDeletingPathExtension.lastPathComponent];
+    a.informativeText = cut(address, 200);
+    [a addButtonWithTitle:@"Open"];
+    [a addButtonWithTitle:@"Cancel"];
+    show(b, a, nil, ^(bool ok) { if (ok) [NSWorkspace.sharedWorkspace openURL:url]; });
+    return true;
+}
+
 // ---- Sign in
 
 static void sign_in(cef_browser_t *b, bool proxy, NSString *host, NSString *realm, bool open, cef_auth_callback_t *cb) {
