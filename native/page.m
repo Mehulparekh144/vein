@@ -8,7 +8,8 @@
 @property cef_browser_t *browser;
 @property int ident;
 @property (weak) NSView *view;
-@property uint32_t blocked, early;
+@property uint32_t blocked, early, proof;
+@property NSString *address; // of a page that has no tab yet
 @property bool opens, closing;
 @end
 @implementation Page
@@ -231,7 +232,11 @@ static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, 
         cef_browser_host_t *h = b->get_host(b);
         cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
         NSString *full = e ? take(e->get_display_url(e)) : @"";
-        push(EV_ADDRESS, tab_of(b), proof(e), without_user([full hasPrefix:@"view-source:"] ? full : str(u)));
+        NSString *address = without_user([full hasPrefix:@"view-source:"] ? full : str(u));
+        Page *p = g_popups[@(b->get_identifier(b))];
+        p.proof = proof(e);
+        p.address = address;
+        push(EV_ADDRESS, tab_of(b), proof(e), address);
         REL(e); REL(h);
         name_window(b);
     }
@@ -457,11 +462,11 @@ void vein_adopt(uint64_t tab, uint32_t ident) {
     Page *p = g_popups[@(ident)];
     [g_popups removeObjectForKey:@(ident)];
     g_pages[@(tab)] = p;
-    // The page told these when it had no tab. An address without a document is only on its way, so it does not show.
+    // The page told these when it had no tab. An address that is only on its way does not show.
     cef_browser_t *b = p.browser;
     cef_browser_host_t *h = host_of(tab);
     cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
-    if (e && b->has_document(b)) push(EV_ADDRESS, tab, proof(e), without_user(take(e->get_url(e))));
+    if (p.address) push(EV_ADDRESS, tab, p.proof, p.address);
     if (e) push(EV_TITLE, tab, 0, take(e->get_title(e)));
     push(EV_LOADING, tab, b->is_loading(b) ? 1 : 0, nil);
     REL(e); REL(h);
