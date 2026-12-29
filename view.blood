@@ -52,7 +52,7 @@ priv fn sidebar(s: App, l: Look, mut v: ui.View<Msg>) {
         v.scroll("tabs", ui.Box { w: .Fill, h: .Fill, gap: 2.0 }) { mut v =>
             for r in s.b.rows() {
                 match r {
-                    .Tab { id } => tab_row(s, id, l.accent, mut v)
+                    .Tab { id } => tab_row(s, id, mut v)
                     .Group { id } => group_row(s, id, mut v)
                 }
             }
@@ -73,20 +73,16 @@ priv fn sidebar(s: App, l: Look, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn tab_row(s: App, id: u64, tint: ui.Color, mut v: ui.View<Msg>) {
+priv fn tab_row(s: App, id: u64, mut v: ui.View<Msg>) {
     let .Some(i) = s.b.tab_ix(id) else { return }
     let on = s.b.active() == .Some(id)
-    let pinned = s.b.tabs[i].place == Place.Pinned
     let inset = if s.b.tabs[i].place is .Group { .. } { 14.0 } else { 0.0 }
     let key = "t$id"
     let over = v.hover_within(v.scope_id().child(key))
     let st = v.style(ui.Style { bg: .Some(if on { ink(0.16) } else { ui.Color.clear() }), hover_bg: .Some(ink(if on { 0.18 } else { 0.07 })), radius: 8.0 })
     v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 34.0 }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 9.0 + inset, top: 0.0, right: 6.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Show { id })
-        let name = site(s.b.tabs[i].url)
-        let letter = if s.busy.contains(id) { "…" } else if name.is_empty() { "·" } else { std.text.lower(name[0..name.floor_char_boundary(1)].clone()) }
-        let badge = v.style(ui.Style { bg: .Some(if pinned { tint.with_alpha(0.75) } else { ink(0.13) }), radius: 5.0, font: ui.Font.sized(10.5, ui.FACE_BOLD), color: .Some(ink(0.9)) })
-        v.col("badge", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center, style: badge }) { mut v => v.label(letter) }
+        site_icon(s, Look.of(1, 0), mut v, s.b.tabs[i].url, s.busy.contains(id), 18.0, 1.0)
         let text = v.style(ui.Style { font: font(12.5), color: .Some(ink(if on { 0.96 } else { 0.72 })) })
         let room = SIDE_W - 16.0 - 9.0 - inset - 18.0 - 9.0 - 30.0
         v.text_box("title", fit(mut v, s.b.tabs[i].title, font(12.5), room), .Fill, .Hug, text)
@@ -135,5 +131,31 @@ priv fn command_bar(bar: Bar, tint: ui.Color, mut v: ui.View<Msg>) {
                 }
             }
         }
+    }
+}
+
+/// The site icon, a ring while the page loads, or the first letter on a soft tile.
+pub fn site_icon(s: App, l: Look, mut v: ui.View<Msg>, url: str, busy: bool, size: f32, a: f32) {
+    if busy { ui.kit.spinner(mut v, "busy", size, l.accent); return }
+    let host = site(url)
+    if s.icons.lookup(host) is .Some(icon) {
+        if !icon.id.is_none() {
+            // A white icon needs a dark plate on light, and a black icon a white plate on dark.
+            let plate = if l.dark { icon.tone < 0.12 } else { icon.tone > 0.88 }
+            let px = if plate { size * 0.72 } else { size }
+            let back = v.style(ui.Style { bg: .Some(if plate { ui.Color.from_rgb(if l.dark { 0xFFFFFF } else { 0x2A2A2E }, a) } else { ui.Color.clear() }), radius: size / 4.0, squircle: true })
+            v.col("plate", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style: back }) { mut v =>
+                let st = v.style(ui.Style { radius: px / 5.0, opacity: a, fade_enter: true })
+                v.image_styled("icon", ui.Size { w: px, h: px }, icon.id, st)
+                v.decorative()
+            }
+            return
+        }
+    }
+    let tile = v.style(ui.Style { bg: .Some(l.fill(0.13 * a)), radius: size / 4.0, squircle: true })
+    v.col("letter", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style: tile }) { mut v =>
+        let st = v.style(ui.Style { font: ui.Font.sized(size * 0.62, ui.FACE_BOLD), color: .Some(l.ink(BODY * a)) })
+        v.text("t", if host.is_empty() { "·" } else { std.text.upper(host[0..host.floor_char_boundary(1)].clone()) }, st)
+        v.decorative()
     }
 }
