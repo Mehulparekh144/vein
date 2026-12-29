@@ -13,7 +13,7 @@ for (const id of page.matchAll(/href="#([^"]+)"/g)) assert.ok(page.includes(`id=
 assert.ok(!page.includes("module"), "a module does not run when the page is opened as a file");
 
 // The words of the page are words of the app, with the same address, and each has its icon.
-const { words, address } = new Function(`${code.slice(0, code.indexOf("\nconst bar"))}; return { words, address }`)();
+const { words, address } = new Function(`${code.slice(0, code.indexOf("\nconst $"))}; return { words, address }`)();
 const app = new Map(read("binds.blood").split("\n").map((l) => l.trim().split(/\s+/)).filter((w) => /^https?:/.test(w[1])));
 for (const [word, at] of Object.entries(words)) assert.equal(at, app.get(word), word);
 for (const [, icon] of code.match(/known = (\{[^}]*\})/)[1].matchAll(/: "(\w+)"/g)) assert.ok(existsSync(join(root, `site/img/${icon}.png`)), icon);
