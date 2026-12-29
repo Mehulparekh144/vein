@@ -69,7 +69,7 @@ pub fn Look.raised(l: Look) -> ui.Color { if l.dark { l.fill(0.17) } else { ui.C
 /// The card below the page, and what shows before a page draws.
 pub fn Look.card(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0x1D1D20 } else { 0xFFFFFF }, 1.0) }
 /// Small floating things above the page. They have no glass below them, so they are solid.
-pub fn Look.float(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0x2A2A2F } else { 0xFDFDFE }, 1.0) }
+pub fn Look.float(l: Look) -> ui.Color { if l.dark { l.ink(0.12) } else { ui.Color.from_rgb(0xFDFDFE, 1.0) } }
 /// Floating panels. The native glass below them shows through.
 pub fn Look.panel(l: Look) -> ui.Color {
     let c = ui.Color.from_rgb(if l.dark { 0x1B1B1F } else { 0xFBFBFD }, 1.0)

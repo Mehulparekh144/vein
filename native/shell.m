@@ -38,6 +38,7 @@ void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y) {
             int rgb = f[3].intValue;
             NSColor *color = [NSColor colorWithSRGBRed:(rgb >> 16 & 255) / 255.0 green:(rgb >> 8 & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
             item.image = [item.image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[color]]];
+            item.image.template = NO;
         }
         if (f.count > 2) { item.enabled = ![f[2] containsString:@"d"]; item.state = [f[2] containsString:@"c"]; }
     }
