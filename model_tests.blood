@@ -116,6 +116,22 @@ priv fn names(b: Browser) -> str {
     std.text.join(out, " ")
 }
 
+test "the tab switcher has the last used tab first" {
+    let b = three()
+    let ids = b.visible()
+    let other = b.add_space("Other")
+    let far = b.open("far", "far")
+    b.space = b.spaces[0].id
+    // A closed tab and a tab of another space do not show. A tab that nobody used comes last, also from a closed group.
+    let g = b.add_group("G")
+    b.put(ids[0], .Group { id: g })
+    b.toggle_group(g)
+    assert b.by_use([ids[2], far, 999, ids[1]]) == [ids[2], ids[1], ids[0]]
+    assert b.by_use([]).len() == 3
+    b.space = other
+    assert b.by_use([ids[2], far]) == [far]
+}
+
 test "a drag moves a tab in the list and between groups" {
     let b = Browser.new()
     let ids = [b.open("u", n) for n in ["a", "b", "c", "d"]]

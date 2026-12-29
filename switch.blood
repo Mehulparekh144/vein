@@ -1,0 +1,97 @@
+/// The tab switcher: the tabs in the order of their last use, while the user holds the keys.
+namespace vein
+
+pub struct Switch { pub tabs: Vec<u64>, pub pick: u64 = 0, pub shown: bool = false }
+
+priv const CARD: f32 = 116.0
+priv const RIM: f32 = 8.0
+
+/// How many cards the window has room for.
+priv fn Switch.room(t: Switch, w: f32) -> u64 { std.num.clamp(((w - 64.0 - 2.0 * RIM) / CARD).to_u64(), 1, std.num.min(t.tabs.len(), 7)) }
+
+/// Where the switcher is in the window.
+pub fn Switch.panel(t: Switch, size: ui.Size) -> Panel {
+    if !t.shown { return PANEL_NONE }
+    let w = t.room(size.w).to_f32() * CARD + 2.0 * RIM
+    let h = CARD + 2.0 * RIM
+    Panel { x: std.f32.round((size.w - w) / 2.0), y: std.f32.round((size.h - h) * 0.42), w, h }
+}
+
+/// Opens the switcher, or moves to the next tab in it. The first step goes to the tab that the user had before this one.
+pub fn App.turn_on(mut s: App, forward: bool, mut c: ui.Cmds<Msg>) needs { Web } {
+    let open = s.turn is .Some(_)
+    let t = std.mem.take(mut s.turn) ?? Switch { tabs: s.b.by_use(s.recent) }
+    let n = t.tabs.len()
+    if n == 0 { return }
+    // Without a tab on the screen, the first step goes to the last used tab.
+    if !open && s.b.active() is .None && forward { t.pick = n - 1 }
+    t.pick = (t.pick + (if forward { 1 } else { n - 1 })) % n
+    // A short press changes the tab without the panel.
+    t.shown = open
+    s.turn = .Some(move t)
+    if open { return }
+    s.bar = .None
+    s.set = .None
+    Web.switching(1)
+    c.after(std.time.millis(120), .TurnShow)
+}
+
+/// Shows the tab that the user picked.
+pub fn App.land(mut s: App, mut c: ui.Cmds<Msg>) needs { Web } {
+    let t = std.mem.take(mut s.turn) ?? return
+    Web.switching(0)
+    s.b.activate(t.tabs[t.pick])
+    s.sync()
+    s.touch(mut c)
+}
+
+/// Closes the switcher. The tab does not change.
+pub fn App.end_turn(mut s: App) needs { Web } {
+    if s.turn is .None { return }
+    s.turn = .None
+    Web.switching(0)
+}
+
+/// Keeps the order in which the user used the tabs.
+pub fn App.remember(mut s: App) {
+    let id = s.b.active() ?? return
+    if !s.recent.is_empty() && s.recent[0] == id { return }
+    s.recent.retain { x => x != id && s.b.tab_ix(x) is .Some(_) }
+    s.recent.insert(0, id) ?? return
+}
+
+pub fn switcher(s: App, t: Switch, l: Look, mut v: ui.View<Msg>) {
+    let at = t.panel(v.vp())
+    let n = t.room(v.vp().w)
+    let first = if t.pick < n { 0 } else { t.pick + 1 - n }
+    let clear = v.style(over_all())
+    v.stack("switch", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: at.x, top: at.y, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.on_click(.TurnEnd)
+        let panel = v.style(l.sheet())
+        v.stack("panel", ui.Box { w: .Fixed { pt: at.w }, h: .Fixed { pt: at.h }, pad: ui.Insets.all(RIM), style: panel }) { mut v =>
+            v.describe_dialog()
+            let x = v.spring("pick", (t.pick - first).to_f32() * CARD, motion.LEAD)
+            v.row("light", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                let st = v.style(ui.Style { bg: .Some(l.accent.with_alpha(if l.dark { 0.26 } else { 0.18 })), radius: BAR_RADIUS - RIM, squircle: true })
+                v.rect("p", ui.Box { w: .Fixed { pt: CARD }, h: .Fill, style: st })
+                v.decorative()
+            }
+            v.row("cards", ui.Box { w: .Fill, h: .Fill }) { mut v => for i in first..first + n { card(s, l, t.tabs[i], i == t.pick, mut v) } }
+        }
+    }
+}
+
+priv fn card(s: App, l: Look, id: u64, on: bool, mut v: ui.View<Msg>) {
+    let ix = s.b.tab_ix(id) ?? return
+    let up = v.spring("up$id", if on { 1.0 } else { 0.0 }, motion.LEAD)
+    v.col_ix(id, ui.Box { w: .Fixed { pt: CARD }, h: .Fill, gap: 12.0, align: .Center, justify: .Center }) { mut v =>
+        let tile = v.style(ui.Style { bg: .Some(l.card()), radius: 14.0, squircle: true, shadow_blur: 6.0 + 8.0 * up, shadow_dy: 1.0 + 2.0 * up, shadow_alpha: if l.dark { 0.34 } else { 0.14 } })
+        v.col("tile", ui.Box { w: .Fixed { pt: 52.0 + 4.0 * up }, h: .Fixed { pt: 52.0 + 4.0 * up }, align: .Center, justify: .Center, style: tile }) { mut v =>
+            site_icon(s, l, mut v, s.b.tabs[ix].url, false, 28.0 + 2.0 * up, 1.0)
+        }
+        let st = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(if on { MAIN } else { BODY })) })
+        v.text("title", fit(mut v, s.b.tabs[ix].title, font(12.0), CARD - 16.0), st)
+    }
+    // The user holds ctrl, and ctrl+click is a right click.
+    v.on_input({ move e => if e.kind is .Down { .. } { .Send(.Show { id }) } else { .Pass } })
+}

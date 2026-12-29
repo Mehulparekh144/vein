@@ -24,6 +24,7 @@ pub fn App.glass(s: App) -> [(Option<ui.Id>, f32); 4] {
 
 /// Where the bar is, for the native glass below it.
 pub fn App.panel(s: App, size: ui.Size) -> Panel {
+    if s.turn is .Some(t) { return t.panel(size) }
     let .Some(bar) = s.bar else { return if s.set is .Some(_) { settings_panel(size) } else { PANEL_NONE } }
     let n = bar.hits.len()
     let w = std.num.min(BAR_W, size.w - 48.0)
@@ -75,7 +76,7 @@ pub fn Action.icon(a: Action) -> str {
     match a {
         .CommandBar => "plus", .EditAddress => "pencil", .CloseTab => "xmark", .ReopenTab => "arrow.uturn.backward", .PinTab => "pin.fill"
         .NewGroup => "folder.badge.plus", .Ungroup => "folder.badge.minus", .NewSpace => "plus.square.on.square", .NewPrivateSpace => "eyeglasses", .DeleteSpace => "trash"
-        .NextTab => "arrow.down", .PreviousTab => "arrow.up", .NextSpace => "arrow.right.square", .PreviousSpace => "arrow.left.square"
+        .SwitchTab | .SwitchTabBack => "rectangle.on.rectangle", .NextTab => "arrow.down", .PreviousTab => "arrow.up", .NextSpace => "arrow.right.square", .PreviousSpace => "arrow.left.square"
         .ToggleSidebar => "sidebar.left", .Reload => "arrow.clockwise", .Back => "chevron.left", .Forward => "chevron.right"
         .CopyAddress => "link", .EditBinds => "keyboard", .Update => "arrow.down.circle", .Settings => "gearshape", .Find => "text.magnifyingglass", .FindNext => "chevron.down", .FindPrevious => "chevron.up"
         .ZoomIn => "plus.magnifyingglass", .ZoomOut => "minus.magnifyingglass", .ZoomReset => "1.magnifyingglass", .Print => "printer"

@@ -15,7 +15,7 @@ static NSSet<NSString *> *g_chords;
 NSView *g_host;
 CGFloat g_left;
 bool g_ready;
-static bool g_quit, g_hold, g_record;
+static bool g_quit, g_hold, g_record, g_switching;
 static int g_keys;
 static int g_pipe[2] = {-1, -1};
 
@@ -86,13 +86,16 @@ static bool recorded(NSEvent *e, NSString *chord) {
 - (NSEvent *)nextEventMatchingMask:(NSEventMask)mask untilDate:(NSDate *)until inMode:(NSRunLoopMode)mode dequeue:(BOOL)take {
     // Shortcuts reach Blood by the pipe and typed text by the window. Text must not pass a shortcut that opens a field.
     // The Blood UI takes 64 events a turn and loses text after that (a text expander does this), so pass a few keys a turn.
-    if (g_hold || g_keys >= 12) mask &= ~(NSEventMaskKeyDown | NSEventMaskKeyUp);
+    if (g_hold || g_keys >= 12) mask &= ~(NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged);
     NSEvent *e = [super nextEventMatchingMask:mask untilDate:until inMode:mode dequeue:take];
     // The empty event starts the next turn. Without it, the rest of the text waits for the next key press.
     if (take && (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && ++g_keys == 12) push(0, 0, 0, nil);
+    NSEventModifierFlags held = NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption;
+    if (take && g_switching && e.type == NSEventTypeFlagsChanged && !(e.modifierFlags & held)) { g_switching = false; push(EV_SWITCH, 0, 0, nil); }
     if (!take || e.type != NSEventTypeKeyDown) return e;
     NSString *chord = chord_of(e);
-    if (!recorded(e, chord)) {
+    if (g_switching && e.keyCode == 53) push(EV_SWITCH, 0, 1, nil);
+    else if (!recorded(e, chord)) {
         if (e.window != g_host.window || !chord || ![g_chords containsObject:chord]) return e;
         push(EV_KEY, 0, e.isARepeat, chord);
     }
@@ -253,6 +256,7 @@ int32_t vein_poll(VeinEvent *ev, uint8_t *buf, size_t cap) {
 void vein_layout(float left, float seconds) { POOL; g_left = left; if (g_ready) slide(seconds); }
 void vein_chords(const uint8_t *p, size_t n) { POOL; g_chords = [NSSet setWithArray:[utf8(p, n) componentsSeparatedByString:@"\n"]]; }
 void vein_record(int32_t on) { g_record = on; }
+void vein_switching(int32_t on) { g_switching = on; }
 void copy_text(NSString *text) {
     [NSPasteboard.generalPasteboard clearContents];
     [NSPasteboard.generalPasteboard setString:text forType:NSPasteboardTypeString];

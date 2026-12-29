@@ -75,6 +75,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         panels(s, l, EDGE + (SIDE_W - EDGE) * open, mut v)
         if s.bar is .Some(bar) { command_bar(s, bar, l, mut v) }
         if s.set is .Some(pane) { settings(s, pane, l, mut v) }
+        if s.turn is .Some(t) { if t.shown { switcher(s, t, l, mut v) } }
     }
 }
 
