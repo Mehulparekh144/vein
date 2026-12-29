@@ -43,7 +43,7 @@ const web = createServer((q, r) => {
     r.setHeader("content-length", 1 << 20);
     const part = Buffer.alloc(1 << 14, 7);
     let n = 0;
-    const next = () => { if (++n > 64) return r.end(); r.write(part); q.url.includes("slow") ? setTimeout(next, 30) : next(); };
+    const next = () => { if (++n > 64) return r.end(); r.write(part); q.url.includes("stuck") ? setTimeout(next, 500) : q.url.includes("slow") ? setTimeout(next, 30) : next(); };
     return q.url.includes("late") ? setTimeout(next, 500) : next();
   }
   r.setHeader("content-type", "text/html");
@@ -576,6 +576,19 @@ const checks = {
     await open("/secret");
     await js("/secret", `window.open("/secret2", "x", "width=300,height=300"); 0`);
     await event(1, 0, 0, "T /secret2");
+    await send("menu Spaces/Delete Space");
+    await until("closed", async () => !(await targets()).some((t) => t.url.includes("/secret")));
+    // A download goes on. The next private space knows nothing of the old one.
+    await send("key cmd+shift+n");
+    await open("/secret");
+    await js("/secret", `document.cookie = "a=old"; location = "/file?stuck&name=long.bin"; 0`);
+    const load = (await line(/^event 25 (\d+) 0 [1-9].*long\.bin/m))[1];
+    await send("menu Spaces/Delete Space");
+    await until("closed", async () => !(await targets()).some((t) => t.url.includes("/secret")));
+    await send("key cmd+shift+n");
+    await open("/secret");
+    assert.equal(await js("/secret", "document.cookie"), "", "the cookies of the old private space");
+    await send(`download ${load} 2`);
     await send("menu Spaces/Delete Space");
     await until("closed", async () => !(await targets()).some((t) => t.url.includes("/secret")));
   },

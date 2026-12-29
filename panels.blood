@@ -51,13 +51,16 @@ pub fn App.watch(mut s: App, now: u64) {
 }
 
 /// A page can ask at the moment when the user clicks in it. Such a click is not an answer.
-pub fn App.stolen(s: App, m: Msg, now: u64) -> bool {
+pub fn App.stolen(mut s: App, m: Msg, now: u64) -> bool {
     let from = match m {
         .Live { msg: .Answer { .. } } => s.question.since
         .Live { msg: .Download { act: .Open, .. } } if s.note is .Some(_) => s.notice.since
         _ => return false
     }
-    now - from < 500_000_000
+    if now - from >= 500_000_000 { return false }
+    // Somebody who clicks again and again in the page does not answer, so the wait starts again.
+    if m is .Live { msg: .Answer { .. } } { s.question.since = now } else { s.notice.since = now }
+    true
 }
 
 /// `left` and `right` are the edges of the active page.

@@ -31,6 +31,7 @@ pub fn App.serve(mut s: App, home: u64, n: u32, text: str, mut c: ui.Cmds<Msg>) 
     let list = s.b.served(home, 0)
     let own = list.tabs.any({ t => t.tab == w.tab })
     let made = 0u64
+    let here = s.b.space
     match w.what {
         "open" => if list.now != 0 {
             let was = (s.b.space, s.b.active())
@@ -44,6 +45,8 @@ pub fn App.serve(mut s: App, home: u64, n: u32, text: str, mut c: ui.Cmds<Msg>) 
         "menu" => if s.b.extensions.find_index({ e => e.id == w.url && e.profile == home }) is .Some(ix) { s.open_menu(.Extension { ix }) }
         _ => {}
     }
+    // The user can type in the private space or in another profile. An extension must not take the user, and the text, into its own profile.
+    if s.b.home(here) != home { s.b.space = here }
     if w.what != "list" { s.sync(); s.touch(mut c) }
     Web.served(home, n, std.json.encode(s.b.served(home, made)))
 }
