@@ -1,4 +1,4 @@
-// The parts of a Mac app around the window: context menus, the menu bar, the Dock menu and the place of the window.
+// The parts of a Mac app around the window: context menus, the menu bar, the Dock menu, links from other apps and the place of the window.
 #import "vein.h"
 #include <objc/runtime.h>
 
@@ -60,13 +60,35 @@ static NSMenu *g_dock;
 
 - (BOOL)in_popup { return NSApp.keyWindow && NSApp.keyWindow != g_host.window; }
 // A sign-in popup or the developer tools have the keyboard: only Close Tab works, and it closes that window.
-- (BOOL)validateMenuItem:(NSMenuItem *)item { return item.action != @selector(run:) || !self.in_popup || [item.representedObject isEqual:@"close-tab"]; }
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    if (item.action == @selector(setDefaultBrowser:)) {
+        // Only a release build asks macOS for web links. See tools/bundle.sh.
+        NSURL *now = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:[NSURL URLWithString:@"https://example.com"]];
+        return NSBundle.mainBundle.infoDictionary[@"CFBundleURLTypes"] && ![now.path isEqual:NSBundle.mainBundle.bundlePath];
+    }
+    return item.action != @selector(run:) || !self.in_popup || [item.representedObject isEqual:@"close-tab"];
+}
 - (void)run:(NSMenuItem *)item {
     if (self.in_popup) { [NSApp.keyWindow performClose:nil]; return; }
     // The Dock menu does not activate the app.
     [NSApp activate];
     [g_host.window makeKeyAndOrderFront:nil];
     push(EV_ACTION, 0, 0, item.representedObject);
+}
+
+/// macOS asks the user, and changes the setting only after a yes.
+- (void)setDefaultBrowser:(id)sender {
+    NSURL *me = NSBundle.mainBundle.bundleURL;
+    [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:me toOpenURLsWithScheme:@"http" completionHandler:^(NSError *no) {
+        if (!no) [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:me toOpenURLsWithScheme:@"https" completionHandler:nil];
+    }];
+}
+
+/// Links and files from other apps. They can arrive before Chromium runs: the event queue keeps them.
+- (void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls {
+    // Any app can send any address, for example javascript:.
+    for (NSURL *u in urls) if ([@[@"http", @"https", @"file"] containsObject:u.scheme.lowercaseString]) push(EV_URL, 0, 0, u.absoluteString);
+    if (g_host && !g_host.window.visible) [g_host.window makeKeyAndOrderFront:nil];
 }
 @end
 

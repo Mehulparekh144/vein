@@ -1,7 +1,8 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
-//   close | dockclick | frame | frame X Y W H
+//   close | dockclick | frame | frame X Y W H | openurl URL
+// VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menu` and `dock` print the menu, or do one item. `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
 // `bar` presses cmd+t and prints the milliseconds until the command bar is on the screen.
@@ -118,6 +119,15 @@ static void page_mouse(NSPoint at, bool click) {
     REL(h);
 }
 
+/// The same Apple event that macOS sends for a link, but only to this process.
+static void open_url(NSString *url) {
+    NSAppleEventDescriptor *e = [NSAppleEventDescriptor appleEventWithEventClass:kInternetEventClass eventID:kAEGetURL
+        targetDescriptor:NSAppleEventDescriptor.currentProcessDescriptor returnID:kAutoGenerateReturnID transactionID:kAnyTransactionID];
+    [e setParamDescriptor:[NSAppleEventDescriptor descriptorWithString:url] forKeyword:keyDirectObject];
+    NSError *bad;
+    if (![e sendEventWithOptions:NSAppleEventSendNoReply timeout:5 error:&bad]) printf("bad %s\n", bad.description.UTF8String);
+}
+
 static void run(NSString *line) {
     NSArray<NSString *> *w = [line componentsSeparatedByString:@" "];
     NSString *rest = line.length > w[0].length ? [line substringFromIndex:w[0].length + 1] : @"";
@@ -189,6 +199,8 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"close"]) {
         [g_win performClose:nil];
         printf("visible %d\n", g_win.visible);
+    } else if ([w[0] isEqualToString:@"openurl"]) {
+        open_url(rest);
     } else if ([w[0] isEqualToString:@"dockclick"]) {
         [NSApp.delegate applicationShouldHandleReopen:NSApp hasVisibleWindows:g_win.visible];
         printf("visible %d\n", g_win.visible);
@@ -213,6 +225,10 @@ void vein_background(void) {
         usingBlock:^(id n) { printf("ACTIVE\n"); fflush(stdout); [NSApp deactivate]; }];
     swap(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id a, BOOL force) {});
     swap(NSApplication.class, @selector(activate), ^(id a) {});
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(id n) {
+        const char *url = getenv("VEIN_TEST_URL");
+        if (url) { printf("early %d\n", !g_ready); open_url(@(url)); }
+    }];
     void (^show)(NSWindow *, id) = ^(NSWindow *w, id from) {
         w.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
         w.collectionBehavior = NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;

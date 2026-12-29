@@ -1,5 +1,7 @@
 #!/bin/sh
 # Builds build/Vein.app: the Blood program, the CEF framework and the five helper apps.
+# `bundle.sh release` makes the copy for the user, which macOS can use for web links. A test copy must not do that:
+# macOS remembers each copy that it has seen, and then a link can open the wrong one.
 set -eu
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.blood/bin:$PATH"
@@ -31,7 +33,12 @@ $4
 </dict></plist>
 P
 }
-plist "$C/Info.plist" Vein dev.vein.browser '<key>NSPrincipalClass</key><string>VeinApp</string><key>CFBundleIconFile</key><string>Vein</string>'
+links=
+[ "${1:-}" = release ] && links='<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Web address</string>
+<key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array></dict></array>
+<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Web page</string><key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>public.html</string><string>public.xhtml</string></array></dict></array>'
+plist "$C/Info.plist" Vein dev.vein.browser "<key>NSPrincipalClass</key><string>VeinApp</string><key>CFBundleIconFile</key><string>Vein</string>$links"
 for kind in '' ' (GPU)' ' (Renderer)' ' (Plugin)' ' (Alerts)'; do
     H="$F/Vein Helper$kind.app/Contents"
     id=dev.vein.browser.helper$(printf %s "$kind" | tr -d ' ()' | tr A-Z a-z | sed 's/^./.&/')
