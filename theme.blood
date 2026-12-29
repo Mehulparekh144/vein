@@ -83,8 +83,10 @@ pub fn Look.warn(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0xFFB340 }
 /// Text on a button with the accent color.
 pub fn Look.on_accent(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0x141416 } else { 0xFFFFFF }, 1.0) }
 /// Floating panels. The native glass below them shows through.
-pub fn Look.panel(l: Look) -> ui.Color {
-    let c = ui.Color.from_rgb(if l.dark { 0x1B1B1F } else { 0xFBFBFD }, 1.0)
+pub fn Look.panel(l: Look) -> ui.Color { l.panel_in(l.accent, 0.0) }
+/// The panel with some of a color in it.
+pub fn Look.panel_in(l: Look, to: ui.Color, a: f32) -> ui.Color {
+    let c = ui.Color.mix_srgb(ui.Color.from_rgb(if l.dark { 0x1B1B1F } else { 0xFBFBFD }, 1.0), to, a)
     if l.solid { c } else { over(c, if l.dark { 0.66 } else { 0.84 }) }
 }
 

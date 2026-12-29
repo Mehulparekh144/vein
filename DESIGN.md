@@ -65,14 +65,14 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Pinned tile | rest, hover, active, loading, asleep |
 | Icon button | 28 pt; rest 78% ink, hover fill, pressed fill, disabled 34% |
 | Text button | 28 pt, radius 8; 32 pt, radius 9 next to a field; round in a notice |
-| Address | rest shows the site only; hover shows the copy button; click opens the full address in the command bar |
+| Address | rest shows the site only, in full when it fits; hover shows the copy button; click opens the full address in the command bar |
 | Command bar | field 58, rows 44, the picked surface glides between rows, one right-hand hint on the picked row |
 | Extension button | 28 pt with an 18 pt icon, eight in a row; rest without a surface, hover fill, pressed fill, off (icon at 35%). Without extensions there is no row and no empty space. |
 | Extension popup | below its button, radius 12, the size of its page, on glass with a native shadow |
 | Tab switcher | cards on one glass panel in the order of last use; the picked card is raised |
 | Split view | two page cards with a gap of 8 pt; the active one has a line in the color of the space |
 | Tab group | folder icon and a line beside its tabs in the color of the group |
-| Ad counter | a shield and a number in the address row; a click lets ads load on this site; the shield is open when they can |
+| Ad counter | a shield and a number in the address row; a click opens a menu that tells what it blocked and lets ads load on this site; the shield is crossed out when they can; next to a long name the shield waits for the mouse |
 | Notice | one line, 2 s, or 6 s with its one action |
 | Question of a page | top left of the page; the site, what it wants, "Don’t Allow" and "Allow" |
 | Downloads | above the footer; a ring on the button shows the progress of all files |
@@ -93,7 +93,7 @@ Springs with no bounce, except where a hand lets go. Every motion can be interru
 | Space switch | The list slides 28 pt in the direction of the space and fades. The wash blends. 280 ms |
 | Group fold | The arrow turns, the rows fade and close |
 | Command bar, settings | Complete and ready for typing in the first frame. Only the shade behind fades in. All of it fades out. The picked surface glides between rows. |
-| Quick word | The search icon turns into the icon of the site (0.3 s), a line in its colors runs under the field (0.4 s), and the bar gets a soft wash. It all runs back when the word goes. |
+| Quick word | The search icon turns into the icon of the site (0.3 s), a thin line in its colors runs under the field (0.4 s), and the whole bar takes a little of the color. It all runs back when the word goes. |
 | Extension popup | Fades in after its page has a size (120 ms). It goes at once. |
 | Load line | Follows the real progress, then fades |
 | Sidebar | Slides in 280 ms, out in 230 ms. The page moves with it. A site lays out one time only: before the page grows, or after it became smaller. |
