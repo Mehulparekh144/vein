@@ -15,7 +15,8 @@ pub struct Tab {
 }
 
 @derive(Eq, std.Json)
-pub struct Group { pub id: u64, pub space: u64, pub name: str, pub open: bool = true }
+/// `hue` is a number of `hues()`. A group from an older Vein has no color.
+pub struct Group { pub id: u64, pub space: u64, pub name: str, pub open: bool = true, pub hue: Option<u64> = .None }
 
 @derive(Eq, std.Json)
 /// Nothing of a private space goes to the disk.
@@ -328,7 +329,11 @@ pub fn Browser.send(mut b: Browser, id: u64, space: u64) {
 pub fn Browser.add_group(mut b: Browser, name: str) -> u64 {
     let id = b.take_id()
     let space = b.space
-    b.groups.push(Group { id, space, name: name.clone() })
+    // The first color that the space and its groups do not have.
+    let own = if b.space_ix(space) is .Some(i) { b.spaces[i].hue } else { 0 }
+    let free = [h for h in 0..HUES if h != own && !b.groups.any({ g => g.space == space && g.hue == .Some(h) })]
+    let hue = if free.is_empty() { b.groups.len() % HUES } else { free[0] }
+    b.groups.push(Group { id, space, name: name.clone(), hue: .Some(hue) })
     id
 }
 

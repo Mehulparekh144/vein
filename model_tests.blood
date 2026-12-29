@@ -77,6 +77,14 @@ test "reopen after its group is gone" {
     assert b.visible().contains(id)
 }
 
+test "a new group gets a color that is free" {
+    let b = Browser.new()
+    let colors = [b.groups[b.group_ix(b.add_group("g$n")) ?? 99].hue ?? 99 for n in 0..HUES]
+    // The space has color 0. The last group must take a color again.
+    for i in 0..HUES - 1 { assert colors[i] == i + 1 }
+    assert colors[HUES - 1] < HUES
+}
+
 test "a group in a different space is refused" {
     let b = three()
     let id = b.visible()[0]

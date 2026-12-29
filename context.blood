@@ -9,7 +9,7 @@ pub enum Choice {
     None, NewSpace, NewPrivate, Rename { of: Of }
     Put { tab: u64, place: Place }, NewGroup { tab: u64 }, Send { tab: u64, space: u64 }, Copy { tab: u64 }, Double { tab: u64 }, Mute { tab: u64 }, Close { tabs: Vec<u64> }
     Fill { group: u64 }, Ungroup { group: u64 }
-    Hue { space: u64, hue: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
+    Tint { group: u64, hue: Option<u64> }, Hue { space: u64, hue: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
 }
 
 /// Menu title, SF Symbol and the space names that get this icon at once.
@@ -42,7 +42,8 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
             out.push(("Move to Group\tfolder", .None))
             for g in s.b.groups { if g.space == s.b.space {
                 let to = Place.Group { id: g.id }
-                out.push((">${g.name}\tfolder\t${if to == place { "c" } else { "" }}", .Put { tab: id, place: to }))
+                let dot = if g.hue is .Some(h) { "\t${hues()[h % HUES].dot(s.bits)}" } else { "" }
+                out.push((">${g.name}\tfolder.fill\t${if to == place { "c" } else { "" }}$dot", .Put { tab: id, place: to }))
             } }
             out.push((">New Group…\tfolder.badge.plus", .NewGroup { tab: id }))
             if place is .Group { .. } { out.push((">Remove from Group\tfolder.badge.minus", .Put { tab: id, place: .Loose })) }
@@ -64,6 +65,11 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
             let tabs = [t.id for t in s.b.tabs if t.place == (Place.Group { id })]
             out.push(("New Tab in Group…\tplus", .Fill { group: id }))
             out.push(("Rename Group…\tpencil", .Rename { of }))
+            let own = if s.b.group_ix(id) is .Some(g) { s.b.groups[g].hue } else { Option<u64>.None }
+            let all = hues()
+            out.push(("Color\tpaintpalette", .None))
+            for h in 0..all.len() { out.push((">${all[h].name}\tcircle.fill\t${if own == .Some(h) { "c" } else { "" }}\t${all[h].dot(s.bits)}", .Tint { group: id, hue: .Some(h) })) }
+            out.push((">No Color\tcircle\t${if own is .None { "c" } else { "" }}", .Tint { group: id, hue: .None }))
             out.push(("-", .None))
             out.push(("Ungroup Tabs\tfolder.badge.minus", .Ungroup { group: id }))
             out.push(("Close All Tabs\txmark\t${if tabs.is_empty() { "d" } else { "" }}", .Close { tabs: move tabs }))
@@ -118,6 +124,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .Close { tabs } => for t in tabs { s.close(t, mut c) }
         .Fill { group } => s.ask(.In { group }, "", mut c)
         .Ungroup { group } => s.b.ungroup(group)
+        .Tint { group, hue } => if s.b.group_ix(group) is .Some(i) { s.b.groups[i].hue = hue }
         .Hue { space, hue } => if s.b.space_ix(space) is .Some(i) { s.b.spaces[i].hue = hue }
         .Icon { space, name } => if s.b.space_ix(space) is .Some(i) { s.b.spaces[i].icon = name.clone() }
         .DeleteSpace { space } => s.delete_space(space)

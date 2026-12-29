@@ -79,10 +79,18 @@ try {
   await menu(100, row(0, 1), "Rename Group…");
   await send("text Work", "key return");
   await saved("*c Work .d .b a");
+  // A new group has a color. An old one gets it from the menu.
+  await menu(100, row(0, 1), "Color/Moss");
+  await until("color of the group", () => state().groups[0].hue === 2);
+  await menu(100, row(0, 1), "Color/No Color");
+  await until("no color", () => state().groups[0].hue === null);
+  await menu(100, row(0, 1), "Color/Moss");
   await menu(100, row(1, 1), "Move to Group/New Group…");
   await send("text New", "key return");
   // The first group is closed and shows only its active tab, and that tab went away.
   await saved("*c Work .d .b New .a");
+  assert.equal(state().groups[1].hue, 1);
+  if (process.env.SHOTS) { await sleep(900); await send(`shot ${process.env.SHOTS}-groups.png`); await sleep(400); }
   await menu(36, 116, "Unpin Tab");
   await saved("Work .d .b New .a c");
   await menu(100, row(3), "Duplicate Tab");
