@@ -209,3 +209,13 @@ test "state stays valid" (seed: u64, mut t: std.Tape) {
         }
     }
 }
+
+test "one swipe changes one space" {
+    let w = Swipe {}
+    let ms = 1_000_000u64
+    assert w.add(40.0, 1000 * ms) == 0
+    assert w.add(30.0, 1010 * ms) == 1
+    // The momentum of the same gesture does nothing.
+    assert w.add(90.0, 1020 * ms) == 0
+    assert w.add(-80.0, 1400 * ms) == -1
+}

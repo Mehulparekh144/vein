@@ -82,7 +82,8 @@ Springs with no bounce, except where a hand lets go. Every motion can be interru
 | Group fold | The arrow turns, the rows fade and close |
 | Command bar | Ready for typing in the first frame. It drops 8 pt and fades in. Exit is faster. |
 | Load line | Follows the real progress, then fades |
-| Sidebar | Slides in 280 ms. The page gets its final width at once, so sites lay out one time only. |
+| Sidebar | Slides in 280 ms, out in 230 ms. The page moves with it. A site lays out one time only: before the page grows, or after it became smaller. |
+| Hidden sidebar | Slides above the page while the mouse is at the left window edge. The window buttons come and go with it. |
 
 Reduce Motion: no movement, only fades. Reduce Transparency: a solid wash.
 
