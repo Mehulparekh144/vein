@@ -9,18 +9,24 @@
 <meta property="og:description" content="Tabs at the side, spaces, split view, and the engine of Chrome. For the Mac.">
 <meta property="og:image" content="img/social.jpg">
 <link rel="icon" href="img/icon.png">
+<link rel="preload" href="fonts/display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 
 <header><a href="#top"><img src="img/mark.png" width="28" height="28" alt="">Vein</a><a href="https://github.com/Mehulparekh144/vein">Source code</a></header>
 
 <main id="top">
 <section class="first">
-  <h1>A better browser. <br>Open source.</h1>
+  <h1><span>A better browser.</span> <span>Open source.</span></h1>
   <p>Tabs at the side, spaces for work and home, and the engine of Chrome. Made for the Mac.</p>
   <p><a class="button" href="https://github.com/Mehulparekh144/vein/releases/latest/download/Vein.dmg">Download Vein</a></p>
 </section>
 
-<img class="window" src="img/work-light.webp" width="2560" height="1640" alt="A Vein window. Three groups of tabs in the sidebar, each with its color, and a project board beside it.">
+<div class="strip">
+  <img class="on" src="img/work-light.webp" width="2560" height="1640" alt="A Vein window. Three groups of tabs in the sidebar, each with its color, and a project board beside it.">
+  <img src="img/bar-light.webp" width="2560" height="1640" loading="lazy" alt="The command bar. The text gh torvalds/linux opens github.com/torvalds/linux.">
+  <img src="img/split-light.webp" width="2560" height="1640" loading="lazy" alt="Split view: a map at the left and an article at the right in one window.">
+</div>
+<div class="views"><button aria-pressed="true">Tabs</button><button aria-pressed="false">Command bar</button><button aria-pressed="false">Split view</button></div>
 
 <section>
   <h2>Type <em>gh</em>. GitHub&nbsp;opens.</h2>
@@ -50,11 +56,13 @@
   <div>
     <table>
       <thead><tr><td></td><th>Start</th><th>On the disk</th><th>Memory</th><th>Open source</th></tr></thead>
+      <tbody>
       <tr><th>Vein</th><td>412 ms</td><td>351 MB</td><td>310 MB</td><td>Yes</td></tr>
       <tr><th>Chrome</th><td>438 ms</td><td>1,508 MB</td><td>250 MB</td><td>No</td></tr>
       <tr><th>Brave</th><td>461 ms</td><td>620 MB</td><td>264 MB</td><td>Yes</td></tr>
     </table>
     <p>Vein is compiled code, not a web page. Its window opens first, and Chromium starts behind it. Old tabs sleep until you need them.</p>
+    <p class="again" hidden><button>Start all three again</button>, four times slower than real.</p>
     <small>Median of 20 starts with one tab, on a Mac with M4, 29 December 2026. Vein uses the most memory of the three.</small>
   </div>
 </section>

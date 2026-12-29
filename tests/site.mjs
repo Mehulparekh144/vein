@@ -16,7 +16,7 @@ assert.ok(!page.includes("module"), "a module does not run when the page is open
 for (const [, name, ms, disk, use] of page.matchAll(/<th>(\w+)<\/th><td>(\d+) ms<\/td><td>([\d,]+) MB<\/td><td>(\d+) MB/g)) { n++; assert.match(readme, new RegExp(`\\| \\**${name} .*\\b${ms} ms.*\\b${use} MB.*\\b${disk} MB`), name); }
 
 // The words of the page are words of the app, with the same address, and each has its icon.
-const { words, address } = new Function(`${code.slice(0, code.indexOf("\nconst bar"))}; return { words, address }`)();
+const { words, address } = new Function(`${code.slice(0, code.indexOf("\nconst $"))}; return { words, address }`)();
 const app = new Map(read("binds.blood").split("\n").map((l) => l.trim().split(/\s+/)).filter((w) => /^https?:/.test(w[1])));
 for (const [word, at] of Object.entries(words)) assert.equal(at, app.get(word), word);
 for (const [, icon] of code.match(/known = (\{[^}]*\})/)[1].matchAll(/: "(\w+)"/g)) assert.ok(existsSync(join(root, `site/img/${icon}.png`)), icon);
