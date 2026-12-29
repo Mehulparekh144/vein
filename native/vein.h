@@ -13,12 +13,12 @@ static inline void pool_pop(void **p) { objc_autoreleasePoolPop(*p); }
 #define POOL void *pool __attribute__((cleanup(pool_pop), unused)) = objc_autoreleasePoolPush()
 
 // Handlers live for the whole run, so their reference counts do nothing.
-static void CEF_CALLBACK ref_add(cef_base_ref_counted_t *s) {}
-static int CEF_CALLBACK ref_no(cef_base_ref_counted_t *s) { return 0; }
-static int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
+static inline void CEF_CALLBACK ref_add(cef_base_ref_counted_t *s) {}
+static inline int CEF_CALLBACK ref_no(cef_base_ref_counted_t *s) { return 0; }
+static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 #define BASE(T) {sizeof(T), ref_add, ref_no, ref_no, ref_yes}
 
-enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE };
+enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_PICK = 41 };
 
 // Borrows the characters of `d`, which must live as long as the result.
 static inline cef_string_t cstr(NSData *d) { return (cef_string_t){(char16_t *)d.bytes, d.length / 2, NULL}; }

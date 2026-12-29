@@ -19,6 +19,8 @@ pub extern service Web {
     fn chords(list: [u8]) = "vein_chords";
     fn copy(text: [u8]) = "vein_copy";
     fn edit(path: [u8]) = "vein_edit";
+    /// The line format is in `native/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
+    fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
     fn stop() = "vein_stop";
 }
 

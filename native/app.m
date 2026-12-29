@@ -25,6 +25,9 @@ static __typeof__(&cef_do_message_loop_work) p_work;
 __typeof__(&cef_browser_host_create_browser_sync) p_create;
 
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text) {
+    static int test = -1;
+    if (test < 0) test = getenv("VEIN_TEST") != NULL;
+    if (test) { printf("event %u %llu %u %s\n", kind, tab, flag, [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String ?: ""); fflush(stdout); }
     [g_events addObject:@[@(kind), @(tab), @(flag), text ?: @""]];
     if (g_events.count == 1) (void)write(g_pipe[1], "x", 1);
 }
