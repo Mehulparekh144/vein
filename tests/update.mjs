@@ -68,6 +68,7 @@ assert.equal(await run.done, 0, run.out);
 execFileSync("codesign", ["--verify", "--deep", join(apps, "Vein.app")]);
 const plist = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(apps, "Vein.app/Contents/Info.plist")]));
 assert.ok(plist.CFBundleURLTypes, "the installed Vein can open web links");
+assert.equal(`${plist.VeinSource}/`, top, "the installed Vein can start its next update");
 assert.ok(existsSync(join(top, "build/Vein.old/Contents/MacOS/Vein")), "the old Vein is kept");
 assert.equal(pin(), was);
 

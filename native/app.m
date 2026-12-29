@@ -193,6 +193,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     menu_bar();
     window_rules(win, [[utf8(dir, n) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"window.json"]);
     on_schedule(NULL, 0);
+    watch_updates();
     if (getenv("VEIN_TEST")) vein_drive(win, shown);
     return 1;
 }

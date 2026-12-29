@@ -24,7 +24,7 @@ fi
 tools/bundle.sh
 echo "Testing"
 node tests/e2e.mjs
-tools/bundle.sh release
+tools/bundle.sh install
 
 # A page of a running Vein starts its helper from this folder, so the app must not change below it.
 running() { pgrep -f "^$APP/Contents/MacOS/Vein" >/dev/null; }
