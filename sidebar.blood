@@ -246,15 +246,23 @@ priv fn list(s: App, l: Look, mut v: ui.View<Msg>) {
 priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let .Some(i) = s.b.tab_ix(id) else { return }
     let on = s.b.active() == .Some(id)
-    let inset = if s.b.tabs[i].place is .Group { .. } { 14.0 } else { 0.0 }
+    // The tabs of a group hang on a line in its color.
+    let tint: Option<ui.Color> = if s.b.tabs[i].place is .Group { id: g } { .Some(s.group_ink(l, g)) } else { .None }
+    let inset: f32 = if tint is .Some(_) { 18.0 } else { 0.0 }
     let over = v.hover_within(v.scope_id().child("t$id"))
     let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if on { 0.0 } else { 0.07 })), pressed_bg: .Some(l.fill(if on { 0.0 } else { 0.12 })), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
     // A page in the background that asks for something, or a page without sound.
     let mark = if s.live.questions.find_index({ q => q.tab == id }) is .Some(q) { s.live.questions[q].about().1 } else if s.live.page_ix(id) is .Some(p) { if s.live.pages[p].muted { "speaker.slash.fill" } else { "" } } else { "" }
-    v.row("t$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 10.0 + inset, top: 0.0, right: if over || mark.is_empty() { 3.0 } else { 9.0 }, bottom: 0.0 } }) { mut v =>
+    v.row("t$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: if inset > 0.0 { 17.0 } else { 10.0 }, top: 0.0, right: if over || mark.is_empty() { 3.0 } else { 9.0 }, bottom: 0.0 } }) { mut v =>
         v.on_click(.Show { id })
         v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
         if s.holds(.Tab { id }) { return }
+        if tint is .Some(ink) {
+            // As high as the row and the space below it, so the line has no holes.
+            let line = v.style(ui.Style { bg: .Some(ink.with_alpha(0.5)), radius: 1.0, animate: true })
+            v.rect("line", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: ROW + 2.0 }, style: line })
+            v.decorative()
+        }
         site_icon(s, l, mut v, s.b.tabs[i].url, s.busy.contains(id), 16.0, 1.0)
         let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if on { MAIN } else { BODY })) })
         let room = IN - 10.0 - inset - 16.0 - 9.0 - (if over { 36.0 } else { 10.0 }) - (if mark.is_empty() { 0.0 } else { 25.0 })
@@ -265,6 +273,12 @@ priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     more(mut v, .Tab { id })
 }
 
+/// The color of a group: of its folder and of the line beside its tabs.
+pub fn App.group_ink(s: App, l: Look, id: u64) -> ui.Color {
+    if s.b.group_ix(id) is .Some(i) { if s.b.groups[i].hue is .Some(h) { return Look.of(s.bits, h).accent } }
+    l.ink(DIM)
+}
+
 priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let .Some(i) = s.b.group_ix(id) else { return }
     let open = s.b.groups[i].open
@@ -273,7 +287,7 @@ priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
         v.on_click(.Fold { id })
         v.on_drag({ ev => .Some(.Drag { row: .Group { id }, ev }) })
         if s.holds(.Group { id }) { return }
-        symbol(mut v, "i", if open { "folder.fill" } else { "folder" }, 16.0, 12.5, l.ink(DIM))
+        symbol(mut v, "i", if open { "folder.fill" } else { "folder" }, 16.0, 12.5, s.group_ink(l, id))
         let text = v.style(ui.Style { font: bold(13.0), color: .Some(l.ink(BODY)) })
         v.text_box("t", fit(mut v, s.b.groups[i].name, bold(13.0), IN - 70.0), .Fill, .Hug, text)
         let turn = v.spring("turn", if open { 90.0 } else { 0.0 }, motion.SETTLE)

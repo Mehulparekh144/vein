@@ -84,14 +84,14 @@ pub fn held(s: App, l: Look, mut v: ui.View<Msg>) {
     let x = mix(d.left + (d.x - d.left) * 0.12 * (1.0 - home), d.x + d.grab.x - PIN_W / 2.0, tile)
     let y = mix(d.y + (d.top + i.to_f32() * STEP - d.y) * home, d.y + d.grab.y - PIN_H / 2.0, tile)
     let icon = mix(16.0, 20.0, tile)
-    let (name, url) = match d.row {
-        .Tab { id } => { let t = s.b.tab_ix(id) ?? return; (s.b.tabs[t].title.clone(), s.b.tabs[t].url.clone()) }
-        .Group { id } => { let g = s.b.group_ix(id) ?? return; (s.b.groups[g].name.clone(), "") }
+    let (name, url, ink) = match d.row {
+        .Tab { id } => { let t = s.b.tab_ix(id) ?? return; (s.b.tabs[t].title.clone(), s.b.tabs[t].url.clone(), l.ink(DIM)) }
+        .Group { id } => { let g = s.b.group_ix(id) ?? return; (s.b.groups[g].name.clone(), "", s.group_ink(l, id)) }
     }
     v.col("held", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: std.num.max(x, 0.0), top: std.num.max(y, 0.0), right: 0.0, bottom: 0.0 } }) { mut v =>
         let st = v.style(ui.Style { bg: .Some(l.float()), radius: mix(9.0, 12.0, tile), squircle: true, clip_children: true, scale: 1.0 + 0.025 * lift, shadow_blur: 5.0 + 17.0 * lift, shadow_dy: 1.0 + 7.0 * lift, shadow_alpha: 0.12 + 0.16 * lift })
         v.row("row", ui.Box { w: .Fixed { pt: mix(IN, PIN_W, tile) }, h: .Fixed { pt: mix(ROW, PIN_H, tile) }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: mix(10.0, (PIN_W - 20.0) / 2.0, tile), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-            if url.is_empty() { symbol(mut v, "i", "folder.fill", 16.0, 12.5, l.ink(DIM)) } else { site_icon(s, l, mut v, url, false, icon, 1.0) }
+            if url.is_empty() { symbol(mut v, "i", "folder.fill", 16.0, 12.5, ink) } else { site_icon(s, l, mut v, url, false, icon, 1.0) }
             if tile > 0.5 { return }
             let f = if url.is_empty() { bold(13.0) } else { font(13.0) }
             let text = v.style(ui.Style { font: f, color: .Some(l.ink(MAIN)) })
