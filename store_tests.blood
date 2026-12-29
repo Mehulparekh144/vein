@@ -1,0 +1,53 @@
+namespace vein
+
+test "a session survives a restart" {
+    provide { std.sys.MemFs } {
+        let p = Paths.of_home("/u")
+        let b = load_browser(p.session)?
+        let id = b.open("https://github.com/", "Git \"Hub\" é")
+        let g = b.add_group("work")
+        b.put(id, .Group { id: g })
+        let _ = b.add_space("Work")
+        save(p.session, b)?
+        assert load_browser(p.session)? == b
+
+        let past: Vec<Visit> = []
+        visit(mut past, "https://a", "A", 7)
+        save(p.history, past)?
+        assert load_history(p.history)? == past
+    }
+}
+
+test "a bad session file is kept, not overwritten" {
+    provide { std.sys.MemFs } {
+        let p = Paths.of_home("/u")
+        save(p.session, Browser.new())?
+        std.sys.write_text(p.session, "{ half")?
+        assert load_browser(p.session)? == Browser.new()
+        assert std.sys.Fs.read_text("${p.session}.bad")? == "{ half"
+        assert !std.sys.Fs.exists(p.session)?
+    }
+}
+
+test "the first start writes the binds file, the next start reads the user's edits" {
+    provide { std.sys.MemFs } {
+        let p = Paths.of_home("/u")
+        assert load_binds(p.binds)?.expand("gh x") == .Some("https://github.com/x")
+        std.sys.write_text(p.binds, "gh https://git.corp/{}\n")?
+        assert load_binds(p.binds)?.expand("gh x") == .Some("https://git.corp/x")
+    }
+}
+
+@target(os: "macos")
+test "the real file system round trip" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("vein")?
+        defer std.r#test.TempDir.close(move dir)?
+        let p = Paths.of_home(dir.path())
+        let b = load_browser(p.session)?
+        let _ = b.open("https://a.com", "A")
+        save(p.session, b)?
+        save(p.session, b)?
+        assert load_browser(p.session)? == b
+    }
+}

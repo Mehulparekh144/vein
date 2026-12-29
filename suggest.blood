@@ -1,0 +1,158 @@
+/// Command bar: turns typed text into a ranked list. The first hit is what Enter does.
+namespace vein
+
+@derive(Eq, std.Json)
+pub struct Visit { pub url: str, pub title: str, pub count: u64, pub last: u64 }
+
+@derive(Eq, Show)
+pub enum Act {
+    Go { url: str }, Show { tab: u64 }, Run { action: Action }
+    Join { group: u64 }, NewGroup { name: str }, NewSpace { name: str }, Nothing
+}
+
+@derive(Eq, Show)
+pub struct Hit { pub title: str, pub detail: str, pub act: Act }
+
+@derive(Copy)
+priv struct Ranked { ix: u64, tab: bool, score: u64, last: u64 }
+
+pub const MAX_HITS: u64 = 8
+
+pub fn suggest(b: Browser, past: Vec<Visit>, binds: Binds, input: str) -> Vec<Hit> {
+    let text = input.trim()
+    let out: Vec<Hit> = []
+    if text.is_empty() {
+        for id in b.visible() { if out.len() < MAX_HITS && b.active() != .Some(id) { out.push(tab_hit(b, id)) } }
+        return move out
+    }
+    let direct = binds.expand(text)
+    let address = to_url(text)
+    let sure = direct is .Some(_) || address is .Some(_)
+    if direct is .Some(u) { out.push(go(text, u)) }
+    if address is .Some(u) { out.push(go(text, u)) }
+
+    let terms = [std.text.lower(w.to_owned()) for w in std.text.words_views(text)]
+    let top: Vec<Ranked> = []
+    for i in 0..b.tabs.len() {
+        let s = score(b.tabs[i].url, b.tabs[i].title, terms)
+        // An open tab is better than the same page in the history.
+        if s > 0 { top.insert_top_k(Ranked { ix: i, tab: true, score: s + 40, last: 0 }, MAX_HITS, better) }
+    }
+    for i in 0..past.len() {
+        let s = score(past[i].url, past[i].title, terms)
+        if s > 0 && !b.tabs.any({ t => t.url == past[i].url }) {
+            let freq = std.num.min(past[i].count, 30)
+            top.insert_top_k(Ranked { ix: i, tab: false, score: s + freq, last: past[i].last }, MAX_HITS, better)
+        }
+    }
+    // Text that starts a known site name opens that site. All other text is a search.
+    let known = top.len() > 0 && top[0].score >= HOST_START
+    if !sure && !known { out.push(go("Search for $text", binds.search(text))) }
+    for r in top {
+        if r.tab { out.push(tab_hit(b, b.tabs[r.ix].id)) } else { out.push(go(past[r.ix].title, past[r.ix].url)) }
+    }
+    for x in actions() {
+        let name = x.0.replace("-", " ")
+        if out.len() < MAX_HITS && terms.all({ t => has(name, t) }) { out.push(Hit { title: name, detail: "Action", act: .Run { action: x.1 } }) }
+    }
+    if !sure && known { std.Vec.insert(mut out, 1, go("Search for $text", binds.search(text))) ?? () }
+    out.truncate(MAX_HITS)
+    move out
+}
+
+priv fn go(title: str, url: str) -> Hit { Hit { title: title.clone(), detail: url.clone(), act: .Go { url: url.clone() } } }
+
+priv fn tab_hit(b: Browser, id: u64) -> Hit {
+    let i = b.tab_ix(id) ?? 0
+    Hit { title: b.tabs[i].title.clone(), detail: b.tabs[i].url.clone(), act: .Show { tab: id } }
+}
+
+priv fn better(a: Ranked, b: Ranked) -> bool { a.score > b.score || (a.score == b.score && a.last > b.last) }
+
+priv const HOST_START: u64 = 1000
+
+/// 0 = no match. Every term must be in the address or the title.
+priv fn score(url: str, title: str, terms: Vec<str>) -> u64 {
+    let host = host_at(url)
+    let s = 0u64
+    for t in terms {
+        if has_at(url, host, t) { s += HOST_START } else if has(url, t) || has(title, t) { s += 100 } else { return 0 }
+    }
+    // The start of the name counts only when it is all of the text.
+    if terms.len() > 1 { std.num.min(s, HOST_START - 100) } else { s }
+}
+
+/// Where the site name starts, after the scheme and `www.`.
+priv fn host_at(url: str) -> u64 {
+    let i = try { url.find("://")? + 3 } catch { std.NotFound {} => 0 }
+    if has_at(url, i, "www.") { i + 4 } else { i }
+}
+
+/// `low` must be lower case. Only ASCII letters ignore case.
+/// shortcut: non-ASCII titles match by exact case, fold them when a user needs it.
+priv fn has_at(s: str, at: u64, low: str) -> bool {
+    let n = low.len()
+    if at + n > s.len() { return false }
+    for i in 0..n { if std.text.ascii_lower(s.byte(at + i)) != low.byte(i) { return false } }
+    true
+}
+
+priv fn has(s: str, low: str) -> bool {
+    if low.len() > s.len() { return false }
+    for i in 0..=(s.len() - low.len()) { if has_at(s, i, low) { return true } }
+    false
+}
+
+/// `github.com/x` -> `https://github.com/x`. Text that is not an address gives `.None`.
+/// shortcut: `node.js` looks like an address, add a list of real domain endings if this annoys users.
+pub fn to_url(text: str) -> Option<str> {
+    if text.contains(" ") { return .None }
+    for p in ["https://", "http://", "file://", "chrome://"] {
+        if text.starts_with(p) && text.len() > p.len() { return .Some(text.clone()) }
+    }
+    let end = text.len()
+    for i in 0..text.len() { if text.byte(i) == '/' || text.byte(i) == '?' || text.byte(i) == '#' { end = i; break } }
+    let host = text[0..end].clone()
+    let name = host.clone()
+    if (try host.split_once(":")) is .Ok(p) {
+        // `javascript:x` and `mailto:x` stop here: a port has only digits.
+        if p.after.is_empty() || !all_digits(p.after) { return .None }
+        name = p.before.clone()
+    }
+    if name == "localhost" || is_ipv4(name) { return .Some("http://$text") }
+    let parts = name.split(".")
+    if parts.len() < 2 || parts.any({ x => x.is_empty() }) { return .None }
+    let last = parts[parts.len() - 1].clone()
+    if last.len() < 2 || last.contains("@") { return .None }
+    for i in 0..last.len() { if std.text.is_ascii_digit(last.byte(i)) { return .None } }
+    .Some("https://$text")
+}
+
+priv fn all_digits(s: str) -> bool {
+    for i in 0..s.len() { if !std.text.is_ascii_digit(s.byte(i)) { return false } }
+    !s.is_empty()
+}
+
+priv fn is_ipv4(s: str) -> bool {
+    let p = s.split(".")
+    p.len() == 4 && p.all { x => x.len() <= 3 && all_digits(x) }
+}
+
+/// Records a page view. Keeps the newest `MAX_VISITS` pages.
+pub const MAX_VISITS: u64 = 5000
+
+pub fn visit(mut past: Vec<Visit>, url: str, title: str, now: u64) {
+    if !(url.starts_with("http://") || url.starts_with("https://")) { return }
+    if past.find_index({ v => v.url == url }) is .Some(i) {
+        past[i].count += 1
+        past[i].last = now
+        if !title.is_empty() { past[i].title = title.clone() }
+        return
+    }
+    past.push(Visit { url: url.clone(), title: if title.is_empty() { url.clone() } else { title.clone() }, count: 1, last: now })
+    if past.len() > MAX_VISITS {
+        let old = 0u64
+        for i in 1..past.len() { if past[i].last < past[old].last { old = i } }
+        let _ = past.remove(old) ?? return
+    }
+}

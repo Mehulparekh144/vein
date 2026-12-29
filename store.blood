@@ -1,0 +1,53 @@
+/// Session, history and binds on disk. A file that Vein cannot read is kept as `*.bad`, never overwritten.
+namespace vein
+
+pub struct Paths { pub session: str, pub history: str, pub binds: str }
+
+pub fn Paths.of_home(home: str) -> Paths {
+    let data = "$home/Library/Application Support/Vein"
+    Paths { session: "$data/session.json", history: "$data/history.json", binds: "$home/.config/vein/binds" }
+}
+
+pub fn load_browser(path: str) -> Browser needs { std.sys.Fs } fails { std.sys.IoError } {
+    let .Some(b) = read_json<Browser>(path)? else { return Browser.new() }
+    // A session that a person edited by hand can break the rules of the model.
+    if b.space_ix(b.space) is .None { set_aside(path)?; return Browser.new() }
+    move b
+}
+
+pub fn load_history(path: str) -> Vec<Visit> needs { std.sys.Fs } fails { std.sys.IoError } {
+    read_json<Vec<Visit>>(path)? ?? []
+}
+
+/// Reads the binds file. Writes the default file on the first start.
+pub fn load_binds(path: str) -> Binds needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { save_text(path, DEFAULT_BINDS)? }
+    try { Binds.load(std.sys.Fs.read_text(path)?) } catch {
+        std.Malformed { .. } => {
+            let b = Binds.load("")
+            b.errors.push("the binds file is not UTF-8 text")
+            move b
+        }
+        _ => ?
+    }
+}
+
+pub fn save<T: std.Json>(path: str, x: T) needs { std.sys.Fs } fails { std.sys.IoError } {
+    save_text(path, std.json.encode(x))?
+}
+
+priv fn save_text(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+    std.sys.Fs.write_atomic(path, text)?
+}
+
+priv fn set_aside(path: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.rename(path, "$path.bad")? }
+
+/// `.None` when the file is missing or bad.
+priv fn read_json<T: std.Json>(path: str) -> Option<T> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { return .None }
+    try { .Some(std.json.decode<T>(std.sys.Fs.read_text(path)?)?) } catch {
+        std.json.Bad { .. } | std.Malformed { .. } => { set_aside(path)?; .None }
+        _ => ?
+    }
+}
