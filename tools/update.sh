@@ -40,6 +40,6 @@ mv build/Vein.app "$NEW"
 if [ -d "$APP" ]; then mv "$APP" build/Vein.old; fi
 mv "$NEW" "$APP" || { mv build/Vein.old "$APP"; exit 1; }
 done=1
-if [ "$NAME" ]; then git commit -qm "Update to $NAME" -- tools/cef.pin; fi
 echo "Installed $APP. The old one is build/Vein.old."
+if [ "$NAME" ]; then git commit -qm "Update to $NAME" -- tools/cef.pin || echo "Commit tools/cef.pin yourself."; fi
 if [ "$was" ] && [ "$APPS" = /Applications ]; then open "$APP"; fi
