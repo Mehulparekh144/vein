@@ -34,7 +34,7 @@ pub extern service Web {
 }
 
 @derive(Copy, Eq)
-pub enum Ask { Open, Edit, Group, Space }
+pub enum Ask { Open, Edit, Group { tab: u64 }, Space, Rename { of: Of }, In { group: u64 } }
 
 pub struct Bar { pub ask: Ask, pub field: ui.TextField, pub hits: Vec<Hit> = [], pub pick: u64 = 0 }
 
@@ -53,6 +53,8 @@ pub struct App {
     pub busy: Set<u64>
     pub live: Live
     pub held: Option<Drag> = .None
+    /// What each line of the open menu does.
+    pub menu: Vec<Choice> = []
     /// The state changed after the last save.
     pub dirty: bool = false
     /// What `vein_look` told: dark, less motion, less transparency.
@@ -67,7 +69,7 @@ pub struct App {
 
 pub enum Msg {
     Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Fold { id: u64 }, Space { id: u64 }
-    Drag { row: Row, ev: ui.DragEvent }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
+    Drag { row: Row, ev: ui.DragEvent }, Menu { of: Of }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
     Live { msg: LiveMsg }
 }
 
@@ -114,6 +116,7 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
         .Fold { id } => { s.b.toggle_group(id); s.touch(mut c) }
         .Space { id } => { s.b.space = id; s.sync(); s.touch(mut c) }
         .Drag { row, ev } => s.drag(row, ev, mut c)
+        .Menu { of } => s.open_menu(of)
         .Do { action } => s.run(action, mut c)
         .Typed { change } => {
             if s.bar is .Some(_) {
@@ -147,7 +150,7 @@ priv fn App.dismiss(mut s: App) needs { Web } {
     Web.focus(if s.b.active() is .Some(_) { 1 } else { 0 })
 }
 
-priv fn App.ask(mut s: App, ask: Ask, text: str, mut c: ui.Cmds<Msg>) needs { Web } {
+pub fn App.ask(mut s: App, ask: Ask, text: str, mut c: ui.Cmds<Msg>) needs { Web } {
     let bar = Bar { ask, field: ui.TextField {} }
     bar.field.set(text)
     bar.field.select_all()
@@ -161,10 +164,11 @@ priv fn App.ask(mut s: App, ask: Ask, text: str, mut c: ui.Cmds<Msg>) needs { We
 pub fn App.hits(s: App, bar: Bar) -> Vec<Hit> {
     let text = bar.field.value.trim()
     match bar.ask {
-        .Open | .Edit => suggest(s.b, s.past, s.binds, text)
+        .Open | .Edit | .In { .. } => suggest(s.b, s.past, s.binds, text)
         .Space => [Hit { title: if text.is_empty() { "Type a name for the space" } else { "New space $text" }, detail: ""
             act: if text.is_empty() { .Nothing } else { .NewSpace { name: text.clone() } } }]
-        .Group => {
+        .Rename { .. } => [Hit { title: if text.is_empty() { "Type a new name" } else { "Rename to $text" }, detail: "", act: if text.is_empty() { .Nothing } else { .Rename { name: text.clone() } } }]
+        .Group { .. } => {
             let low = std.text.lower(text)
             let out = [Hit { title: g.name.clone(), detail: "Move the tab to this group", act: .Join { group: g.id } }
                 for g in s.b.groups if g.space == s.b.space && std.text.lower(g.name).contains(low)]
@@ -178,19 +182,25 @@ pub fn App.hits(s: App, bar: Bar) -> Vec<Hit> {
 priv fn App.enter(mut s: App, mut c: ui.Cmds<Msg>) needs { Web } {
     let bar = std.mem.take(mut s.bar) ?? return
     let edit = bar.ask is .Edit
+    let tab = if bar.ask is .Group { tab: t } { t } else { 0 }
     let act = if bar.pick < bar.hits.len() { bar.hits[bar.pick].act.clone() } else { Act.Nothing }
     match move act {
         .Nothing => { s.bar = .Some(move bar); return }
         .Go { url } => match s.b.active() {
             .Some(id) if edit => { Web.go(id, url); Web.focus(1) }
-            _ => { let _ = s.b.open(url, url); s.sync() }
+            _ => {
+                let id = s.b.open(url, url)
+                if bar.ask is .In { group } { s.b.put(id, .Group { id: group }) }
+                s.sync()
+            }
         }
         .Show { tab } => { s.b.activate(tab); s.sync() }
         .Run { action } => { s.dismiss(); s.run(action, mut c) }
-        .Join { group } => { if s.b.active() is .Some(id) { s.b.put(id, .Group { id: group }) }; s.dismiss() }
+        .Join { group } => { s.b.put(tab, .Group { id: group }); s.dismiss() }
+        .Rename { name } => { if bar.ask is .Rename { of } { s.rename(of, name) }; s.dismiss() }
         .NewGroup { name } => {
             let g = s.b.add_group(name)
-            if s.b.active() is .Some(id) { s.b.put(id, .Group { id: g }) }
+            s.b.put(tab, .Group { id: g })
             s.dismiss()
         }
         .NewSpace { name } => { let _ = s.b.add_space(name); s.sync() }
@@ -198,13 +208,21 @@ priv fn App.enter(mut s: App, mut c: ui.Cmds<Msg>) needs { Web } {
     s.touch(mut c)
 }
 
-priv fn App.close(mut s: App, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {
+pub fn App.close(mut s: App, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {
     s.b.close(id)
     let _ = s.busy.remove(id)
     s.live.forget(id)
     s.sync()
     Web.drop(id)
     s.touch(mut c)
+}
+
+pub fn App.delete_space(mut s: App, id: u64) needs { Web } {
+    if s.b.spaces.len() < 2 { return }
+    let gone = [t.id for t in s.b.tabs if t.space == id]
+    s.b.remove_space(id)
+    s.sync()
+    for t in gone { s.live.forget(t); Web.drop(t) }
 }
 
 pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
@@ -216,17 +234,10 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .CloseTab => if s.bar is .Some(_) { s.dismiss() } else if id != 0 { s.close(id, mut c) }
         .ReopenTab => { let _ = s.b.reopen(); s.sync() }
         .PinTab => if at is .Some(i) { s.b.put(id, if s.b.tabs[i].place == Place.Pinned { .Loose } else { .Pinned }) }
-        .NewGroup => s.ask(.Group, "", mut c)
+        .NewGroup => s.ask(.Group { tab: id }, "", mut c)
         .Ungroup => if at is .Some(i) { if s.b.tabs[i].place is .Group { id: g } { s.b.ungroup(g) } }
         .NewSpace => s.ask(.Space, "", mut c)
-        .DeleteSpace => {
-            let gone = [t.id for t in s.b.tabs if t.space == s.b.space]
-            if s.b.spaces.len() > 1 {
-                s.b.remove_space(s.b.space)
-                s.sync()
-                for t in gone { s.live.forget(t); Web.drop(t) }
-            }
-        }
+        .DeleteSpace => s.delete_space(s.b.space)
         .NextTab => { s.b.step(true); s.sync() }
         .PreviousTab => { s.b.step(false); s.sync() }
         .NextSpace => { s.b.step_space(true); s.sync() }
@@ -288,6 +299,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.live.forget(ev.tab)
             if s.b.tabs[i].place != Place.Pinned { s.b.close(ev.tab); s.sync(); s.touch(mut c) }
         }
+        41 => if ev.flag != 0xFFFF_FFFF { s.choose(ev.flag.to_u64(), mut c) }
         40 => if Action.from_name(text) is .Some(a) { s.run(a, mut c) }
         _ => {}
     }

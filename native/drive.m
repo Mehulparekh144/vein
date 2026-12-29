@@ -1,5 +1,5 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | rclick X Y | move X Y | press X Y | drag X Y | release X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
+//   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menu` and `dock` print the menu, or do one item. `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
@@ -76,7 +76,7 @@ static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
                 NSColor *ink = i.enabled ? NSColor.blackColor : [NSColor colorWithWhite:.65 alpha:1];
                 NSDictionary *a = @{NSFontAttributeName: [NSFont menuFontOfSize:13], NSForegroundColorAttributeName: ink};
                 if (i.state) [@"✓" drawAtPoint:NSMakePoint(x + 10, y + 4) withAttributes:a];
-                NSImage *pic = [i.image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:ink]];
+                NSImage *pic = !i.image.template ? i.image : [i.image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:ink]];
                 NSSize s = pic.size;
                 [pic drawInRect:NSMakeRect(x + 34 - s.width / 2, y + 12 - s.height / 2, s.width, s.height)];
                 [i.title drawAtPoint:NSMakePoint(x + (pic ? 50 : 26), y + 4) withAttributes:a];
@@ -121,7 +121,8 @@ static void page_mouse(NSPoint at, int button) {
 static NSArray<NSNumber *> *mouse_types(NSString *command) {
     return @{@"move": @[@(NSEventTypeMouseMoved)], @"press": @[@(NSEventTypeLeftMouseDown)], @"drag": @[@(NSEventTypeLeftMouseDragged)], @"release": @[@(NSEventTypeLeftMouseUp)],
         @"click": @[@(NSEventTypeMouseMoved), @(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp)],
-        @"rclick": @[@(NSEventTypeMouseMoved), @(NSEventTypeRightMouseDown), @(NSEventTypeRightMouseUp)]}[command];
+        @"rclick": @[@(NSEventTypeMouseMoved), @(NSEventTypeRightMouseDown), @(NSEventTypeRightMouseUp)],
+        @"mclick": @[@(NSEventTypeMouseMoved), @(NSEventTypeOtherMouseDown), @(NSEventTypeOtherMouseUp)]}[command];
 }
 
 static void run(NSString *line) {
@@ -224,12 +225,15 @@ void vein_background(void) {
         if (how != NSWindowOut) w.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
         order(w, @selector(orderWindow:relativeTo:), how, to);
     });
+    // A made event has no button number.
+    swap(NSEvent.class, @selector(buttonNumber), ^NSInteger(NSEvent *e) { return e.type == NSEventTypeOtherMouseDown || e.type == NSEventTypeOtherMouseUp ? 2 : e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeRightMouseUp; });
     // macOS gives a mouse press only to an app that can become active, so the view gets it here.
     void (*send)(id, SEL, NSEvent *) = (void *)class_getMethodImplementation(NSApp.class, @selector(sendEvent:));
     swap(NSApp.class, @selector(sendEvent:), ^(id a, NSEvent *e) {
         NSView *hit = e.window == g_win ? [g_win.contentView hitTest:e.locationInWindow] : nil;
         if (hit && e.type == NSEventTypeLeftMouseDown) [hit mouseDown:e];
         else if (hit && e.type == NSEventTypeRightMouseDown) [hit rightMouseDown:e];
+        else if (hit && e.type == NSEventTypeOtherMouseDown) [hit otherMouseDown:e];
         else send(a, @selector(sendEvent:), e);
     });
     // A menu would open in front, so print it and run the picked item.

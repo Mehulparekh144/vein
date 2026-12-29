@@ -241,6 +241,17 @@ pub fn Browser.put(mut b: Browser, id: u64, place: Place) {
     b.tabs.push(move t)
 }
 
+/// Moves a tab to the end of a different space. A tab of a group leaves it.
+pub fn Browser.send(mut b: Browser, id: u64, space: u64) {
+    let .Some(i) = b.tab_ix(id) else { return }
+    let from = b.tabs[i].space
+    if from == space || b.space_ix(space) is .None { return }
+    if b.space_ix(from) is .Some(s) && b.spaces[s].active == .Some(id) { b.spaces[s].active = if from == b.space { b.neighbor(id) } else { Option<u64>.None } }
+    b.put(id, if b.tabs[i].place == Place.Pinned { .Pinned } else { .Loose })
+    b.tabs[b.tabs.len() - 1].space = space
+    if b.space_ix(space) is .Some(s) && b.spaces[s].active is .None { b.spaces[s].active = .Some(id) }
+}
+
 pub fn Browser.add_group(mut b: Browser, name: str) -> u64 {
     let id = b.take_id()
     let space = b.space
@@ -261,8 +272,10 @@ pub fn Browser.ungroup(mut b: Browser, id: u64) {
 /// Adds a space and shows it.
 pub fn Browser.add_space(mut b: Browser, name: str) -> u64 {
     let id = b.take_id()
-    // A new space gets a color that its neighbor does not have.
-    b.spaces.push(Space { id, name: name.clone(), hue: b.spaces.len() * 3 % 8 })
+    // A color that no other space has, as long as there is one.
+    let hue = b.spaces.len() * 3 % HUES
+    for _ in 0..HUES { if b.spaces.find_index({ s => s.hue == hue }) is .Some(_) { hue = (hue + 3) % HUES } }
+    b.spaces.push(Space { id, name: name.clone(), hue, icon: icon_for(name) })
     b.space = id
     id
 }

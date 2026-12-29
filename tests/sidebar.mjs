@@ -62,12 +62,49 @@ try {
   await send(`press 100 ${row(0, 1)}`, `release 100 ${row(0, 1)}`);
   await sleep(1300);
   assert.equal(JSON.parse(readFileSync(file, "utf8")).groups[0].open, false);
+
+  // Menus. No menu opens in a test: the driver prints it and takes the line that `choose` named.
+  const menu = async (x, y, line) => {
+    // New rows take a moment to come on the screen.
+    for (let i = 0; i < 20; i++) {
+      out = "";
+      await send(`choose ${line}`, `rclick ${x} ${y}`);
+      for (let k = 0; k < 10 && !/^event 41/m.test(out); k++) await sleep(30);
+      if (/^event 41 1 \d{1,3} /m.test(out)) return;
+    }
+    throw new Error(`no menu line: ${line}`);
+  };
+  const state = () => JSON.parse(readFileSync(file, "utf8"));
+  const until = async (what, f) => { for (let i = 0; i < 270; i++) { try { if (f()) return; } catch {} await sleep(30); } throw new Error(`timeout: ${what}`); };
+  await menu(100, row(0, 1), "Rename Group…");
+  await send("text Work", "key return");
+  await saved("*c Work .d .b a");
+  await menu(100, row(1, 1), "Move to Group/New Group…");
+  await send("text New", "key return");
+  // The first group is closed and shows only its active tab, and that tab went away.
+  await saved("*c Work .d .b New .a");
+  await menu(36, 116, "Unpin Tab");
+  await saved("Work .d .b New .a c");
+  await menu(100, row(3), "Duplicate Tab");
+  await saved("Work .d .b New .a c c");
+  await send(`mclick 100 ${row(4)}`);
+  await saved("Work .d .b New .a c");
+  // Spaces: the footer has the space and the plus button.
+  await menu(60, 109, "Color/Teal");
+  await menu(60, 109, "Icon/Music");
+  await until("color and icon", () => state().spaces[0].hue === 3 && state().spaces[0].icon === "music.note");
+  await send("key cmd+shift+n", "text My games", "key return");
+  await until("icon by name", () => state().spaces[1]?.icon === "gamecontroller.fill");
+  await send("key cmd+alt+left");
+  await menu(100, row(3), "Move to Space/My games");
+  await until("tab moved", () => state().tabs.find((t) => t.title === "c").space === state().spaces[1].id);
+  await saved("Work .d .b New .a");
   await send("quit");
   assert.equal(await Promise.race([done, sleep(8000)]), 0);
   assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus");
   console.log("sidebar: ok");
 } catch (e) {
-  console.error(err, out.slice(-1500));
+  console.error(err, out.slice(-1500), rows());
   throw e;
 } finally {
   p.kill("SIGKILL");

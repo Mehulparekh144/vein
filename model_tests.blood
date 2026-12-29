@@ -162,13 +162,29 @@ test "a drag moves a pinned tab" {
     assert b.pins() == ids
 }
 
+test "a tab moves to a different space" {
+    let b = three()
+    let ids = b.visible()
+    let home = b.space
+    let g = b.add_group("g")
+    b.put(ids[2], .Group { id: g })
+    b.activate(ids[2])
+    let work = b.add_space("Work")
+    assert b.spaces[1].icon == "briefcase.fill" && b.spaces[1].hue != b.spaces[0].hue
+    b.space = home
+    b.send(ids[2], work)
+    assert b.visible() == [ids[0], ids[1]] && b.active() is .Some(_) && b.active() != .Some(ids[2])
+    b.space = work
+    assert b.visible() == [ids[2]] && b.active() == .Some(ids[2]) && b.place(ids[2]) == Place.Loose
+}
+
 /// Random operations must never lose a tab or select a tab that does not exist.
 test "state stays valid" (seed: u64, mut t: std.Tape) {
     let b = Browser.new()
     for _ in 0..40 {
         let any = if b.tabs.is_empty() { 0 } else { b.tabs[t.pick(b.tabs.len())].id }
         let grp = if b.groups.is_empty() { 0 } else { b.groups[t.pick(b.groups.len())].id }
-        match t.pick(13) {
+        match t.pick(14) {
             0 | 1 | 2 => { let _ = b.open("u", "u") }
             3 => b.close(any)
             4 => b.put(any, .Pinned)
@@ -178,6 +194,7 @@ test "state stays valid" (seed: u64, mut t: std.Tape) {
             8 => { let _ = b.add_space("s") }
             9 => b.remove_space(b.space)
             10 => { let n = b.tabs.len(); b.drop(any, t.pick(12)); b.drop_pin(any, t.pick(5)); b.drop(any, t.pick(12)); assert b.tabs.len() == n }
+            12 => b.send(any, b.spaces[t.pick(b.spaces.len())].id)
             11 => { let n = b.groups.len(); b.drop_group(grp, t.pick(12)); assert b.groups.len() == n }
             _ => { let _ = b.reopen() }
         }
