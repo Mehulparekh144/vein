@@ -23,7 +23,7 @@ priv fn menus() -> Vec<(str, str, str, str)> {
         ("View", "-", "", ""), ("View", "Actual Size", "zoom-reset", ""), ("View", "Zoom In", "zoom-in", "")
         ("View", "Zoom Out", "zoom-out", ""), ("View", "-", "", ""), ("View", "Toggle Sidebar", "toggle-sidebar", "")
         ("View", "Enter Full Screen", "toggleFullScreen:", "cmd+ctrl+f"), ("View", "-", "", "")
-        ("View", "Mute or Unmute Tab", "mute-tab", ""), ("View", "Picture in Picture", "picture-in-picture", ""), ("View", "-", "", "")
+        ("View", "Block or Allow Ads on This Site", "toggle-blocker", ""), ("View", "Mute or Unmute Tab", "mute-tab", ""), ("View", "Picture in Picture", "picture-in-picture", ""), ("View", "-", "", "")
         ("View", "View Source", "view-source", ""), ("View", "Developer Tools", "devtools", "")
         ("History", "Back", "back", ""), ("History", "Forward", "forward", ""), ("History", "-", "", "")
         ("History", "Reopen Closed Tab", "reopen-tab", "")

@@ -9,7 +9,7 @@ FW='Chromium Embedded Framework.framework'
 rm -rf "$APP" && mkdir -p "$C/MacOS" "$F" "$C/Resources"
 blood build --release vein.main -o ./build/vein-bin
 mv build/vein-bin "$C/MacOS/Vein"
-cp assets/Vein.icns assets/mark.png assets/mark.rgba "$C/Resources/"
+cp assets/Vein.icns assets/mark.png assets/mark.rgba assets/block.txt "$C/Resources/"
 cp -Rc "vendor/cef/Release/$FW" "$F/"
 clang -O2 -DCEF_API_VERSION=15800 -Ivendor/cef native/helper.c -o build/helper
 

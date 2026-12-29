@@ -51,7 +51,7 @@ pub enum Action {
     CommandBar, EditAddress, CloseTab, ReopenTab, PinTab, NewGroup, Ungroup, NewSpace, DeleteSpace, NextTab, PreviousTab
     NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds
     Find, FindNext, FindPrevious, ZoomIn, ZoomOut, ZoomReset, Print, HardReload, Stop, ViewSource, DevTools
-    MuteTab, PictureInPicture, OpenElsewhere
+    MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker
 }
 
 /// The names in the binds file. The command bar finds the same names.
@@ -64,7 +64,7 @@ pub fn actions() -> Vec<(str, Action)> {
         ("forward", .Forward), ("copy-address", .CopyAddress), ("edit-binds", .EditBinds)
         ("find", .Find), ("find-next", .FindNext), ("find-previous", .FindPrevious), ("zoom-in", .ZoomIn), ("zoom-out", .ZoomOut)
         ("zoom-reset", .ZoomReset), ("print", .Print), ("hard-reload", .HardReload), ("stop", .Stop), ("view-source", .ViewSource)
-        ("devtools", .DevTools), ("mute-tab", .MuteTab), ("picture-in-picture", .PictureInPicture), ("open-elsewhere", .OpenElsewhere)
+        ("devtools", .DevTools), ("mute-tab", .MuteTab), ("picture-in-picture", .PictureInPicture), ("open-elsewhere", .OpenElsewhere), ("toggle-blocker", .ToggleBlocker)
     ]
 }
 

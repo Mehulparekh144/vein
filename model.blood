@@ -33,6 +33,8 @@ pub struct Browser {
     pub next_id: u64
     /// Closed tabs, newest last.
     pub closed: Vec<Tab>
+    /// Sites where the user turned the blocker off.
+    pub unblocked: Vec<str> = []
 }
 
 pub const MAX_CLOSED: u64 = 50

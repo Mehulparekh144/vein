@@ -24,6 +24,8 @@ pub extern service Web {
     fn devtools(tab: u64) = "vein_devtools";
     fn download(id: u64, what: u32) = "vein_download";
     fn permit(id: u32, allow: i32) = "vein_permit";
+    /// The sites where the blocker is off, one host for each line.
+    fn block_off(hosts: [u8]) = "vein_block_off";
     fn mute(tab: u64) = "vein_mute";
     fn pip(tab: u64) = "vein_pip";
     fn elsewhere(url: [u8]) = "vein_elsewhere";

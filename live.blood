@@ -13,6 +13,8 @@ pub struct Page {
     pub zoom: u32 = 100
     /// The page has no sound.
     pub muted: bool = false
+    /// How many requests to ad and tracker hosts Vein stopped.
+    pub blocked: u32 = 0
 }
 
 /// The find bar belongs to one tab. Tab 0 = closed. The text stays for the next search.
@@ -66,6 +68,7 @@ pub fn Live.event(mut l: Live, ev: WebEvent, text: str) {
         }
         27 => l.questions.retain { q => q.id != ev.flag }
         28 => l.pages[i].muted = ev.flag == 1
+        29 => l.pages[i].blocked = ev.flag
         _ => {}
     }
 }
@@ -123,6 +126,9 @@ priv fn App.find(mut s: App, forward: bool, fresh: bool) needs { Web } {
     }
 }
 
+/// Tells the native side where the blocker is off.
+pub fn App.block(s: App) needs { Web } { Web.block_off(std.text.join(s.b.unblocked, "\n")) }
+
 /// Runs an action for the page of the active tab.
 pub fn App.run_page(mut s: App, a: Action, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {
     if id == 0 { return }
@@ -146,6 +152,12 @@ pub fn App.run_page(mut s: App, a: Action, id: u64, mut c: ui.Cmds<Msg>) needs {
         .DevTools => Web.devtools(id)
         .MuteTab => Web.mute(id)
         .PictureInPicture => Web.pip(id)
+        .ToggleBlocker => if s.b.tab_ix(id) is .Some(i) {
+            let host = site(s.b.tabs[i].url)
+            if s.b.unblocked.contains(host) { s.b.unblocked.retain { h => h != host } } else if !host.is_empty() { s.b.unblocked.push(move host) }
+            s.block()
+            Web.nav(id, 2)
+        }
         .OpenElsewhere => if s.b.tab_ix(id) is .Some(i) { Web.elsewhere(s.b.tabs[i].url) }
         .ViewSource => if s.b.tab_ix(id) is .Some(i) {
             let url = "view-source:${s.b.tabs[i].url}"

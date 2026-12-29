@@ -90,6 +90,12 @@ int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const ce
                             const cef_string_t *realm, const cef_string_t *scheme, cef_auth_callback_t *cb);
 void sign_drop(int page);
 
+// block.m
+enum { EV_BLOCKED = 29 }; // how many requests of the page Vein stopped
+void page_blocked(int ident); // in page.m
+struct _cef_resource_request_handler_t *CEF_CALLBACK on_request(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_request_t *r,
+        int navigation, int download, const cef_string_t *from, int *stop);
+
 // ask.m
 // The number of the question is the flag. EV_ASK: "kind\torigin". EV_ASK_GONE: the page went away before the answer.
 enum { EV_ASK = 26, EV_ASK_GONE };
