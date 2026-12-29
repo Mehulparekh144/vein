@@ -108,8 +108,9 @@ const checks = {
     await event(5, id, 1);
     await event(20, id, 100);
     await event(5, id, 0);
-    await send("move 700 100");
-    await event(21, id, 0, `${site}/words2`);
+    // A page that is not on the screen yet loses the first move.
+    let x = 700;
+    await until("link under the mouse", async () => { await send(`move ${x++} 100`); await sleep(100); return out.slice(mark).includes(`event 21 ${id} 0 ${site}/words2`); });
     await send("click 700 100");
     await event(5, id, 2);
     await send("key cmd+[");
