@@ -10,7 +10,7 @@ APP=build/Vein.app; C=$APP/Contents; F=$C/Frameworks
 FW='Chromium Embedded Framework.framework'
 VERSION=$(sed -n 's/^ *version: "\(.*\)"$/\1/p' package.blood)
 rm -rf "$APP" && mkdir -p "$C/MacOS" "$F" "$C/Resources"
-blood build --release vein.main -o ./build/vein-bin
+blood --frozen build --release vein.main -o ./build/vein-bin
 mv build/vein-bin "$C/MacOS/Vein"
 cp assets/Vein.icns assets/mark.png assets/mark.rgba assets/block.txt "$C/Resources/"
 cp vendor/cef/CREDITS.html "$C/Resources/Licenses.html"
@@ -36,6 +36,8 @@ $4
 </dict></plist>
 P
 }
+# With the hardened runtime, macOS stops other programs of the user that put code in Vein.
+sign() { codesign --force -o runtime --entitlements tools/vein.entitlements -s - "$1" 2>/dev/null; }
 links=
 [ "${1:-}" ] && links='<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Web address</string>
 <key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array></dict></array>
@@ -52,7 +54,7 @@ for kind in '' ' (GPU)' ' (Renderer)' ' (Plugin)' ' (Alerts)'; do
     mkdir -p "$H/MacOS"
     cp build/helper "$H/MacOS/Vein Helper$kind"
     plist "$H/Info.plist" "Vein Helper$kind" "$id" '<key>LSUIElement</key><true/>'
-    codesign --force -s - "$F/Vein Helper$kind.app" 2>/dev/null
+    sign "$F/Vein Helper$kind.app"
 done
 codesign --force -s - "$F/$FW" 2>/dev/null
 # macOS shows these texts when Vein needs the thing for the first time.
@@ -64,6 +66,8 @@ use LocationWhenInUse 'A page that you allowed wants to know where you are.'
 use DownloadsFolder 'Vein saves your downloads in this folder.'
 # The command "Update Vein" needs this folder. Its path contains the name of the user, so it is not in the copy for other people.
 [ "${1:-}" = release ] || plutil -insert VeinSource -string "$PWD" "$C/Info.plist"
-codesign --force -s - "$APP" 2>/dev/null
+# Only a test copy listens to the tests and to arguments.
+[ "${1:-}" ] || plutil -insert VeinTest -bool true "$C/Info.plist"
+sign "$APP"
 codesign --verify --deep "$APP"
 echo "built $APP"

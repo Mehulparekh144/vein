@@ -51,6 +51,7 @@ extern __typeof__(&cef_request_context_create_context) p_context;
 extern __typeof__(&cef_string_list_value) p_list_value;
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text);
 void copy_text(NSString *text);
+bool testing(void);
 
 // look.m
 uint32_t vein_look(void);

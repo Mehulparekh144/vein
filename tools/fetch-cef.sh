@@ -7,7 +7,7 @@ read -r NAME SHA < tools/cef.pin
 mkdir -p vendor
 T=$(mktemp -d vendor/new.XXXXXX); trap 'rm -rf "$T"' EXIT
 echo "Downloading $NAME"
-curl -fsSL -o "$T/cef.tar" "${CEF_HOST:-https://cef-builds.spotifycdn.com}/$(printf %s "$NAME" | sed 's/+/%2B/g')"
+curl -fsSL --proto-redir =https -o "$T/cef.tar" "${CEF_HOST:-https://cef-builds.spotifycdn.com}/$(printf %s "$NAME" | sed 's/+/%2B/g')"
 echo "$SHA  $T/cef.tar" | shasum -a 256 -c - >/dev/null
 mkdir "$T/cef"
 tar -xf "$T/cef.tar" -C "$T/cef" --strip-components 1
