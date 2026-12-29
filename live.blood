@@ -108,18 +108,26 @@ pub fn App.live_msg(mut s: App, move m: LiveMsg, mut c: ui.Cmds<Msg>) needs { We
             s.live.find.tab = 0
             Web.focus(1)
         }
-        .Download { id, act } => Web.download(id, match act { .Pause => 0, .Resume => 1, .Cancel => 2, .Open => 3, .Show => 4 })
+        .Download { id, act } => {
+            if act == DownloadAct.Open || act == DownloadAct.Show { s.note = .None; s.open_shelf(false) }
+            Web.download(id, match act { .Pause => 0, .Resume => 1, .Cancel => 2, .Open => 3, .Show => 4 })
+        }
         .Answer { id, allow } => {
             s.live.questions.retain { q => q.id != id }
             Web.permit(id, if allow { 1 } else { 0 })
         }
         .Block { host, on } => {
+            let who = if host == "*" { "all sites" } else { host.clone() }
+            s.say(if on { "checkmark.shield.fill" } else { "shield.slash" }, if on { "Ads are blocked on $who" } else { "Ads can show on $who" }, .None, mut c)
             s.b.set_block(move host, on)
             s.block()
             if s.b.active() is .Some(id) { Web.nav(id, 2) }
             s.touch(mut c)
         }
-        .ClearDownloads => s.live.downloads.retain { d => d.state == DownloadState.Running || d.state == DownloadState.Paused }
+        .ClearDownloads => {
+            s.live.downloads.retain { d => d.state == DownloadState.Running || d.state == DownloadState.Paused }
+            if s.live.downloads.is_empty() { s.open_shelf(false) }
+        }
     }
 }
 

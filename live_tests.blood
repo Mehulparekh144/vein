@@ -57,3 +57,10 @@ test "a question waits for its answer or for the end of its page" {
     l.forget(8)
     assert l.questions.is_empty()
 }
+
+test "sizes of files" {
+    assert size(0) == "0 KB"
+    assert size(1) == "1 KB"
+    assert size(12_400_000) == "12.4 MB"
+    assert size(1_060_000_000) == "1.0 GB"
+}

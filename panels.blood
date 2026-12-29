@@ -1,0 +1,216 @@
+/// The panels above the page: questions of a page, the list of downloads, and short notices.
+namespace vein
+
+/// A notice goes away by itself. `n` tells an old timer from the one of this notice. `file` = the download that "Open" opens.
+pub struct Note { pub n: u64, pub icon: str, pub text: str, pub file: Option<u64> = .None }
+
+pub fn App.say(mut s: App, icon: str, text: str, file: Option<u64>, mut c: ui.Cmds<Msg>) {
+    s.notes += 1
+    s.note = .Some(Note { n: s.notes, icon: icon.clone(), text: text.clone(), file })
+    c.after(std.time.seconds(if file is .Some(_) { 6 } else { 2 }), .Quiet { n: s.notes })
+}
+
+/// Tells about a download that starts or ends.
+pub fn App.tell_download(mut s: App, id: u64, was: Option<DownloadState>, mut c: ui.Cmds<Msg>) {
+    let .Some(i) = s.live.downloads.find_index({ d => d.id == id }) else { return }
+    let now = s.live.downloads[i].state
+    if was == .Some(now) || s.shelf { return }
+    let name = s.live.downloads[i].name.clone()
+    match now {
+        .Running => if was is .None { s.say("arrow.down.circle", "Downloading $name", .None, mut c) }
+        .Done => s.say("checkmark.circle.fill", name, .Some(id), mut c)
+        .Failed => s.say("exclamationmark.triangle.fill", "$name did not download", .None, mut c)
+        _ => {}
+    }
+}
+
+/// Opens or closes the list of downloads. The page gets the keys back.
+pub fn App.open_shelf(mut s: App, open: bool) needs { Web } {
+    s.shelf = open && !s.live.downloads.is_empty()
+    if s.shelf { s.note = .None }
+    Web.focus(if s.shelf || s.b.active() is .None { 0 } else { 1 })
+}
+
+/// `left` is the left edge of the page.
+pub fn panels(s: App, l: Look, left: f32, mut v: ui.View<Msg>) {
+    let clear = v.style(ui.Style { overlay: true, blocks_input: false })
+    let tab = s.b.active() ?? 0
+    if s.live.questions.find_index({ q => q.tab == tab }) is .Some(i) {
+        v.col("ask", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: left + 12.0, top: EDGE + 12.0, right: 0.0, bottom: 0.0 } }) { mut v => question(s.live.questions[i], l, mut v) }
+    }
+    if s.note is .Some(n) {
+        v.col("note", ui.Box { w: .Fill, h: .Fill, style: clear, align: .Center, justify: .End, pad: ui.Insets { left, top: 0.0, right: EDGE, bottom: EDGE + 16.0 } }) { mut v => notice(n, l, mut v) }
+    }
+    if s.shelf { shelf(s, l, mut v) }
+}
+
+priv fn Look.card_style(l: Look, dy: f32) -> ui.Style {
+    ui.Style { overlay: true, bg: .Some(l.float()), border_w: 0.5, border: .Some(l.fill(0.12)), radius: 14.0, squircle: true, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: if l.dark { 0.42 } else { 0.2 }, fade_enter: true, fade_exit: true, enter_dy: dy }
+}
+
+/// A button with text. `strong` = the action that the panel is for.
+pub fn text_button(mut v: ui.View<Msg>, l: Look, key: str, text: str, strong: bool, move msg: Msg) {
+    let a = l.accent
+    let st = v.style(ui.Style { bg: .Some(if strong { a } else { l.fill(0.09) }), hover_bg: .Some(if strong { a.with_alpha(0.88) } else { l.fill(0.14) }), pressed_bg: .Some(if strong { a.with_alpha(0.76) } else { l.fill(0.2) }), radius: 8.0, squircle: true })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, style: st, pad: ui.Insets.xy(13.0, 0.0) }) { mut v =>
+        v.on_click(move msg)
+        let t = v.style(ui.Style { font: bold(12.5), color: .Some(if strong { l.on_accent() } else { l.ink(MAIN) }) })
+        v.text("t", text, t)
+    }
+}
+
+// ---- Questions
+
+/// What a page wants to do, and the icon for it.
+pub fn Question.about(q: Question) -> (str, str) {
+    match q.kind {
+        "camera" => ("wants to use your camera", "video.fill"), "microphone" => ("wants to use your microphone", "mic.fill")
+        "camera and microphone" => ("wants to use your camera and microphone", "video.fill"), "screen" => ("wants to see your screen", "display")
+        "location" => ("wants to know your location", "location.fill"), "notifications" => ("wants to send you notifications", "bell.fill")
+        "clipboard" => ("wants to read your clipboard", "doc.on.clipboard"), "downloads" => ("wants to download more files", "arrow.down.circle.fill")
+        _ => ("wants to use a protected function", "lock.fill")
+    }
+}
+
+priv fn question(q: Question, l: Look, mut v: ui.View<Msg>) {
+    let (what, icon) = q.about()
+    let st = v.style(l.card_style(-8.0))
+    v.col("q${q.id}", ui.Box { w: .Fixed { pt: 340.0 }, h: .Hug, gap: 14.0, style: st, pad: ui.Insets.xy(14.0, 14.0) }) { mut v =>
+        v.describe_dialog()
+        v.row("top", ui.Box { w: .Fill, h: .Hug, gap: 11.0, align: .Center }) { mut v =>
+            let round = v.style(ui.Style { bg: .Some(l.accent.with_alpha(0.18)), radius: 10.0, squircle: true })
+            v.col("icon", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 36.0 }, align: .Center, justify: .Center, style: round }) { mut v => symbol(mut v, "i", icon, 22.0, 16.0, l.accent) }
+            v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
+                let a = v.style(ui.Style { font: bold(13.0), color: .Some(l.ink(MAIN)) })
+                v.text("who", fit(mut v, site(q.origin), bold(13.0), 262.0), a)
+                let b = v.style(ui.Style { font: font(12.5), color: .Some(l.ink(BODY)) })
+                v.text("what", what, b)
+            }
+        }
+        v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, justify: .End }) { mut v =>
+            text_button(mut v, l, "no", "Don’t Allow", false, .Live { msg: .Answer { id: q.id, allow: false } })
+            text_button(mut v, l, "yes", "Allow", true, .Live { msg: .Answer { id: q.id, allow: true } })
+        }
+    }
+}
+
+// ---- Notices
+
+priv fn notice(n: Note, l: Look, mut v: ui.View<Msg>) {
+    let st = v.style(ui.Style { radius: 18.0, ..l.card_style(8.0) })
+    v.row("n${n.n}", ui.Box { w: .Hug, h: .Fixed { pt: 38.0 }, gap: 8.0, align: .Center, style: st, pad: ui.Insets { left: 14.0, top: 0.0, right: if n.file is .Some(_) { 5.0 } else { 16.0 }, bottom: 0.0 } }) { mut v =>
+        symbol(mut v, "i", n.icon, 16.0, 13.0, l.accent)
+        let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(MAIN)) })
+        v.text("t", fit(mut v, n.text, font(13.0), 340.0), t)
+        v.describe_live_polite()
+        if n.file is .Some(id) {
+            v.spacer("gap", .Fixed { pt: 2.0 }, .Hug)
+            text_button(mut v, l, "open", "Open", false, .Live { msg: .Download { id, act: .Open } })
+        }
+    }
+}
+
+// ---- Downloads
+
+/// `12.4 MB`
+pub fn size(bytes: u64) -> str {
+    if bytes < 1_000_000 { return "${(bytes + 999) / 1000} KB" }
+    let (unit, name) = if bytes < 1_000_000_000 { (1_000_000u64, "MB") } else { (1_000_000_000u64, "GB") }
+    "${bytes / unit}.${bytes % unit * 10 / unit} $name"
+}
+
+priv fn Download.state_text(d: Download) -> str {
+    match d.state {
+        .Running => if d.total == 0 { size(d.got) } else { "${size(d.got)} of ${size(d.total)}" }
+        .Paused => "Paused, ${size(d.got)}", .Done => size(d.got), .Cancelled => "Cancelled", .Failed => "Did not download"
+    }
+}
+
+priv fn Download.part(d: Download) -> f32 { if d.total == 0 { 0.0 } else { std.num.min(d.got.to_f32() / d.total.to_f32(), 1.0) } }
+
+priv fn file_icon(name: str) -> str {
+    let low = std.text.lower(name)
+    let kinds = [("doc.zipper", ".zip .gz .tgz .xz .7z .rar"), ("externaldrive", ".dmg .iso .pkg"), ("photo", ".png .jpg .jpeg .gif .webp .svg .heic"), ("film", ".mp4 .mov .mkv .webm"), ("music.note", ".mp3 .m4a .wav .flac .ogg"), ("doc.richtext", ".pdf")]
+    for k in kinds { for end in k.1.split(" ") { if low.ends_with(end) { return k.0.clone() } } }
+    "doc"
+}
+
+/// The button in the footer. A ring shows how much of all running files is there.
+pub fn shelf_button(s: App, l: Look, mut v: ui.View<Msg>) {
+    let (got, total, busy) = (0u64, 0u64, false)
+    for d in s.live.downloads { if d.state == DownloadState.Running { got += d.got; total += d.total; busy = true } }
+    let part = v.spring("part", if total == 0 { 0.0 } else { got.to_f32() / total.to_f32() }, motion.GLIDE)
+    let st = v.style(ui.Style { bg: .Some(if s.shelf { l.fill(0.1) } else { ui.Color.clear() }), hover_bg: .Some(l.fill(0.09)), pressed_bg: .Some(l.fill(0.16)), radius: 8.0, squircle: true, fade_enter: true })
+    v.stack("files", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+        v.on_click(.Shelf { open: !s.shelf })
+        v.describe_click_label("Downloads")
+        symbol(mut v, "i", "arrow.down", 28.0, if busy { 10.0 } else { 13.5 }, if busy { l.accent } else { l.ink(BODY) })
+        if busy {
+            v.canvas("ring", ui.Size { w: 28.0, h: 28.0 }) { mut c, _ =>
+                let at = ui.canvas.Pt.new(14.0, 14.0)
+                c.arc(at, 9.5, 0.0, motion.TAU, ui.canvas.StrokeStyle { width: 2.0, ink: l.fill(0.16) })
+                c.arc(at, 9.5, -motion.TAU / 4.0, motion.TAU * (part - 0.25), ui.canvas.StrokeStyle { width: 2.0, ink: l.accent, caps: ui.CAP_ROUND })
+            }
+            v.decorative()
+        }
+    }
+}
+
+priv const SHELF_W: f32 = 316.0
+priv const FILE: f32 = 48.0
+
+priv fn shelf(s: App, l: Look, mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { overlay: true })
+    v.stack("shelf", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        v.rect("back", ui.Box { w: .Fill, h: .Fill })
+        v.on_click(.Shelf { open: false })
+        v.describe_click_label("Close the downloads")
+        v.key(.Escape, NO_MODS, .Shelf { open: false })
+        v.col("mid", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 48.0 } }) { mut v =>
+            let st = v.style(l.card_style(8.0))
+            v.col("panel", ui.Box { w: .Fixed { pt: SHELF_W }, h: .Hug, style: st, pad: ui.Insets { left: 6.0, top: 4.0, right: 6.0, bottom: 6.0 } }) { mut v =>
+                v.describe_dialog()
+                v.row("top", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, align: .Center, pad: ui.Insets { left: 10.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
+                    let t = v.style(ui.Style { font: bold(13.0), color: .Some(l.ink(MAIN)) })
+                    v.text_box("t", "Downloads", .Fill, .Hug, t)
+                    text_button(mut v, l, "clear", "Clear", false, .Live { msg: .ClearDownloads })
+                }
+                let n = s.live.downloads.len()
+                v.scroll("files", ui.Box { w: .Fill, h: .Fixed { pt: std.num.min(n.to_f32(), 6.5) * FILE } }) { mut v => for i in 0..n { file_row(s.live.downloads[n - 1 - i], l, mut v) } }
+            }
+        }
+    }
+}
+
+priv fn file_row(d: Download, l: Look, mut v: ui.View<Msg>) {
+    let (id, key) = (d.id, "d${d.id}")
+    let over = v.hover_within(v.scope_id().child(key))
+    let done = d.state == DownloadState.Done
+    let live = d.state == DownloadState.Running || d.state == DownloadState.Paused
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if done { 0.07 } else { 0.0 })), pressed_bg: .Some(l.fill(if done { 0.12 } else { 0.0 })), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: FILE }, gap: 10.0, align: .Center, style: st, pad: ui.Insets { left: 10.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
+        if done { v.on_click(.Live { msg: .Download { id, act: .Open } }) }
+        symbol(mut v, "i", file_icon(d.name), 24.0, 18.0, l.ink(if done { BODY } else { DIM }))
+        let room = SHELF_W - 60.0 - (if live { 60.0 } else if done { 30.0 } else { 0.0 })
+        v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 3.0 }) { mut v =>
+            let a = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if done || live { MAIN } else { DIM })) })
+            v.text("name", fit(mut v, d.name, font(13.0), room), a)
+            if d.state == DownloadState.Running && d.total > 0 {
+                let part = v.spring("part", d.part(), motion.GLIDE)
+                let (track, fill) = (v.style(ui.Style { bg: .Some(l.fill(0.12)), radius: 1.5 }), v.style(ui.Style { bg: .Some(l.accent), radius: 1.5 }))
+                v.stack("line", ui.Box { w: .Fixed { pt: room }, h: .Fixed { pt: 3.0 } }) { mut v =>
+                    v.rect("all", ui.Box { w: .Fill, h: .Fill, style: track })
+                    v.rect("part", ui.Box { w: .Fixed { pt: std.num.max(room * part, 3.0) }, h: .Fill, style: fill })
+                }
+                v.decorative()
+            }
+            let b = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)) })
+            v.text("state", d.state_text(), b)
+        }
+        if live {
+            let run = d.state == DownloadState.Running
+            icon_button(mut v, l, "hold", if run { "pause.fill" } else { "play.fill" }, if run { "Pause" } else { "Continue" }, true, .Live { msg: .Download { id, act: if run { .Pause } else { .Resume } } })
+            icon_button(mut v, l, "stop", "xmark", "Cancel", true, .Live { msg: .Download { id, act: .Cancel } })
+        } else if done && over { icon_button(mut v, l, "show", "magnifyingglass", "Show in Finder", true, .Live { msg: .Download { id, act: .Show } }) }
+    }
+}
