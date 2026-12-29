@@ -70,3 +70,16 @@ test "a normal space does not find private tabs" {
     b.space = home
     assert !suggest(b, [], Binds.load(""), "secret").any { h => h.act is .Show { .. } }
 }
+
+test "the history belongs to one profile" {
+    let b = Browser.new()
+    let past: Vec<Visit> = []
+    let work = b.add_profile("Work")
+    visit(mut past, "https://figma.com/", "Figma", 1)
+    visit(mut past, "https://figma.com/", "Figma", 2, work)
+    visit(mut past, "https://jira.example/", "Jira", 3, work)
+    assert past.len() == 3 && past[0].count == 1
+    assert !suggest(b, past, Binds.load(""), "jira").any { h => h.title == "Jira" }
+    let _ = b.set_profile(1, work)
+    assert suggest(b, past, Binds.load(""), "jira").any { h => h.title == "Jira" } && suggest(b, past, Binds.load(""), "figma").len() == 2
+}

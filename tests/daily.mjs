@@ -448,6 +448,47 @@ const checks = {
     await app.quit();
   },
 
+  async "profiles"() {
+    let app = await start();
+    const data = join(app.home, "Library/Application Support/Vein"), space = (n) => app.state().spaces.find((x) => x.name === n);
+    const cookie = (path, code = "document.cookie") => app.js(path, code);
+    const pick = async (item) => { await app.send(`choose ${item}`); await app.send("rclick 60 105"); };
+    await app.open("/type");
+    await cookie("/type", `document.cookie = "who=home;max-age=9999", localStorage.x = "home", 1`);
+    // The command makes a space with a new profile.
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    const work = await until("the profile", () => app.state().profiles[0]);
+    assert.deepEqual([work.name, space("Work").profile, space("Home").profile], ["Work", work.id, 0]);
+    await app.open("/next");
+    assert.equal(await cookie("/next", "document.cookie + localStorage.x"), "undefined");
+    await cookie("/next", `document.cookie = "who=work;max-age=9999", 1`);
+    // A page that a page opens has the same cookies, so it goes to the same space.
+    await app.js("/next", `open("/new"); 1`);
+    await until("a page from a page", async () => (await cookie("/new")) === "who=work");
+    await until("its space", () => app.state().tabs.find((t) => t.url.endsWith("/new")).space === space("Work").id);
+    if (process.env.SHOTS) { for (let i = 0; i < 12; i++) await app.send(`move 100 ${600 + (i % 2)}`); await app.send(`shot ${process.env.SHOTS}-profile.png`); }
+    // The history knows the profile.
+    await until("history", () => JSON.parse(readFileSync(join(data, "history.json"), "utf8")).some((v) => v.url.endsWith("/next") && v.profile === work.id));
+    await app.quit();
+    app = await start(app.home);
+    await until("the cookie stays", async () => (await cookie("/new")) === "who=work");
+    // Another profile for the space loads its tabs again.
+    await pick("Profile/Personal");
+    await until("the other cookie", async () => (await cookie("/new")) === "who=home");
+    await pick("Profile/Work");
+    await until("the first cookie", async () => (await cookie("/new")) === "who=work");
+    // Without the profile, its spaces and tabs stay. Its files go when Vein quits.
+    assert.ok(existsSync(join(data, `Chromium/Vein-${work.id}`)));
+    await pick("Profile/Delete “Work”…");
+    await app.sheet(/Delete the profile “Work”\?/);
+    await app.send("button Delete");
+    await until("the first profile", async () => (await cookie("/new")) === "who=home");
+    await until("no profile", () => app.state().profiles.length === 0 && space("Work").profile === 0);
+    await app.quit();
+    assert.ok(!existsSync(join(data, `Chromium/Vein-${work.id}`)));
+    assert.deepEqual([app.state().gone, JSON.parse(readFileSync(join(data, "history.json"), "utf8")).filter((v) => v.profile)], [[], []]);
+  },
+
   async "two copies"() {
     const app = await start();
     await app.open("/type");

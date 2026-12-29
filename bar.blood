@@ -114,16 +114,16 @@ priv fn strip(mut v: ui.View<Msg>, key: str, c: [ui.Color; 4], w: f32, h: f32, a
 }
 
 priv fn Ask.prompt(a: Ask) -> str {
-    match a { .Open => "Search or enter an address", .Edit => "Edit the address", .Group { .. } => "Name of the group", .Space => "Name of the space", .Rename { .. } => "New name", .In { .. } => "Open in the group", .Beside => "Open beside this tab" }
+    match a { .Open => "Search or enter an address", .Edit => "Edit the address", .Group { .. } => "Name of the group", .Space => "Name of the space", .Rename { .. } => "New name", .In { .. } => "Open in the group", .Beside => "Open beside this tab", .Profile { .. } => "Name of the profile" }
 }
 priv fn Ask.icon(a: Ask) -> str {
-    match a { .Open => "magnifyingglass", .Edit => "pencil", .Group { .. } => "folder.badge.plus", .Space => "square.stack.3d.up.fill", .Rename { .. } => "pencil", .In { .. } => "folder", .Beside => "rectangle.split.2x1" }
+    match a { .Open => "magnifyingglass", .Edit => "pencil", .Group { .. } => "folder.badge.plus", .Space => "square.stack.3d.up.fill", .Rename { .. } => "pencil", .In { .. } => "folder", .Beside => "rectangle.split.2x1", .Profile { .. } => "person.crop.circle.badge.plus" }
 }
 
 pub fn Action.icon(a: Action) -> str {
     match a {
         .CommandBar => "plus", .EditAddress => "pencil", .CloseTab => "xmark", .ReopenTab => "arrow.uturn.backward", .PinTab => "pin.fill"
-        .NewGroup => "folder.badge.plus", .Ungroup => "folder.badge.minus", .NewSpace => "plus.square.on.square", .NewPrivateSpace => "eyeglasses", .DeleteSpace => "trash"
+        .NewGroup => "folder.badge.plus", .Ungroup => "folder.badge.minus", .NewSpace => "plus.square.on.square", .NewProfile => "person.crop.circle.badge.plus", .NewPrivateSpace => "eyeglasses", .DeleteSpace => "trash"
         .SplitView => "rectangle.split.2x1", .SwitchTab | .SwitchTabBack => "rectangle.on.rectangle", .NextTab => "arrow.down", .PreviousTab => "arrow.up", .NextSpace => "arrow.right.square", .PreviousSpace => "arrow.left.square"
         .ToggleSidebar => "sidebar.left", .Reload => "arrow.clockwise", .Back => "chevron.left", .Forward => "chevron.right"
         .CopyAddress => "link", .EditBinds => "keyboard", .Update => "arrow.down.circle", .Settings => "gearshape", .Find => "text.magnifyingglass", .FindNext => "chevron.down", .FindPrevious => "chevron.up"
@@ -161,6 +161,7 @@ priv fn hit_row(s: App, bar: Bar, l: Look, i: u64, w: f32, mut v: ui.View<Msg>) 
             .Join { .. } => ("folder", "", "Move")
             .NewGroup { .. } => ("folder.badge.plus", "", "Create")
             .NewSpace { .. } => ("plus", "", "Create")
+            .NewProfile { .. } => ("person.crop.circle", "", "Create")
             .Rename { .. } => ("pencil", "", "Rename")
             .Nothing => ("text.cursor", "", "")
         }

@@ -61,7 +61,9 @@ pub extern service Web {
     fn menubar(rows: [u8]) = "vein_menubar";
     /// 1 = the Terminal runs the update.
     fn update() -> i32 = "vein_update";
-    /// Asks the user. The answer comes from `stop`.
+    /// Asks before something that nobody can undo: "question, text, button" with tab characters between them. A yes is event 49 with this id.
+    fn sure(ident: u64, text: [u8]) = "vein_sure";
+    /// Quits. Then `stop` tells to clear the browsing data.
     fn clear() = "vein_clear";
     fn end_private() = "vein_end_private";
     /// 1 = the user wants to clear the browsing data.
@@ -69,7 +71,7 @@ pub extern service Web {
 }
 
 @derive(Copy, Eq)
-pub enum Ask { Open, Edit, Group { tab: u64 }, Space, Rename { of: Of }, In { group: u64 }, Beside }
+pub enum Ask { Open, Edit, Group { tab: u64 }, Space, Rename { of: Of }, In { group: u64 }, Beside, Profile { space: u64 } }
 
 /// `word` = the address of the last quick word in the field. `lit` = the word is still there, so the bar has the icon and the colors of that site.
 pub struct Bar { pub ask: Ask, pub field: ui.TextField, pub hits: Vec<Hit> = [], pub pick: u64 = 0, pub word: str = "", pub lit: bool = false }
@@ -298,6 +300,8 @@ pub fn App.hits(s: App, bar: Bar) -> Vec<Hit> {
         .Open | .Edit | .In { .. } | .Beside => suggest(s.b, s.past, s.binds, text)
         .Space => [Hit { title: if text.is_empty() { "Type a name for the space" } else { "New space $text" }, detail: ""
             act: if text.is_empty() { .Nothing } else { .NewSpace { name: text.clone() } } }]
+        .Profile { .. } => [Hit { title: if text.is_empty() { "Type a name for the profile" } else { "New profile $text" }, detail: "Its own sign-ins, cookies and history"
+            act: if text.is_empty() { .Nothing } else { .NewProfile { name: text.clone() } } }]
         .Rename { .. } => [Hit { title: if text.is_empty() { "Type a new name" } else { "Rename to $text" }, detail: "", act: if text.is_empty() { .Nothing } else { .Rename { name: text.clone() } } }]
         .Group { .. } => {
             let low = std.text.lower(text)
@@ -340,6 +344,11 @@ priv fn App.enter(mut s: App, mut c: ui.Cmds<Msg>) needs { Web } {
             s.dismiss()
         }
         .NewSpace { name } => { let _ = s.b.add_space(name); s.sync() }
+        .NewProfile { name } => {
+            let p = s.b.add_profile(name)
+            // The command makes a new space for the profile. The menu of a space changes that space.
+            if bar.ask is .Profile { space } { s.use_profile(if space == 0 { s.b.add_space(name) } else { space }, p) }
+        }
     }
     s.touch(mut c)
 }
@@ -354,6 +363,10 @@ priv fn App.gone(mut s: App, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {
     s.sync()
     Web.drop(id)
     s.touch(mut c)
+}
+
+pub fn App.use_profile(mut s: App, space: u64, profile: u64) needs { Web } {
+    if s.b.set_profile(space, profile) { s.reload([t.id for t in s.b.tabs if t.space == space]) }
 }
 
 /// Loads tabs again, with the cookies of the profile that their space has now.
@@ -391,6 +404,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .NewGroup => s.ask(.Group { tab: id }, "", mut c)
         .Ungroup => if at is .Some(i) { if s.b.tabs[i].place is .Group { id: g } { s.b.ungroup(g) } }
         .NewSpace => s.ask(.Space, "", mut c)
+        .NewProfile => s.ask(.Profile { space: 0 }, "", mut c)
         .NewPrivateSpace => { let _ = s.b.add_private(); s.sync() }
         .DeleteSpace => s.delete_space(s.b.space)
         .NextTab => { s.b.step(true); s.sync() }
@@ -413,7 +427,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
         .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
-        .ClearData => Web.clear()
+        .ClearData => Web.sure(0, "Clear all browsing data?\tVein removes the history, cookies, saved page data and permission answers. Sites sign you out.\n\nYour tabs, spaces, Quick Words and settings stay.\tClear and Quit")
         .Update => {
             let on = Web.update() != 0
             s.say("arrow.down.circle", if on { "The update runs in the Terminal" } else { "Run tools/update.sh in the Vein folder" }, .None, mut c)
@@ -482,6 +496,13 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         // The user clicked in the page beside this one.
         47 => if at is .Some(_) { s.b.activate(ev.tab); s.sync(); s.touch(mut c) }
         48 => s.sync()
+        49 => if ev.tab == 0 { Web.clear() } else {
+            let spaces = [x.id for x in s.b.spaces if x.profile == ev.tab]
+            s.b.remove_profile(ev.tab)
+            s.past.retain { v => v.profile != ev.tab }
+            s.reload([t.id for t in s.b.tabs if spaces.contains(t.space)])
+            s.touch(mut c)
+        }
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }

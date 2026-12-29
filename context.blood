@@ -2,7 +2,7 @@
 namespace vein
 
 @derive(Copy, Eq)
-pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 } }
+pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 }, Profile { id: u64 } }
 
 /// What a menu line does.
 pub enum Choice {
@@ -10,6 +10,7 @@ pub enum Choice {
     Put { tab: u64, place: Place }, NewGroup { tab: u64 }, Send { tab: u64, space: u64 }, Copy { tab: u64 }, Double { tab: u64 }, Mute { tab: u64 }, Close { tabs: Vec<u64> }, Split { tab: u64 }
     Fill { group: u64 }, Ungroup { group: u64 }
     Tint { group: u64, hue: Option<u64> }, Hue { space: u64, hue: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
+    Profile { space: u64, profile: u64 }, NewProfile { space: u64 }, DeleteProfile { profile: u64 }
 }
 
 /// Menu title, SF Symbol and the space names that get this icon at once.
@@ -86,11 +87,24 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
             }
             out.push(("Icon\tsquare.grid.2x2", .None))
             for x in space_icons() { out.push((">${x.0}\t${x.1}\t${if s.b.spaces[i].icon == x.1 { "c" } else { "" }}", .Icon { space: id, name: x.1.clone() })) }
+            if !s.b.spaces[i].private {
+                let now = s.b.spaces[i].profile
+                out.push(("Profile\tperson.crop.circle", .None))
+                out.push((">Personal\t\t${if now == 0 { "c" } else { "" }}", .Profile { space: id, profile: 0 }))
+                for p in s.b.profiles { out.push((">${p.name}\t\t${if now == p.id { "c" } else { "" }}", .Profile { space: id, profile: p.id })) }
+                out.push((">-", .None))
+                out.push((">New Profile…\tplus", .NewProfile { space: id }))
+                if now != 0 {
+                    out.push((">Rename “${s.b.profile_name(now)}”…\tpencil", .Rename { of: .Profile { id: now } }))
+                    out.push((">Delete “${s.b.profile_name(now)}”…\ttrash", .DeleteProfile { profile: now }))
+                }
+            }
             out.push(("-", .None))
             out.push(("New Space…\tplus", .NewSpace))
             out.push(("New Private Space\teyeglasses", .NewPrivate))
             out.push(("Delete Space\ttrash\t${if s.b.can_remove(id) { "" } else { "d" }}", .DeleteSpace { space: id }))
         }
+        .Profile { .. } => {}
     }
     move out
 }
@@ -137,6 +151,9 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .Hue { space, hue } => if s.b.space_ix(space) is .Some(i) { s.b.spaces[i].hue = hue }
         .Icon { space, name } => if s.b.space_ix(space) is .Some(i) { s.b.spaces[i].icon = name.clone() }
         .DeleteSpace { space } => s.delete_space(space)
+        .Profile { space, profile } => s.use_profile(space, profile)
+        .NewProfile { space } => s.ask(.Profile { space }, "", mut c)
+        .DeleteProfile { profile } => Web.sure(profile, "Delete the profile “${s.b.profile_name(profile)}”?\tVein removes its history, cookies and saved page data. Sites sign you out.\n\nIts spaces and tabs stay, and use the profile “Personal”.\tDelete")
     }
     s.touch(mut c)
 }
@@ -145,6 +162,7 @@ priv fn App.name(s: App, of: Of) -> str {
     match of {
         .Group { id } => if s.b.group_ix(id) is .Some(i) { s.b.groups[i].name.clone() } else { "" }
         .Space { id } => if s.b.space_ix(id) is .Some(i) { s.b.spaces[i].name.clone() } else { "" }
+        .Profile { id } => s.b.profile_name(id)
         .Tab { .. } => ""
     }
 }
@@ -153,6 +171,7 @@ pub fn App.rename(mut s: App, of: Of, name: str) {
     match of {
         .Group { id } => if s.b.group_ix(id) is .Some(i) { s.b.groups[i].name = name.clone() }
         .Space { id } => if s.b.space_ix(id) is .Some(i) { s.b.spaces[i].name = name.clone() }
+        .Profile { id } => for p in mut s.b.profiles { if p.id == id { p.name = name.clone() } }
         .Tab { .. } => {}
     }
 }

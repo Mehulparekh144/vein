@@ -1,6 +1,7 @@
 // Pages: one Chromium browser for each tab, and what Chromium reports about it.
 #import "vein.h"
 #import <QuartzCore/QuartzCore.h>
+#include "include/capi/cef_request_context_handler_capi.h"
 #include "include/capi/cef_ssl_status_capi.h"
 
 @interface Page : NSObject
@@ -124,7 +125,7 @@ static bool context_of(uint64_t home, cef_request_context_t **out) {
 }
 
 /// Chromium cannot close while a profile is in use.
-void drop_homes(void) { while (g_homes_n) REL(&g_homes[--g_homes_n].context->base); }
+void drop_homes(void) { for (; g_homes_n; g_homes_n--) REL(&g_homes[g_homes_n - 1].context->base); }
 
 void page_blocked(int ident, int what) {
     for (NSNumber *k in g_pages) {

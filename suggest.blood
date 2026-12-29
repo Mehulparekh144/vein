@@ -7,7 +7,7 @@ pub struct Visit { pub url: str, pub title: str, pub count: u64, pub last: u64, 
 @derive(Eq, Show)
 pub enum Act {
     Go { url: str }, Show { tab: u64 }, Run { action: Action }
-    Join { group: u64 }, NewGroup { name: str }, NewSpace { name: str }, Rename { name: str }, Nothing
+    Join { group: u64 }, NewGroup { name: str }, NewSpace { name: str }, NewProfile { name: str }, Rename { name: str }, Nothing
 }
 
 @derive(Eq, Show)
