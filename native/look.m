@@ -35,7 +35,6 @@ void vein_appearance(uint32_t mode) {
 
 int32_t vein_mark(uint8_t *px, size_t n) {
     POOL;
-    push(EV_LOOK, 0, vein_look(), nil); // The logo arrives after a frame. This draws the next one.
     NSData *d = [NSData dataWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"mark" withExtension:@"rgba"]];
     if (d.length != n) return 0;
     [d getBytes:px length:n];
