@@ -35,8 +35,9 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
             }
             let now = if r.window(ui.app.MAIN) is .Some(i) { s.panel(ui.Size { w: i.w, h: i.h }) } else { PANEL_NONE }
             if now != bar { bar = now; Web.glass(bar.x, bar.y, bar.w, bar.h, BAR_RADIUS, s.bits & 1) }
-            if s.b.active() is .None && s.mark.is_none() { let _ = r.with_window(ui.app.MAIN, { mut w => load_mark(mut s, mut w) }) }
-            if !s.want.is_empty() { let _ = r.with_window(ui.app.MAIN, { mut w => load_icons(mut s, mut w, data) }) }
+            // A picture shows in the next frame, so ask for one.
+            if s.b.active() is .None && s.mark.is_none() { let _ = r.with_window(ui.app.MAIN, { mut w => load_mark(mut s, mut w) }); if !s.mark.is_none() { r.invalidate(ui.app.MAIN) } }
+            if !s.want.is_empty() { let _ = r.with_window(ui.app.MAIN, { mut w => load_icons(mut s, mut w, data) }); r.invalidate(ui.app.MAIN) }
             // The window is on the screen before Chromium starts, so the start feels faster.
             if !up {
                 up = true

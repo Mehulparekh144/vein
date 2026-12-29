@@ -44,8 +44,9 @@ pub fn panels(s: App, l: Look, left: f32, mut v: ui.View<Msg>) {
     if s.shelf { shelf(s, l, mut v) }
 }
 
-priv fn Look.card_style(l: Look, dy: f32) -> ui.Style {
-    ui.Style { overlay: true, bg: .Some(l.float()), border_w: 0.5, border: .Some(l.fill(0.12)), radius: 14.0, squircle: true, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: if l.dark { 0.42 } else { 0.2 }, fade_enter: true, fade_exit: true, enter_dy: dy }
+/// `dy` = how far it moves when it comes.
+pub fn Look.card_style(l: Look, dy: f32) -> ui.Style {
+    ui.Style { overlay: true, bg: .Some(l.float()), border_w: if l.dark { 0.5 } else { 0.0 }, border: .Some(l.fill(0.12)), radius: 14.0, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: if l.dark { 0.42 } else { 0.2 }, fade_enter: true, fade_exit: true, enter_dy: dy }
 }
 
 /// A button with text. `strong` = the action that the panel is for.

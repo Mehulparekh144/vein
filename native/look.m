@@ -3,7 +3,6 @@
 #import <QuartzCore/QuartzCore.h>
 #include "include/capi/cef_image_capi.h"
 
-static NSView *g_glass;
 static NSString *g_icons; // folder of the icon files
 
 @interface Watcher : NSObject
@@ -36,52 +35,74 @@ void vein_appearance(uint32_t mode) {
 
 int32_t vein_mark(uint8_t *px, size_t n) {
     POOL;
-    push(EV_LOOK, 0, vein_look(), nil); // The logo arrives after a frame. This draws the next one.
     NSData *d = [NSData dataWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"mark" withExtension:@"rgba"]];
     if (d.length != n) return 0;
     [d getBytes:px length:n];
     return 1;
 }
 
-/// Puts native glass between the page and the Blood overlay. `w` = 0 removes it.
+/// Blood draws a wide shadow with a visible step at the corners. This one is smooth. It leaves out the panel, or the glass becomes dark.
+static void cast_shadow(CALayer *l, CGRect r, float radius, BOOL dark) {
+    CGPathRef path = CGPathCreateWithRoundedRect(r, radius, radius, NULL);
+    CGMutablePathRef outside = CGPathCreateMutableCopy(path);
+    CGPathAddRect(outside, NULL, CGRectInset(r, -120, -120));
+    CAShapeLayer *mask = [CAShapeLayer layer];
+    mask.path = outside;
+    mask.fillRule = kCAFillRuleEvenOdd;
+    l.mask = mask;
+    l.shadowPath = path;
+    l.shadowRadius = 22;
+    l.shadowOffset = CGSizeMake(0, -16);
+    l.shadowOpacity = dark ? 0.5 : 0.24;
+    CGPathRelease(outside);
+    CGPathRelease(path);
+}
+
+/// Puts native glass with a shadow between the page and the Blood overlay. `w` = 0 removes it.
 void vein_glass(float x, float y, float w, float h, float radius, uint32_t dark) {
     POOL;
+    static NSView *panel;
+    static CALayer *shadow;
     NSView *root = g_host.superview;
     if (!root) return;
     if (w <= 0) {
-        NSView *old = g_glass;
-        g_glass = nil;
+        NSView *old = panel;
+        panel = nil;
         [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.12; old.animator.alphaValue = 0; }
                             completionHandler:^{ [old removeFromSuperview]; }];
         return;
     }
     NSRect to = NSMakeRect(x, root.bounds.size.height - y - h, w, h);
-    BOOL fresh = !g_glass;
-    if (fresh) {
+    if (!panel) {
+        panel = [[NSView alloc] initWithFrame:to];
+        panel.wantsLayer = YES;
+        [panel.layer addSublayer:shadow = [CALayer layer]];
         Class glass = NSClassFromString(@"NSGlassEffectView");
+        NSView *g = [[glass ?: NSVisualEffectView.class alloc] initWithFrame:panel.bounds];
         if (glass) {
-            g_glass = [[glass alloc] initWithFrame:to];
-            [g_glass setValue:@(radius) forKey:@"cornerRadius"];
+            [g setValue:@(radius) forKey:@"cornerRadius"];
         } else {
-            NSVisualEffectView *v = [[NSVisualEffectView alloc] initWithFrame:to];
+            NSVisualEffectView *v = (NSVisualEffectView *)g;
             v.material = NSVisualEffectMaterialPopover;
             v.blendingMode = NSVisualEffectBlendingModeWithinWindow;
             v.state = NSVisualEffectStateActive;
             v.wantsLayer = YES;
             v.layer.cornerRadius = radius;
             v.layer.masksToBounds = YES;
-            g_glass = v;
         }
-        g_glass.alphaValue = 0;
-        [root addSubview:g_glass positioned:NSWindowAbove relativeTo:g_host];
+        g.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [panel addSubview:g];
+        [root addSubview:panel positioned:NSWindowAbove relativeTo:g_host];
+        // The Blood part comes one frame later. Glass without text looks broken, so it fades in for a moment.
+        panel.alphaValue = 0;
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.05; panel.animator.alphaValue = 1; }];
     }
-    g_glass.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
-    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) {
-        c.duration = 0.14;
-        c.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-        g_glass.animator.alphaValue = 1;
-        if (!fresh) g_glass.animator.frame = to;
-    }];
+    panel.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    panel.frame = to;
+    [CATransaction begin];
+    CATransaction.disableActions = YES;
+    cast_shadow(shadow, CGRectMake(0, 0, w, h), radius, dark);
+    [CATransaction commit];
 }
 
 // ---- Site icons. Each one is a file with 64 x 64 RGBA pixels, named by the host.
