@@ -132,6 +132,8 @@ static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler
 
 cef_browser_host_t *host_of(uint64_t tab) { cef_browser_t *b = g_pages[@(tab)].browser; return b ? b->get_host(b) : NULL; }
 
+cef_browser_host_t *shown_host(void) { return host_of(g_shown); }
+
 /// Gives the keyboard to the page on screen, or to the Blood UI.
 void vein_focus(int32_t page) {
     POOL;

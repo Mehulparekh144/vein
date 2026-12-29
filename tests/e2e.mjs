@@ -49,7 +49,7 @@ function start() {
     async send(...cmds) { for (const c of cmds) { p.stdin.write(c + "\n"); await sleep(60); } },
     async open(text) { await app.send("key cmd+t", `text ${text}`, "key return"); },
     pages: async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === "page"),
-    async quit() { await app.send("quit"); assert.equal(await Promise.race([done, sleep(8000)]), 0); assert.doesNotMatch(err, /did not close|vein helper/); },
+    async quit() { await app.send("quit"); assert.equal(await Promise.race([done, sleep(8000)]), 0); assert.doesNotMatch(err, /did not close|vein helper/); assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus"); },
   };
   return app;
 }
