@@ -186,7 +186,7 @@ int32_t vein_poll(VeinEvent *ev, uint8_t *buf, size_t cap) {
     return 1;
 }
 
-void vein_layout(float left) { POOL; g_left = left; if (g_ready) layout(); }
+void vein_layout(float left, float seconds) { POOL; g_left = left; if (g_ready) slide(seconds); }
 void vein_chords(const uint8_t *p, size_t n) { POOL; g_chords = [NSSet setWithArray:[utf8(p, n) componentsSeparatedByString:@"\n"]]; }
 void copy_text(NSString *text) {
     [NSPasteboard.generalPasteboard clearContents];

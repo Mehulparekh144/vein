@@ -1,5 +1,6 @@
 // Pages: one Chromium browser for each tab, and what Chromium reports about it.
 #import "vein.h"
+#import <QuartzCore/QuartzCore.h>
 
 @interface Page : NSObject
 @property cef_browser_t *browser;
@@ -52,12 +53,38 @@ static void set_blocked(int ident, bool more) {
 }
 void page_blocked(int ident) { set_blocked(ident, true); }
 
+/// Gives the page on screen the size of its container.
+static void fill(void) { g_pages[@(g_shown)].view.frame = g_host.bounds; }
+
 void layout(void) {
     NSRect r = g_host.superview.bounds;
     if (!g_full) r = NSMakeRect(g_left, 8, MAX(r.size.width - g_left - 8, 1), MAX(r.size.height - 16, 1));
     g_host.layer.cornerRadius = g_full ? 0 : 12;
     g_host.layer.cornerCurve = kCACornerCurveContinuous;
     g_host.frame = r;
+}
+
+/// Moves the page with the same spring as the sidebar. A site lays out one time only: before the page grows, or after it became smaller.
+void slide(float seconds) {
+    static int turn;
+    int me = ++turn;
+    CALayer *now = g_host.layer.presentationLayer ?: g_host.layer;
+    CGFloat x = now.position.x, w = now.bounds.size.width;
+    g_host.autoresizesSubviews = seconds <= 0 || g_left < x;
+    layout();
+    if (seconds <= 0 || g_host.hidden) { [g_host.layer removeAllAnimations]; g_host.autoresizesSubviews = YES; fill(); return; }
+    [CATransaction begin];
+    CATransaction.completionBlock = ^{ if (me == turn) { g_host.autoresizesSubviews = YES; fill(); } };
+    NSDictionary *moves = @{@"position.x": @[@(x), @(g_host.layer.position.x)], @"bounds.size.width": @[@(w), @(g_host.layer.bounds.size.width)]};
+    for (NSString *path in moves) {
+        CASpringAnimation *a = [[CASpringAnimation alloc] initWithPerceptualDuration:seconds bounce:0];
+        a.keyPath = path;
+        a.fromValue = moves[path][0];
+        a.toValue = moves[path][1];
+        a.duration = a.settlingDuration;
+        [g_host.layer addAnimation:a forKey:path];
+    }
+    [CATransaction commit];
 }
 
 static void CEF_CALLBACK on_title(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *t) {
@@ -190,12 +217,8 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
         p.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     }
     g_shown = tab;
-    for (NSNumber *k in g_pages) {
-        NSView *v = g_pages[k].view;
-        BOOL on = k.unsignedLongLongValue == tab;
-        if (on) v.frame = g_host.bounds;
-        v.hidden = !on;
-    }
+    for (NSNumber *k in g_pages) g_pages[k].view.hidden = k.unsignedLongLongValue != tab;
+    fill();
     g_host.hidden = tab == 0;
     vein_focus(tab != 0);
 }
