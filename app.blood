@@ -25,6 +25,7 @@ pub extern service Web {
     fn copy(text: [u8]) = "vein_copy";
     fn edit(path: [u8]) = "vein_edit";
     fn look() -> u32 = "vein_look";
+    fn glass(x: f32, y: f32, w: f32, h: f32, radius: f32, dark: u32) = "vein_glass";
     /// The line format is in `native/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
     fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
     fn stop() = "vein_stop";
@@ -70,7 +71,7 @@ pub enum Msg {
 pub const SIDE_W: f32 = 248.0
 pub fn App.left(s: App) -> f32 { if s.side { SIDE_W } else { 8.0 } }
 pub fn App.look(s: App) -> Look { Look.of(s.bits, if s.b.space_ix(s.b.space) is .Some(i) { s.b.spaces[i].hue } else { 0 }) }
-pub fn field_id() -> ui.Id { ui.key("app").child("bar").child("mid").child("panel").child("field") }
+pub fn field_id() -> ui.Id { ui.key("app").child("bar").child("mid").child("panel").child("top").child("field") }
 
 /// Tells Chromium which tab to show.
 pub fn App.sync(s: App) needs { Web } {

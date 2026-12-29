@@ -1,7 +1,9 @@
-// How the window looks: light or dark, less motion, and site icons.
+// How the window looks: light or dark, less motion, the glass panel under the command bar, and site icons.
 #import "vein.h"
+#import <QuartzCore/QuartzCore.h>
 #include "include/capi/cef_image_capi.h"
 
+static NSView *g_glass;
 static NSString *g_icons; // folder of the icon files
 
 @interface Watcher : NSObject
@@ -30,6 +32,47 @@ uint32_t vein_look(void) {
 void vein_appearance(uint32_t mode) {
     POOL;
     NSApp.appearance = mode == 0 ? nil : [NSAppearance appearanceNamed:mode == 1 ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
+}
+
+/// Puts native glass between the page and the Blood overlay. `w` = 0 removes it.
+void vein_glass(float x, float y, float w, float h, float radius, uint32_t dark) {
+    POOL;
+    NSView *root = g_host.superview;
+    if (!root) return;
+    if (w <= 0) {
+        NSView *old = g_glass;
+        g_glass = nil;
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.12; old.animator.alphaValue = 0; }
+                            completionHandler:^{ [old removeFromSuperview]; }];
+        return;
+    }
+    NSRect to = NSMakeRect(x, root.bounds.size.height - y - h, w, h);
+    BOOL fresh = !g_glass;
+    if (fresh) {
+        Class glass = NSClassFromString(@"NSGlassEffectView");
+        if (glass) {
+            g_glass = [[glass alloc] initWithFrame:to];
+            [g_glass setValue:@(radius) forKey:@"cornerRadius"];
+        } else {
+            NSVisualEffectView *v = [[NSVisualEffectView alloc] initWithFrame:to];
+            v.material = NSVisualEffectMaterialPopover;
+            v.blendingMode = NSVisualEffectBlendingModeWithinWindow;
+            v.state = NSVisualEffectStateActive;
+            v.wantsLayer = YES;
+            v.layer.cornerRadius = radius;
+            v.layer.masksToBounds = YES;
+            g_glass = v;
+        }
+        g_glass.alphaValue = 0;
+        [root addSubview:g_glass positioned:NSWindowAbove relativeTo:g_host];
+    }
+    g_glass.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) {
+        c.duration = 0.14;
+        c.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        g_glass.animator.alphaValue = 1;
+        if (!fresh) g_glass.animator.frame = to;
+    }];
 }
 
 // ---- Site icons. Each one is a file with 64 x 64 RGBA pixels, named by the host.
