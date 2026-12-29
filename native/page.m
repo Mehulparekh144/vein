@@ -622,7 +622,13 @@ int32_t vein_close(uint64_t tab) {
 }
 
 /// Closes the private windows that pages opened. Their tabs are gone already.
-void vein_end_private(void) { POOL; for (Page *p in g_popups.allValues) if (is_private(p.browser)) discard(p); }
+void vein_end_private(void) {
+    POOL;
+    for (Page *p in g_popups.allValues) if (is_private(p.browser)) discard(p);
+    // A page with a running download stays, and it keeps the old cookies for itself. The next private space gets new ones.
+    if (g_private) REL(&g_private->base);
+    g_private = NULL;
+}
 
 void vein_drop(uint64_t tab) { POOL; discard(g_pages[@(tab)]); stir(); }
 

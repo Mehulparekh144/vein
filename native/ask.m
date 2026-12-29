@@ -107,6 +107,13 @@ cef_permission_handler_t *CEF_CALLBACK get_ask(cef_client_t *s) { return &g_ask;
 /// The answer of the user to one question.
 void vein_permit(uint32_t ident, int32_t allow) { POOL; answer(@(ident), allow != 0); }
 
+/// A page can ask while the user clicks in it again and again. The button works after half a second without a click.
+static void wake(NSButton *b) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{
+        if (CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventLeftMouseDown) < 0.5) wake(b); else b.enabled = YES;
+    });
+}
+
 /// The question of a page in the window of a web app is a sheet on that window.
 void vein_ask(uint64_t page, uint32_t ident, const uint8_t *p, size_t n) {
     POOL;
@@ -116,7 +123,10 @@ void vein_ask(uint64_t page, uint32_t ident, const uint8_t *p, size_t n) {
     NSAlert *a = [NSAlert new];
     a.messageText = utf8(p, n);
     // Return does not allow it: the user can type at the moment when the question comes.
-    [a addButtonWithTitle:@"Allow"].keyEquivalent = @"";
+    NSButton *yes = [a addButtonWithTitle:@"Allow"];
+    yes.keyEquivalent = @"";
+    yes.enabled = NO;
+    wake(yes);
     [a addButtonWithTitle:@"Don’t Allow"];
     sheet_show(b, a, ^(bool ok) { answer(@(ident), ok); });
     REL(b); REL(h);

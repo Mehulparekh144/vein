@@ -68,7 +68,9 @@ try {
   await send("click 500 480");
   await line(/^event 26 11 \d+ camera\t/m);
   // A click that comes at the same moment as the question was for the page.
+  // So are the next clicks of a person who clicks fast.
   await send("move 565 98", "click 565 98");
+  for (let i = 0; i < 3; i++) { await sleep(240); await send("click 565 98"); }
   await mouse(100, 600);
   assert.doesNotMatch(out.slice(mark), /T (yes|no)/, "a stolen click is an answer");
   await shot("ask");

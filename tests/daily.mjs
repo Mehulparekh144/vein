@@ -684,7 +684,9 @@ const checks = {
     await until("a new page", async () => (await app.js("/app/notes", "document.readyState + window.old")) === "completeundefined");
     // A question of its page is a sheet on this window.
     const asked = app.js("/app/notes", "Notification.requestPermission()");
-    await app.sheet(/127\.0\.0\.1:\d+ wants to send you notifications/); await app.send("button Allow");
+    await app.sheet(/127\.0\.0\.1:\d+ wants to send you notifications/);
+    // A click that comes at the same moment as the question was for the page.
+    await app.send("button Allow"); await app.sheet(/wants to send/); await sleep(700); await app.send("button Allow");
     assert.equal(await asked, "granted");
     // Another site gets its name in the title.
     await app.js("/app/notes", `location = "${local}/x", 1`);
@@ -862,6 +864,13 @@ const checks = {
     assert.match(await app.send("views"), /keyboard UiMetalView/);
     await app.send("text ws"); await app.send("key return");
     await until("the page of the whole text", () => shows("/news"));
+    // It does not take the user out of the private space, so the text does not get into its own profile.
+    await app.send("menu File/New Private Space"); await app.send("key cmd+t"); await app.send(`text ${site}/hush`);
+    await run(`chrome.tabs.create({ url: "${site}/back" })`);
+    await run(`chrome.tabs.query({ url: "*://*/type" }).then(([t]) => chrome.tabs.update(t.id, { active: true }))`);
+    await app.send("key return"); await until("the private page", () => shows("/hush"));
+    await sleep(1500);
+    assert.deepEqual(["/back", "/hush"].map((x) => app.state().tabs.some((t) => t.url.endsWith(x))), [true, false]);
     await app.quit();
   },
 
