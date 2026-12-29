@@ -432,12 +432,18 @@ const checks = {
     await app.send("key cmd+w");
     await shown(three);
     await wide("/full", 1024);
-    // The same command ends the split view.
-    for (const c of ["key ctrl+shift+=", `text ${site}/new`, "key return"]) await app.send(c);
-    await wide("/new", 508);
+    // A tab that the user drops on the left half of the page goes there.
+    await look();
+    for (const c of ["press 100 141", "drag 180 170", "drag 400 300"]) await app.send(c);
+    await wide("/full", 1024);
+    if (process.env.SHOTS) { for (let i = 0; i < 12; i++) await app.send(`drag ${400 + (i % 2)} 300`); await app.send(`shot ${process.env.SHOTS}-land.png`); }
+    await app.send("release 400 300");
+    await wide("/type", 508);
     await wide("/full", 508);
+    await until("the new pair", () => app.state().splits[0]?.left === one);
+    // The same command ends the split view.
     await app.send("key ctrl+shift+=");
-    await wide("/new", 1024);
+    await wide("/type", 1024);
     await until("no pair", () => app.state().splits.length === 0);
     await app.quit();
   },

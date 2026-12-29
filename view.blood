@@ -86,6 +86,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         over_page(s, l, from, to, mut v)
         if peek > 0.004 { above(s, l, peek, mut v) }
         panels(s, l, from, to, mut v)
+        if s.held is .Some(d) { if d.beside is .Some(right) { landing(l, left, right, mut v) } }
         if s.bar is .Some(bar) { command_bar(s, bar, l, mut v) }
         if s.set is .Some(pane) { settings(s, pane, l, mut v) }
         if s.turn is .Some(t) { if t.shown { switcher(s, t, l, mut v) } }
@@ -118,6 +119,18 @@ priv fn ring(l: Look, from: f32, to: f32, mut v: ui.View<Msg>) {
     v.col("ring", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: a, top: EDGE, right: v.vp().w - b, bottom: EDGE } }) { mut v =>
         let st = v.style(ui.Style { overlay: true, blocks_input: false, border_w: 2.0, border: .Some(l.accent), radius: l.page_r, squircle: true, fade_enter: true, fade_exit: true })
         v.rect("r", ui.Box { w: .Fill, h: .Fill, style: st })
+        v.decorative()
+    }
+}
+
+/// The half of the page where a tab in the hand lands.
+priv fn landing(l: Look, left: f32, right: bool, mut v: ui.View<Msg>) {
+    let half = (v.vp().w - left - 2.0 * EDGE) / 2.0
+    let x = v.spring("land", if right { left + half + EDGE } else { left }, motion.LEAD)
+    let clear = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("landing", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: x, top: EDGE, right: 0.0, bottom: EDGE } }) { mut v =>
+        let st = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(over(l.accent, 0.22)), border_w: 2.0, border: .Some(l.accent), radius: l.page_r, squircle: true, fade_enter: true, fade_exit: true })
+        v.rect("half", ui.Box { w: .Fixed { pt: half }, h: .Fill, style: st })
         v.decorative()
     }
 }

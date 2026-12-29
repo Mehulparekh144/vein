@@ -42,7 +42,7 @@ pub fn Look.of(bits: u32, hue: u64) -> Look {
 
 /// A layer that lies directly on native glass. The GPU stores premultiplied linear color, but macOS mixes the window with the glass in sRGB.
 /// Without this the layer adds light and a pale wash becomes white.
-priv fn over(c: ui.Color, a: f32) -> ui.Color {
+pub fn over(c: ui.Color, a: f32) -> ui.Color {
     let m = ui.Color.mix_srgb(ui.Color.from_rgb(0x000000, 1.0), c, a)
     ui.Color { r: m.r / a, g: m.g / a, b: m.b / a, a }
 }
