@@ -1,0 +1,179 @@
+/// The sidebar: navigation, address, pinned tiles, groups, tabs and spaces.
+namespace vein
+
+pub const ROW: f32 = 34.0
+priv const STEP: f32 = 36.0
+priv const IN: f32 = SIDE_W - 16.0
+
+pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
+    let clip = v.style(ui.Style { clip_children: true })
+    v.row("side", ui.Box { w: .Fixed { pt: SIDE_W * open }, h: .Fill, style: clip, justify: .End }) { mut v =>
+        v.col("in", ui.Box { w: .Fixed { pt: SIDE_W }, h: .Fill, pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 8.0 } }) { mut v =>
+            navigation(s, l, mut v)
+            address(s, l, mut v)
+            pins(s, l, mut v)
+            space_name(s, l, mut v)
+            v.scroll("tabs", ui.Box { w: .Fill, h: .Fill, gap: 2.0 }) { mut v => list(s, l, mut v) }
+            let first = if !s.problem.is_empty() { s.problem.clone() } else if s.binds.errors.is_empty() { "" } else { "Binds, ${s.binds.errors[0]}" }
+            if !first.is_empty() {
+                let st = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(BODY)) })
+                v.row("problem", ui.Box { w: .Fill, h: .Fixed { pt: 30.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+                    symbol(mut v, "i", "exclamationmark.triangle.fill", 14.0, 11.0, ui.Color.from_rgb(if l.dark { 0xFFB340 } else { 0xB25000 }, 1.0))
+                    v.text("t", fit(mut v, first, font(11.0), IN - 40.0), st)
+                }
+            }
+            footer(s, l, mut v)
+        }
+    }
+}
+
+priv fn navigation(s: App, l: Look, mut v: ui.View<Msg>) {
+    let on = s.b.active() is .Some(_)
+    // The window buttons are on the left.
+    v.row("nav", ui.Box { w: .Fill, h: .Fixed { pt: 50.0 }, gap: 2.0, align: .Center, justify: .End }) { mut v =>
+        icon_button(mut v, l, "hide", "sidebar.left", "Hide the sidebar", true, .Do { action: .ToggleSidebar })
+        icon_button(mut v, l, "back", "chevron.left", "Back", on, .Do { action: .Back })
+        icon_button(mut v, l, "forward", "chevron.right", "Forward", on, .Do { action: .Forward })
+        icon_button(mut v, l, "reload", "arrow.clockwise", "Reload", on, .Do { action: .Reload })
+    }
+}
+
+priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {
+    let url = match s.b.active() { .Some(id) => s.b.tabs[s.b.tab_ix(id) ?? 0].url.clone(), .None => "" }
+    let over = v.hover_within(v.scope_id().child("address"))
+    let st = v.style(ui.Style { bg: .Some(l.field(false)), hover_bg: .Some(l.field(true)), radius: 11.0, squircle: true })
+    v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 7.0, align: .Center, style: st, pad: ui.Insets { left: 11.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
+        v.on_click(.Do { action: .EditAddress })
+        let icon = if url.is_empty() { "magnifyingglass" } else if url.starts_with("https://") { "lock.fill" } else { "globe" }
+        symbol(mut v, "lock", icon, 14.0, if url.is_empty() { 12.0 } else { 10.0 }, l.ink(DIM))
+        let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if url.is_empty() { DIM } else { MAIN })) })
+        v.text_box("t", fit(mut v, if url.is_empty() { "Search or enter address" } else { site(url) }, font(13.0), IN - 74.0), .Fill, .Hug, text)
+        if over && !url.is_empty() { icon_button(mut v, l, "copy", "link", "Copy the address", true, .Do { action: .CopyAddress }) }
+    }
+}
+
+/// Pinned tabs, four in a row. A pinned tab is a place, so its icon is enough.
+priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
+    let ids = [t.id for t in s.b.tabs if t.space == s.b.space && t.place == Place.Pinned]
+    let w = (IN - 18.0) / 4.0
+    v.spacer("gap", .Fill, .Fixed { pt: 8.0 })
+    for r in 0..(ids.len() + 3) / 4 {
+        v.row_at("pins", r, ui.Box { w: .Fill, h: .Fixed { pt: 50.0 }, gap: 6.0 }) { mut v =>
+            for i in r * 4..std.num.min(ids.len(), r * 4 + 4) {
+                let id = ids[i]
+                let t = s.b.tab_ix(id) ?? 0
+                let on = s.b.active() == .Some(id)
+                let st = v.style(ui.Style { bg: .Some(if on { l.raised() } else { l.field(false) }), hover_bg: .Some(if on { l.raised() } else { l.field(true) }), pressed_bg: .Some(l.fill(0.16))
+                    radius: 12.0, squircle: true, animate: true, fade_enter: true, shadow_blur: if on { 6.0 } else { 0.0 }, shadow_dy: 1.0, shadow_alpha: if on { 0.14 } else { 0.0 } })
+                v.col("p$id", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+                    v.on_click(.Show { id })
+                    v.describe_click_label(s.b.tabs[t].title)
+                    site_icon(s, l, mut v, s.b.tabs[t].url, s.busy.contains(id), 20.0, 1.0)
+                }
+            }
+        }
+    }
+}
+
+priv fn space_name(s: App, l: Look, mut v: ui.View<Msg>) {
+    let .Some(i) = s.b.space_ix(s.b.space) else { return }
+    v.row("space", ui.Box { w: .Fill, h: .Fixed { pt: 30.0 }, gap: 7.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+        symbol(mut v, "i", s.b.spaces[i].icon, 16.0, 11.0, l.accent)
+        let st = v.style(ui.Style { font: bold(12.0), color: .Some(l.ink(DIM)) })
+        v.text("t", fit(mut v, s.b.spaces[i].name, bold(12.0), IN - 60.0), st)
+    }
+}
+
+/// Groups and tabs. The raised surface is one box behind the rows, so it can flow from row to row.
+priv fn list(s: App, l: Look, mut v: ui.View<Msg>) {
+    let rows = [r for r in s.b.rows() if !(r is .Tab { id } && s.b.is_pinned(id))]
+    v.stack("list", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+        if s.b.active() is .Some(id) {
+            if rows.find_index({ r => r == (Row.Tab { id }) }) is .Some(i) {
+                let y = i.to_f32() * STEP
+                // The edge in the direction of travel leads. The other edge follows.
+                let a = v.spring("a${s.b.space}", y, motion.LEAD)
+                let b = v.spring("b${s.b.space}", y, motion.TRAIL)
+                let st = v.style(ui.Style { bg: .Some(l.raised()), radius: 9.0, squircle: true, shadow_blur: 5.0, shadow_dy: 1.0, shadow_alpha: if l.dark { 0.2 } else { 0.12 } })
+                v.col("pill", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 0.0, top: std.num.min(a, b), right: 0.0, bottom: 0.0 } }) { mut v =>
+                    v.rect("p", ui.Box { w: .Fill, h: .Fixed { pt: ROW + std.f32.abs(a - b) }, style: st })
+                    v.decorative()
+                }
+            }
+        }
+        v.col("rows", ui.Box { w: .Fill, h: .Hug, gap: STEP - ROW }) { mut v =>
+            for r in rows {
+                match r {
+                    .Tab { id } => tab_row(s, l, id, mut v)
+                    .Group { id } => group_row(s, l, id, mut v)
+                }
+            }
+            let add = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.07)), pressed_bg: .Some(l.fill(0.12)), radius: 9.0, squircle: true, animate: true })
+            v.row("new", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: add, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                v.on_click(.Do { action: .CommandBar })
+                symbol(mut v, "i", "plus", 16.0, 12.0, l.ink(DIM))
+                let st = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(DIM)) })
+                v.text("t", "New Tab", st)
+            }
+        }
+    }
+}
+
+priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
+    let .Some(i) = s.b.tab_ix(id) else { return }
+    let on = s.b.active() == .Some(id)
+    let inset = if s.b.tabs[i].place is .Group { .. } { 14.0 } else { 0.0 }
+    let over = v.hover_within(v.scope_id().child("t$id"))
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if on { 0.0 } else { 0.07 })), pressed_bg: .Some(l.fill(if on { 0.0 } else { 0.12 })), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
+    v.row("t$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 10.0 + inset, top: 0.0, right: 3.0, bottom: 0.0 } }) { mut v =>
+        v.on_click(.Show { id })
+        site_icon(s, l, mut v, s.b.tabs[i].url, s.busy.contains(id), 16.0, 1.0)
+        let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if on { MAIN } else { BODY })) })
+        let room = IN - 10.0 - inset - 16.0 - 9.0 - (if over { 36.0 } else { 10.0 })
+        v.text_box("title", fit(mut v, s.b.tabs[i].title, font(13.0), room), .Fill, .Hug, text)
+        if over { icon_button(mut v, l, "close", "xmark", "Close the tab", true, .Close { id }) }
+    }
+}
+
+priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
+    let .Some(i) = s.b.group_ix(id) else { return }
+    let open = s.b.groups[i].open
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.07)), pressed_bg: .Some(l.fill(0.12)), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
+    v.row("g$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+        v.on_click(.Fold { id })
+        symbol(mut v, "i", if open { "folder.fill" } else { "folder" }, 16.0, 12.5, l.ink(DIM))
+        let text = v.style(ui.Style { font: bold(13.0), color: .Some(l.ink(BODY)) })
+        v.text_box("t", fit(mut v, s.b.groups[i].name, bold(13.0), IN - 70.0), .Fill, .Hug, text)
+        let turn = v.spring("turn", if open { 90.0 } else { 0.0 }, motion.SETTLE)
+        v.canvas("arrow", ui.Size { w: 14.0, h: 14.0 }) { mut c, _ => chevron(mut c, turn, l.ink(DIM)) }
+        v.decorative()
+    }
+}
+
+/// `>` that turns to `v` by `turn` degrees.
+priv fn chevron(mut c: ui.canvas.Ctx, turn: f32, ink: ui.Color) {
+    let a = turn * motion.TAU / 360.0
+    let (sin, cos) = (std.f32.sin(a), std.f32.cos(a))
+    let tip = ui.canvas.Pt.new(7.0 + 1.8 * cos, 7.0 + 1.8 * sin)
+    let st = ui.canvas.StrokeStyle { width: 1.5, ink, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(7.0 - 1.8 * cos + 3.6 * sin, 7.0 - 1.8 * sin - 3.6 * cos), tip, st)
+    c.line(tip, ui.canvas.Pt.new(7.0 - 1.8 * cos - 3.6 * sin, 7.0 - 1.8 * sin + 3.6 * cos), st)
+}
+
+priv fn footer(s: App, l: Look, mut v: ui.View<Msg>) {
+    let n = s.b.spaces.len()
+    v.row("foot", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center, justify: .Center }) { mut v =>
+        let w = std.num.min(28.0, (IN - 40.0) / n.to_f32() - 2.0)
+        for i in 0..n {
+            let on = s.b.spaces[i].id == s.b.space
+            let a = Look.of(s.bits, s.b.spaces[i].hue).accent
+            let st = v.style(ui.Style { bg: .Some(if on { l.fill(0.1) } else { ui.Color.clear() }), hover_bg: .Some(l.fill(0.1)), pressed_bg: .Some(l.fill(0.16)), radius: 8.0, squircle: true, animate: true })
+            v.col("s${s.b.spaces[i].id}", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+                v.on_click(.Space { id: s.b.spaces[i].id })
+                v.describe_click_label(s.b.spaces[i].name)
+                symbol(mut v, "i", s.b.spaces[i].icon, 16.0, 12.5, if on { a } else { l.ink(DIM) })
+            }
+        }
+        icon_button(mut v, l, "add", "plus", "New space", true, .Do { action: .NewSpace })
+    }
+}

@@ -1,0 +1,90 @@
+/// Colors, type, icons and motion. `DESIGN.md` explains the rules.
+namespace vein
+
+/// One color for each space: on dark, on light, the dark wash and the light wash of the window. All have the same lightness.
+pub struct Hue { pub name: str, dark: u32, light: u32, deep: u32, pale: u32 }
+pub fn hues() -> Vec<Hue> {
+    [
+        Hue { name: "Crimson", dark: 0xF27C7E, light: 0xC13A46, deep: 0x2C1418, pale: 0xFBE1E3 }
+        Hue { name: "Amber", dark: 0xE48D34, light: 0xA45E02, deep: 0x2E1A06, pale: 0xFAE3D1 }
+        Hue { name: "Moss", dark: 0x64BC69, light: 0x098926, deep: 0x102511, pale: 0xDAEFDA }
+        Hue { name: "Teal", dark: 0x26BBBB, light: 0x0A8282, deep: 0x052524, pale: 0xD3EEEE }
+        Hue { name: "Azure", dark: 0x48ACF9, light: 0x0177BC, deep: 0x0A2133, pale: 0xD5EBFE }
+        Hue { name: "Indigo", dark: 0x909AFE, light: 0x5E61D2, deep: 0x1A1D34, pale: 0xE2E6FD }
+        Hue { name: "Orchid", dark: 0xD781CF, light: 0xA644A0, deep: 0x2B1729, pale: 0xF6E0F3 }
+        Hue { name: "Graphite", dark: 0xA0A5AC, light: 0x6D727A, deep: 0x1E1F21, pale: 0xE7E8EA }
+    ]
+}
+
+/// The colors for one frame.
+@derive(Copy)
+pub struct Look { pub dark: bool, pub accent: ui.Color, pub wash: ui.Color, pub base: ui.Color, pub solid: bool }
+
+/// `bits` comes from `vein_look`.
+pub fn Look.of(bits: u32, hue: u64) -> Look {
+    let list = hues()
+    let i = hue % list.len()
+    let dark = bits & 1 != 0
+    let solid = bits & 4 != 0
+    let wash = ui.Color.from_rgb(if dark { list[i].deep } else { list[i].pale }, 1.0)
+    Look {
+        dark, solid
+        accent: ui.Color.from_rgb(if dark { list[i].dark } else { list[i].light }, 1.0)
+        wash: if solid { wash } else { over(wash, if dark { 0.7 } else { 0.62 }) }
+        base: wash
+    }
+}
+
+/// A layer that lies directly on native glass. The GPU stores premultiplied linear color, but macOS mixes the window with the glass in sRGB.
+/// Without this the layer adds light and a pale wash becomes white.
+priv fn over(c: ui.Color, a: f32) -> ui.Color {
+    let m = ui.Color.mix_srgb(ui.Color.from_rgb(0x000000, 1.0), c, a)
+    ui.Color { r: m.r / a, g: m.g / a, b: m.b / a, a }
+}
+
+priv fn Look.full(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0xFFFFFF } else { 0x16161A }, 1.0) }
+/// Text and icons. Keep text at 0.62 or more for a contrast of 4.5:1.
+pub fn Look.ink(l: Look, a: f32) -> ui.Color { ui.Color.mix_srgb(l.base, l.full(), a) }
+/// A thin layer of ink that looks as strong on light as on dark.
+/// The GPU mixes in linear light, where dark on white fades and white on dark glares, so this finds the matching alpha.
+pub fn Look.fill(l: Look, a: f32) -> ui.Color {
+    let to = l.ink(a)
+    let ink = l.full()
+    ink.with_alpha((to.g - l.base.g) / (ink.g - l.base.g))
+}
+pub const MAIN: f32 = 0.94
+pub const BODY: f32 = 0.78
+pub const DIM: f32 = 0.62
+
+/// The address and the pinned tiles.
+pub fn Look.field(l: Look, hover: bool) -> ui.Color {
+    if l.dark { l.fill(if hover { 0.12 } else { 0.08 }) } else { ui.Color.from_rgb(0xFFFFFF, if hover { 0.7 } else { 0.45 }) }
+}
+/// The raised surface below the active tab.
+pub fn Look.raised(l: Look) -> ui.Color { if l.dark { l.fill(0.17) } else { ui.Color.from_rgb(0xFFFFFF, 0.9) } }
+/// The card below the page, and what shows before a page draws.
+pub fn Look.card(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0x1D1D20 } else { 0xFFFFFF }, 1.0) }
+/// Floating panels. The native glass below them shows through.
+pub fn Look.panel(l: Look) -> ui.Color {
+    let c = ui.Color.from_rgb(if l.dark { 0x1B1B1F } else { 0xFBFBFD }, 1.0)
+    if l.solid { c } else { over(c, if l.dark { 0.66 } else { 0.84 }) }
+}
+
+pub fn font(pt: f32) -> ui.Font { ui.Font.sized(pt, ui.FACE_MEDIUM) }
+pub fn bold(pt: f32) -> ui.Font { ui.Font.sized(pt, ui.FACE_SEMIBOLD) }
+
+/// An SF Symbol, centered in a square box.
+pub fn symbol(mut v: ui.View<Msg>, key: str, name: str, box_pt: f32, pt: f32, color: ui.Color) {
+    v.system_symbol(key, name, box_pt, pt, 1, .Color { color })
+    v.decorative()
+}
+
+/// A 28 point button with one icon. `label` is for VoiceOver.
+pub fn icon_button(mut v: ui.View<Msg>, l: Look, key: str, name: str, label: str, on: bool, move msg: Msg) {
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if on { 0.09 } else { 0.0 })), pressed_bg: .Some(l.fill(if on { 0.16 } else { 0.0 })), radius: 8.0, squircle: true })
+    v.col(key, ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+        if on { v.on_click(move msg) }
+        v.describe_click_label(label)
+        symbol(mut v, "i", name, 18.0, 13.5, l.ink(if on { BODY } else { 0.26 }))
+    }
+}

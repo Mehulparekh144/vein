@@ -1,0 +1,37 @@
+namespace vein
+
+priv fn light(c: ui.Color) -> f32 { c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 }
+
+test "text is readable on every space color" {
+    for bits in [4u32, 5u32] {
+        for hue in 0..hues().len() {
+            let l = Look.of(bits, hue)
+            for ink in [l.ink(DIM), l.ink(BODY), l.ink(MAIN)] {
+                let (a, b) = (light(ink), light(l.base))
+                assert (std.num.max(a, b) + 0.05) / (std.num.min(a, b) + 0.05) >= 4.5
+            }
+            // An icon needs 3:1.
+            let (a, b) = (light(l.accent), light(l.base))
+            assert (std.num.max(a, b) + 0.05) / (std.num.min(a, b) + 0.05) >= 3.0
+        }
+    }
+}
+
+test "a layer of ink gives the same color as the opaque mix" {
+    for bits in [4u32, 5u32] {
+        let l = Look.of(bits, 0)
+        let f = l.fill(0.1)
+        let to = l.ink(0.1)
+        assert std.f32.abs(f.g * f.a + l.base.g * (1.0 - f.a) - to.g) < 0.001
+    }
+}
+
+test "site names and icon tones" {
+    assert site("https://www.github.com/a/b") == "github.com"
+    assert site("http://127.0.0.1:80/") == "127.0.0.1:80"
+    assert site("about") == "about"
+    assert short("https://www.a.dev/x/") == "a.dev/x"
+    assert tone([255u8, 255u8, 255u8, 255u8, 0u8, 0u8, 0u8, 0u8]) > 0.99
+    assert tone([0u8, 0u8, 0u8, 255u8]) < 0.01
+    assert tone([0u8, 0u8, 0u8, 0u8]) == 0.5
+}
