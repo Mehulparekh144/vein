@@ -295,12 +295,12 @@ static int CEF_CALLBACK on_browse(cef_request_handler_t *s, cef_browser_t *b, ce
     REL(r); REL(f); REL(b);
     return outside;
 }
-/// Opens a link in a new tab. Chromium does not know that a page asked for it, so the rules for pages are here: no `data:` page, and a file only from a file.
+/// Opens a link in a new tab. Chromium does not know that a page asked for it, so the rules for pages are here: no `data:` page, and a file or a page of an extension only from its own kind.
 void open_link(cef_browser_t *b, NSString *url, bool back) {
     cef_frame_t *f = b->get_main_frame(b);
     NSString *kind = [url componentsSeparatedByString:@":"][0], *from = f ? take(f->get_url(f)) : @"";
     REL(f);
-    if ([@[@"http", @"https", @"blob", @"about"] containsObject:kind] || ([kind isEqualToString:@"file"] && [from hasPrefix:@"file:"]))
+    if ([@[@"http", @"https", @"blob", @"about"] containsObject:kind] || ([@[@"file", @"chrome-extension"] containsObject:kind] && [from hasPrefix:[kind stringByAppendingString:@":"]]))
         push(EV_OPEN, tab_of(b), back | (is_private(b) ? FROM_PRIVATE : 0), url);
 }
 static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, cef_frame_t *f, int popup_id, const cef_string_t *url,

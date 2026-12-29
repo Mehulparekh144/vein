@@ -70,6 +70,8 @@ pub extern service Web {
     /// Quits. Then `stop` tells to clear the browsing data.
     fn clear() = "vein_clear";
     fn end_private() = "vein_end_private";
+    /// 0 = turns the extension off, 1 = on, 2 = asks to remove it: event 51 with flag 2 is a yes. `who` = "id, name" with a tab character between them.
+    fn extension(home: u64, who: [u8], what: u32) = "vein_extension";
     /// 1 = the user wants to clear the browsing data.
     fn stop() -> i32 = "vein_stop";
 }
@@ -153,7 +155,7 @@ pub enum Msg {
     Peek { on: bool }, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
     Live { msg: LiveMsg }
-    TurnShow, TurnEnd, Part { x: f32 }
+    TurnShow, TurnEnd, Part { x: f32 }, Pop { ix: u64 }
 }
 
 pub const SIDE_W: f32 = 248.0
@@ -266,6 +268,7 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Live { msg } => s.live_msg(move msg, mut c)
         .TurnShow => { let t = std.mem.take(mut s.turn) ?? return; t.shown = true; s.turn = .Some(move t) }
         .TurnEnd => s.end_turn()
+        .Pop { ix } => s.open_menu(.Extension { ix })
         .Part { x } => {
             let id = s.b.active() ?? return
             s.b.resize(id, (x - s.left()) / std.num.max(s.list.wide - s.left() - EDGE, 1.0))
@@ -431,13 +434,14 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
         .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
-        .ClearData => Web.sure(0, "Clear all browsing data?\tVein removes the history, cookies, saved page data and permission answers. Sites sign you out.\n\nYour tabs, spaces, Quick Words and settings stay.\tClear and Quit")
+        .ClearData => Web.sure(0, "Clear all browsing data?\tVein removes the history, cookies, saved page data, permission answers and extensions. Sites sign you out.\n\nYour tabs, spaces, Quick Words and settings stay.\tClear and Quit")
         .ImportChrome => if Web.import_chrome(s.import_file()) != 0 { s.say("questionmark.circle", "Google Chrome has no data on this Mac", .None, mut c) }
         .ExportTabs => Web.export(s.b.bookmarks())
         .Update => {
             let on = Web.update() != 0
             s.say("arrow.down.circle", if on { "The update runs in the Terminal" } else { "Run tools/update.sh in the Vein folder" }, .None, mut c)
         }
+        .Extensions => { let _ = s.b.open("https://chromewebstore.google.com/", "Chrome Web Store"); s.sync() }
         .Settings => s.open_settings(if s.set is .Some(_) { .None } else { .Some(.General) })
         _ => s.run_page(a, id, mut c)
     }
@@ -510,8 +514,14 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.touch(mut c)
         }
         50 => s.take_chrome(mut c)
-        51 => if ev.flag == 0 { s.say("puzzlepiece.extension", text, .None, mut c) } else {
+        51 => if ev.flag == 0 { s.say("puzzlepiece.extension", text, .None, mut c) } else if ev.flag == 2 {
+            s.b.extensions.retain { e => e.id != text || e.profile != ev.tab }
+            s.touch(mut c)
+        } else {
             s.b.add_extension(ev.tab, text)
+            let id = s.b.extensions[s.b.extensions.len() - 1].id.clone()
+            let _ = s.icons.remove(id)
+            s.want.push(id)
             s.say("puzzlepiece.extension", "${s.b.extensions[s.b.extensions.len() - 1].name} is ready", .None, mut c)
             s.touch(mut c)
         }

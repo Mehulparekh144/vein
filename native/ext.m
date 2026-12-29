@@ -14,7 +14,7 @@ static NSString *ext_dir(NSString *ident) { return [[g_root stringByDeletingLast
 
 @interface Job : NSObject
 @property uint64_t home;
-@property NSString *js, *folder; // `folder` = the answer when the page asks for one
+@property NSString *page, *js, *folder; // `folder` = the answer when the page asks for one
 @property (copy) void (^done)(NSString *);
 @end
 @implementation Job
@@ -90,7 +90,7 @@ static cef_window_delegate_t g_window_rules = {.base = {.base = {.base = BASE(ce
 static bool g_ended;
 static void next_job(void) {
     if (!g_jobs.count || g_manager || g_ended) return;
-    NSData *u = utf16(@"chrome://extensions/");
+    NSData *u = utf16(g_jobs[0].page);
     cef_string_t url = cstr(u);
     cef_browser_settings_t bs = {.size = sizeof bs};
     cef_request_context_t *context;
@@ -112,10 +112,10 @@ static void close_window(void) {
 /// Vein quits. A job that did not start yet never starts.
 void ext_end(void) { g_ended = true; close_window(); }
 
-/// Runs JavaScript in the page. `done` gets its text: "" = all is well.
-static void manage(uint64_t home, NSString *js, NSString *folder, void (^done)(NSString *)) {
+/// Runs JavaScript in Chromium's page for extensions, or in `page`. `done` gets its text: "" = all is well.
+static void manage(uint64_t home, NSString *page, NSString *js, NSString *folder, void (^done)(NSString *)) {
     Job *j = [Job new];
-    j.home = home; j.js = js; j.folder = folder; j.done = done;
+    j.home = home; j.page = page ?: @"chrome://extensions/"; j.js = js; j.folder = folder; j.done = done;
     [g_jobs = g_jobs ?: [NSMutableArray new] addObject:j];
     if (g_jobs.count == 1) next_job();
 }
@@ -149,7 +149,7 @@ void ext_hook(cef_browser_t *b) {
         "w.completeInstall = async (id, cb) => { cb?.(); }; })()");
 }
 
-static NSString *part(NSDictionary *m, NSString *group, NSString *name) { NSDictionary *d = m[group]; NSString *s = [d isKindOfClass:NSDictionary.class] ? d[name] : nil; return [s isKindOfClass:NSString.class] ? s : @""; }
+static NSString *part(NSDictionary *m, NSString *group, NSString *name) { NSDictionary *d = m[group]; NSString *s = [d isKindOfClass:NSDictionary.class] ? d[name] : nil; return ![s isKindOfClass:NSString.class] ? @"" : [s hasPrefix:@"/"] ? [s substringFromIndex:1] : s; }
 
 static NSData *icon(NSString *dir, NSDictionary *m) {
     NSDictionary *all = [m[@"icons"] isKindOfClass:NSDictionary.class] ? m[@"icons"] : @{};
@@ -190,10 +190,11 @@ static void install(uint64_t tab, uint64_t home, NSString *ident) {
                 if (r != NSAlertFirstButtonReturn) { [fm removeItemAtPath:dir error:nil]; tell(@"user_cancelled", nil); return; }
                 [fm removeItemAtPath:ext_dir(ident) error:nil];
                 [fm moveItemAtPath:dir toPath:ext_dir(ident) error:nil];
+                save_icon([NSBitmapImageRep imageRepWithData:icon(ext_dir(ident), m) ?: NSData.data].CGImage, [ext_dir(ident) stringByAppendingPathComponent:@"vein.rgba"]);
                 // Chromium keeps an extension from a folder only in its developer mode.
                 NSString *js = @"(async () => { const d = chrome.developerPrivate; await d.updateProfileConfiguration({inDeveloperMode: true});"
                     "return (await d.loadUnpacked({failQuietly: true, populateError: true}))?.error ?? ''; })()";
-                manage(home, js, ext_dir(ident), ^(NSString *bad) {
+                manage(home, nil, js, ext_dir(ident), ^(NSString *bad) {
                     if (bad.length) { tell(@"install_error", bad); return; }
                     NSString *options = part(m, @"options_ui", @"page");
                     if (!options.length && [m[@"options_page"] isKindOfClass:NSString.class]) options = m[@"options_page"];
@@ -203,6 +204,18 @@ static void install(uint64_t tab, uint64_t home, NSString *ident) {
             }];
         });
     }] resume];
+}
+
+/// 0 = turns the extension off, 1 = on, 2 = asks to remove it. `p` = "id\tname".
+void vein_extension(uint64_t home, const uint8_t *p, size_t n, uint32_t what) {
+    POOL;
+    NSArray<NSString *> *f = [utf8(p, n) componentsSeparatedByString:@"\t"];
+    void (^run)(NSString *, NSString *) = ^(NSString *page, NSString *js) { manage(home, page, js, nil, ^(NSString *bad) { if (bad.length) push(EV_EXT, 0, 0, bad); }); };
+    void (^turn)(void) = ^{ run(nil, [NSString stringWithFormat:@"chrome.management.setEnabled('%@', %@).then(() => '')", f[0], what ? @"true" : @"false"]); };
+    if (what < 2) { turn(); return; }
+    // Chromium's page would ask again, in this window that nobody sees. Only the extension itself can go without a question, and it must be on for that.
+    void (^go)(void) = ^{ turn(); run([NSString stringWithFormat:@"chrome-extension://%@/manifest.json", f[0]], @"chrome.management.uninstallSelf({showConfirmDialog: false}).then(() => '')"); };
+    sure([NSString stringWithFormat:@"Remove “%@”?\tVein removes the extension and its data.\tRemove", f[1]], ^{ go(); push(EV_EXT, home, 2, f[0]); });
 }
 
 /// The page tells its wish here. A script can tell it too, so the user must agree.

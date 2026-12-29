@@ -318,7 +318,7 @@ const checks = {
   async "clear browsing data"() {
     const app = await start();
     const data = join(app.home, "Library/Application Support/Vein"), cache = join(app.home, "Library/Caches/Vein");
-    mkdirSync(cache, { recursive: true });
+    for (const p of [cache, join(data, "Extensions/x")]) mkdirSync(p, { recursive: true });
     await app.open("/type");
     await app.js("/type", `document.cookie = "a=1;max-age=9999", localStorage.x = "kept", 1`);
     await app.open("/next");
@@ -336,7 +336,7 @@ const checks = {
     // The app cannot end while its test driver waits for a command.
     app.p.stdin.end();
     assert.equal(await Promise.race([app.done, sleep(8000)]), 0);
-    for (const p of [join(data, "Chromium"), join(data, "Icons"), cache]) assert.ok(!existsSync(p), `${p} stays`);
+    for (const p of [join(data, "Chromium"), join(data, "Icons"), join(data, "Extensions"), cache]) assert.ok(!existsSync(p), `${p} stays`);
     assert.equal(readFileSync(join(data, "history.json"), "utf8"), "[]");
     assert.deepEqual([app.state().tabs.map((t) => t.url), app.state().closed], [[site + "/type"], []]);
 
@@ -577,7 +577,7 @@ const checks = {
     await app.sheet(/Add “Probe”/);
     await app.send("button Add Extension"); await answer(/^answer:$/);
     await until("the list", () => app.state().extensions[0]);
-    assert.deepEqual(app.state().extensions, [{ id: good.id, profile: 0, name: "Probe", popup: "popup.html", options: "options.html" }]);
+    assert.deepEqual(app.state().extensions, [{ id: good.id, profile: 0, name: "Probe", popup: "popup.html", options: "options.html", off: false }]);
     assert.ok(!existsSync(join(data, "Extensions", good.id, "link.txt")) && !existsSync(join(data, "Extensions", good.id, "_metadata", "verified_contents.json")));
     const works = (path) => until("the extension works", async () => (await app.js(path, "document.documentElement.dataset.probe")) === "worker heard");
     await app.open("/type"); await works("/type");
@@ -590,6 +590,42 @@ const checks = {
     await next.open("/child"); await sleep(500);
     assert.equal(await next.js("/child", "document.documentElement.dataset.probe"), undefined);
     await next.quit();
+  },
+
+  async "extension buttons"() {
+    const app = await start(), good = crx(probe), page = (x) => `chrome-extension://${good.id}/${x}`;
+    shop[good.id] = good.file;
+    await app.open("/store/item");
+    await app.js("/store/item", `add("${good.id}"); 1`);
+    await app.sheet(/Add “Probe”/);
+    await app.send("button Add Extension");
+    await until("the extension", () => app.state().extensions[0]);
+    const pick = async (item) => { await app.send(`choose ${item}`); await app.send(`${item === "Options" ? "" : "r"}click 22 106`); }, runs = (path) => app.js(path, "document.documentElement.dataset.probe");
+    await pick("Options");
+    await until("the options page", () => app.state().tabs.some((t) => t.url === page("options.html") && t.title === "options"));
+    // Off: it does not run in a new page. Then on again.
+    await pick("Turn Off");
+    await until("off", () => app.state().extensions[0].off);
+    await sleep(1500);
+    await app.open("/type"); await sleep(400);
+    assert.equal(await runs("/type"), undefined);
+    if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-off.png`);
+    await pick("Turn On");
+    await until("on", () => !app.state().extensions[0].off);
+    await sleep(1500);
+    await app.open("/links"); await until("it runs again", async () => (await runs("/links")) === "worker heard");
+    // The user can say no. After a yes, its files go when Vein quits.
+    const files = join(app.home, "Library/Application Support/Vein/Extensions");
+    await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Cancel"); await app.sheet(/^$/);
+    assert.equal(app.state().extensions.length, 1);
+    await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove");
+    await until("no extension", () => app.state().extensions.length === 0);
+    await sleep(1500);
+    await app.open("/child"); await sleep(400);
+    assert.equal(await runs("/child"), undefined);
+    assert.deepEqual(readdirSync(files), [good.id]);
+    await app.quit();
+    assert.deepEqual(readdirSync(files), []);
   },
 
   async "two copies"() {

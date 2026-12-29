@@ -28,7 +28,7 @@ pub struct Profile { pub id: u64, pub name: str }
 
 @derive(Eq, std.Json)
 /// An extension of Chrome in one profile. `popup` and `options` are pages of it, "" = none.
-pub struct Extension { pub id: str, pub profile: u64, pub name: str, pub popup: str = "", pub options: str = "" }
+pub struct Extension { pub id: str, pub profile: u64, pub name: str, pub popup: str = "", pub options: str = "", pub off: bool = false }
 
 @derive(Copy, Eq, Show, std.Json)
 /// Two tabs that show side by side. `part` = how much of the width the left one has.
@@ -462,6 +462,15 @@ pub fn Browser.add_extension(mut b: Browser, profile: u64, text: str) {
     if f.len() < 4 { return }
     b.extensions.retain { e => e.id != f[0] || e.profile != profile }
     b.extensions.push(Extension { id: f[0].clone(), profile, name: f[1].clone(), popup: f[2].clone(), options: f[3].clone() })
+}
+
+/// The address of a page of the extension.
+pub fn Extension.page(e: Extension, path: str) -> str { "chrome-extension://${e.id}/$path" }
+
+/// The numbers of the extensions that this space has. A private space has none.
+pub fn Browser.own_extensions(b: Browser) -> Vec<u64> {
+    if b.is_private(b.space) { return [] }
+    [i for i in 0..b.extensions.len() if b.extensions[i].profile == b.profile(b.space)]
 }
 
 /// Shows the private space. There is only one.
