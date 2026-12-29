@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
 const home = mkdtempSync(join(tmpdir(), "vein-pages-"));
 const hits = [];
+let broken = true;
 const body = {
   "/words": `<body style="margin:0"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
   "/slow": `<p>slow`,
@@ -19,8 +20,7 @@ const body = {
 };
 const web = createServer((q, r) => {
   hits.push(q);
-  // The first request gets no answer.
-  if (q.url.startsWith("/flaky") && hits.filter((h) => h.url === q.url).length === 1) return q.socket.destroy();
+  if (q.url.startsWith("/flaky") && broken) return q.socket.destroy();
   r.setHeader("cache-control", "max-age=999");
   if (q.url === "/dot.svg") return r.setHeader("content-type", "image/svg+xml").end(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>`);
   if (/^\/file(\?|$)/.test(q.url)) {
@@ -281,23 +281,34 @@ const checks = {
     // Try Again and Reload ask the site again.
     await go("/flaky?1");
     await event(1, id, 0, "Page did not open");
+    broken = false;
     await read("document.querySelector('a').click()");
     await event(1, id, 0, "T /flaky\\?1");
     await send(`key cmd+w`);
     const two = await open("/words");
+    broken = true;
     await go("/flaky?2");
     await event(1, two, 0, "Page did not open");
+    broken = false;
     await send("key cmd+r");
     await event(1, two, 0, "T /flaky\\?2");
     await send(`key cmd+w`);
 
-    // A certificate that nobody trusts.
+    // A certificate that nobody trusts: the warning of Chromium.
     execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-keyout", join(home, "key"), "-out", join(home, "cert")], { stdio: "ignore" });
     const tls = createTls({ key: readFileSync(join(home, "key")), cert: readFileSync(join(home, "cert")) }, (q, r) => r.end("secret")).listen(0, "127.0.0.1");
     await new Promise((r) => tls.once("listening", r));
     const three = await open("/words");
     await go(`https://127.0.0.1:${tls.address().port}/`);
-    await event(1, three, 0, "Connection is not private");
+    await event(2, three, 1, `https://127.0.0.1:${tls.address().port}/`);
+    await event(1, three, 0, "Privacy error");
+    await until("the warning", () => read("!!document.getElementById('proceed-link')"));
+    await send("key cmd+[");
+    await event(1, three, 0, "T /words");
+    await go(`https://127.0.0.1:${tls.address().port}/`);
+    await until("the warning", () => read("!!document.getElementById('proceed-link')"));
+    await read("document.getElementById('details-button').click(), document.getElementById('proceed-link').click()");
+    await until("the page itself", async () => (await read("document.body.innerText")) === "secret");
     await send("key cmd+[");
     await event(1, three, 0, "T /words");
     tls.close();
