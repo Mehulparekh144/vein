@@ -1,0 +1,34 @@
+namespace vein
+
+test "the default file has no errors" {
+    let b = Binds.load("")
+    assert b.errors.is_empty()
+    assert b.words.len() == 8 && b.keys.len() == 17
+}
+
+test "gh opens GitHub" {
+    let b = Binds.load("")
+    assert b.expand("gh xyz") == .Some("https://github.com/xyz")
+    assert b.expand("gh torvalds/linux") == .Some("https://github.com/torvalds/linux")
+    assert b.expand("  gh   xyz ") == .Some("https://github.com/xyz")
+    assert b.expand("gh") == .Some("https://github.com")
+    assert b.expand("ghs a b&c") == .Some("https://github.com/search?q=a%20b%26c")
+    assert b.expand("ghx xyz") is .None
+}
+
+test "user lines win and bad lines are reported" {
+    let b = Binds.load("gh https://git.corp/{}\nkey shift+cmd+T close-tab\nfoo\nx javascript:alert(1)\nkey t reload\nkey cmd+y fly\njira https://jira.corp/home")
+    assert b.expand("gh a") == .Some("https://git.corp/a")
+    assert b.expand("jira") == .Some("https://jira.corp/home")
+    assert b.expand("jira x") is .None
+    let .Some(c) = Chord.parse("cmd+shift+t") else { assert false; return }
+    assert b.action(c) == .Some(Action.CloseTab)
+    assert b.errors.len() == 4
+    assert b.errors[0].starts_with("line 3")
+    assert b.errors[1].starts_with("line 4")
+}
+
+test "a shortcut has one name for each modifier order" {
+    let .Some(c) = Chord.parse("Shift+Option+cmd+Right") else { assert false; return }
+    assert c.name() == "cmd+alt+shift+right"
+}
