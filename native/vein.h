@@ -102,14 +102,17 @@ NSArray<NSString *> *ext_powers(NSDictionary *m);
 // ext.m
 void ext_hook(cef_browser_t *b);
 void ext_end(void);
+void ext_files(void);
 int CEF_CALLBACK on_console(cef_display_handler_t *s, cef_browser_t *b, cef_log_severity_t level, const cef_string_t *text, const cef_string_t *source, int line);
 
 // serve.m
 #define HELPER @"hdfkocfkpnncbooajhgojbklmmocjice" // the id of the extension in assets/helper
 NSString *helper_dir(void);
+void tabs_file(NSString *dir);
 bool serve(cef_browser_t *b, NSString *text);
 void serve_forget(cef_browser_t *b);
 bool serve_again(cef_browser_t *b);
+void stir(void);
 
 // popup.m
 int CEF_CALLBACK on_size(cef_display_handler_t *s, cef_browser_t *b, const cef_size_t *to);

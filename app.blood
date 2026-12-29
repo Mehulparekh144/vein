@@ -75,6 +75,8 @@ pub extern service Web {
     /// Opens the page that answers the extensions of a profile, once. It asks with event 52, and `served` brings the answer to question `n`.
     fn helper(home: u64) = "vein_helper";
     fn served(home: u64, n: u32, json: [u8]) = "vein_served";
+    /// A click on the button of an extension without a popup.
+    fn clicked(home: u64, id: [u8]) = "vein_clicked";
     /// Shows the small page of an extension at this point of the window, or closes it.
     fn popup(url: [u8], home: u64, x: f32, y: f32, dark: u32) = "vein_popup";
     /// 1 = the user wants to clear the browsing data.
@@ -276,7 +278,8 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .TurnEnd => s.end_turn()
         .Pop { ix } => {
             let i = s.b.own_extensions().find_index({ x => x == ix }) ?? return
-            if s.b.extensions[ix].off || s.b.extensions[ix].popup.is_empty() { s.open_menu(.Extension { ix }); return }
+            if s.b.extensions[ix].off { s.open_menu(.Extension { ix }); return }
+            if s.b.extensions[ix].popup.is_empty() { Web.clicked(s.b.extensions[ix].profile, s.b.extensions[ix].id); return }
             Web.popup(s.b.extensions[ix].page(s.b.extensions[ix].popup), s.b.home(s.b.space), 8.0 + (i % EXTS).to_f32() * EXT, 96.0 + (i / EXTS + 1).to_f32() * EXT, s.bits & 1)
         }
         .Part { x } => {

@@ -475,6 +475,7 @@ void vein_part(float part) { POOL; g_part = part; place_pages(); }
 void vein_show(uint64_t tab, const uint8_t *url, size_t n, uint64_t home) {
     POOL;
     if (!g_ready) return;
+    stir();
     if (!ensure(tab, url, n, home)) tab = 0; // The page of the tab before must not stay on the screen.
     if (tab != g_shown && g_full && tab_of(g_full)) leave_full();
     g_shown = tab;
@@ -552,7 +553,7 @@ int32_t vein_close(uint64_t tab) {
 /// Closes the private windows that pages opened. Their tabs are gone already.
 void vein_end_private(void) { POOL; for (Page *p in g_popups.allValues) if (is_private(p.browser)) discard(p); }
 
-void vein_drop(uint64_t tab) { POOL; discard(g_pages[@(tab)]); }
+void vein_drop(uint64_t tab) { POOL; discard(g_pages[@(tab)]); stir(); }
 
 /// The page of a new tab is only a file, so the tab goes away.
 void page_unused(int ident) {
