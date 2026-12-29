@@ -1,6 +1,6 @@
 // Integration test of the Mac parts: menus, window, links from other apps. It drives the real Vein.app in the background.
 // Run: node tests/shell.mjs [folder for pictures]
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,6 +43,12 @@ function start(...args) {
   };
   return app;
 }
+
+// The app has its icon and the mark.
+const res = new URL("../build/Vein.app/Contents/", import.meta.url).pathname;
+const plist = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", `${res}Info.plist`]));
+assert.equal(readFileSync(`${res}Resources/${plist.CFBundleIconFile}.icns`).subarray(0, 4).toString(), "icns");
+assert.equal(readFileSync(`${res}Resources/mark.rgba`).length, 256 * 256 * 4);
 
 let app = start();
 try {
