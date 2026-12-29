@@ -15,11 +15,42 @@
 static NSMutableDictionary<NSNumber *, Page *> *g_pages; // by tab
 static NSMutableDictionary<NSNumber *, Page *> *g_dying; // by CEF identifier, after `vein_drop`
 static uint64_t g_shown, g_creating;
-static bool g_full;
+static int32_t g_typing;        // 1 = the page got the keyboard last, 0 = the Blood UI
+static cef_browser_t *g_full;   // The page in full screen. One at a time.
+static __weak NSWindow *g_wide; // The window that Vein made full screen for it.
 static cef_request_context_t *g_private; // The private pages share it. It has no folder, so nothing goes to the disk.
 int g_live;
 
-__attribute__((constructor)) static void start(void) { g_pages = [NSMutableDictionary new]; g_dying = [NSMutableDictionary new]; }
+void vein_focus(int32_t page);
+
+static NSWindow *window_of(cef_browser_t *b) {
+    cef_browser_host_t *h = b->get_host(b);
+    NSWindow *w = ((__bridge NSView *)h->get_window_handle(h)).window;
+    REL(h);
+    return w;
+}
+
+/// Asks the page to leave full screen. The answer is `on_full`.
+static void leave_full(void) {
+    if (!g_full) return;
+    cef_browser_host_t *h = g_full->get_host(g_full);
+    h->exit_fullscreen(h, 1);
+    REL(h);
+}
+
+__attribute__((constructor)) static void start(void) {
+    g_pages = [NSMutableDictionary new];
+    g_dying = [NSMutableDictionary new];
+    // The user can also leave full screen with the green button.
+    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillExitFullScreenNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+        if (g_wide == n.object) g_wide = nil;
+        if (g_full && window_of(g_full) == n.object) leave_full();
+    }];
+    // AppKit can take the keyboard from the page when it puts the title bar back.
+    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidExitFullScreenNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+        dispatch_async(dispatch_get_main_queue(), ^{ if (g_host.window.firstResponder == g_host.window) vein_focus(g_typing); });
+    }];
+}
 
 // 0 = a popup window. A page that is still in `p_create` is not in `g_pages` yet.
 uint64_t tab_of(cef_browser_t *b) {
@@ -61,9 +92,10 @@ void page_blocked(int ident, int what) {
 static void fill(void) { g_pages[@(g_shown)].view.frame = g_host.bounds; }
 
 void layout(void) {
+    bool full = g_full && tab_of(g_full); // A popup has its own window.
     NSRect r = g_host.superview.bounds;
-    if (!g_full) r = NSMakeRect(g_left, 8, MAX(r.size.width - g_left - 8, 1), MAX(r.size.height - 16, 1));
-    g_host.layer.cornerRadius = g_full ? 0 : 12;
+    if (!full) r = NSMakeRect(g_left, 8, MAX(r.size.width - g_left - 8, 1), MAX(r.size.height - 16, 1));
+    g_host.layer.cornerRadius = full ? 0 : 12;
     g_host.layer.cornerCurve = kCACornerCurveContinuous;
     g_host.frame = r;
 }
@@ -95,10 +127,8 @@ static void CEF_CALLBACK on_title(cef_display_handler_t *s, cef_browser_t *b, co
     uint64_t tab = tab_of(b);
     push(EV_TITLE, tab, 0, str(t));
     if (!tab) { // A popup or DevTools: its own window shows the title.
-        cef_browser_host_t *h = b->get_host(b);
-        NSWindow *w = ((__bridge NSView *)h->get_window_handle(h)).window;
+        NSWindow *w = window_of(b);
         if (w != g_host.window) w.title = str(t);
-        REL(h);
     }
     REL(b);
 }
@@ -114,11 +144,24 @@ static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, 
     }
     REL(f); REL(b);
 }
+static bool is_full(cef_browser_t *b) { return g_full && g_full->get_identifier(g_full) == b->get_identifier(b); }
 static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int full) {
-    g_full = full;
+    NSWindow *w = window_of(b);
+    if (full && !is_full(b)) { leave_full(); g_full = b; b->base.add_ref(&b->base); }
+    if (!full && is_full(b)) { REL(g_full); g_full = NULL; }
     layout();
-    if (((g_host.window.styleMask & NSWindowStyleMaskFullScreen) != 0) != (full != 0)) [g_host.window toggleFullScreen:nil];
+    bool wide = w.styleMask & NSWindowStyleMaskFullScreen;
+    // A window that the user made full screen stays so after the video.
+    if (full ? !wide : wide && !g_full && w == g_wide) { g_wide = full ? w : nil; [w toggleFullScreen:nil]; }
     REL(b);
+}
+/// Escape always leaves full screen. Chromium has this only for its own windows.
+static int CEF_CALLBACK on_key(cef_input_handler_t *s, cef_browser_t *b, const cef_keyboard_input_event_t *e, const cef_input_event_context_t *x, int *shortcut) {
+    cef_browser_host_t *h = b->get_host(b);
+    bool leave = e->windows_key_code == 27 && e->type == KEYEVENT_RAWKEYDOWN && h->is_fullscreen(h);
+    if (leave) h->exit_fullscreen(h, 1);
+    REL(h); REL(b);
+    return leave;
 }
 static void CEF_CALLBACK on_loading(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
     if (!loading) fail_fill(b);
@@ -167,6 +210,7 @@ static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b)
     [g_dying removeObjectForKey:ident];
     if (p) REL(p.browser);
     if (g_private) end_private();
+    if (is_full(b)) { REL(g_full); g_full = NULL; layout(); }
     g_live--;
     REL(b);
 }
@@ -180,7 +224,9 @@ static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_lo
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
 static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_before_browse = on_browse, .on_render_process_terminated = on_crash, .get_auth_credentials = on_sign_in, .get_resource_request_handler = on_request};
 static cef_request_handler_t *CEF_CALLBACK get_request(cef_client_t *s) { return &g_request; }
-static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask, .get_request_handler = get_request, .get_jsdialog_handler = get_dialog};
+static cef_input_handler_t g_input = {.base = BASE(cef_input_handler_t), .on_pre_keyboard_event = on_key};
+static cef_input_handler_t *CEF_CALLBACK get_input(cef_client_t *s) { return &g_input; }
+static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask, .get_request_handler = get_request, .get_jsdialog_handler = get_dialog, .get_input_handler = get_input};
 
 // ---- Called from Blood
 
@@ -191,6 +237,7 @@ cef_browser_host_t *shown_host(void) { return host_of(g_shown); }
 /// Gives the keyboard to the page on screen, or to the Blood UI.
 void vein_focus(int32_t page) {
     POOL;
+    g_typing = page;
     NSView *v = page ? g_pages[@(g_shown)].view : nil;
     if (!v) for (NSView *x in g_host.superview.subviews) if ([x isKindOfClass:NSClassFromString(@"UiMetalView")]) { v = x; break; }
     [g_host.window makeFirstResponder:v];
@@ -226,6 +273,7 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
         REL(h);
         p.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     }
+    if (tab != g_shown && g_full && tab_of(g_full)) leave_full();
     g_shown = tab;
     for (NSNumber *k in g_pages) g_pages[k].view.hidden = k.unsignedLongLongValue != tab;
     fill();
