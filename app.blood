@@ -89,6 +89,7 @@ pub struct App {
     pub shelf: bool = false
     /// The part of the settings that is open.
     pub set: Option<Pane> = .None
+    pub edit: Edit = Edit {}
     /// Tabs that load now.
     pub busy: Set<u64>
     pub live: Live
@@ -111,7 +112,7 @@ pub enum Msg {
     Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Fold { id: u64 }, Space { id: u64 }
     Drag { row: Row, ev: ui.DragEvent }, Menu { of: Of }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
     Peek { on: bool }, Swipe { dx: f32, at: u64 }, Quiet { n: u64 }, Shelf { open: bool }
-    Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }
+    Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
     Live { msg: LiveMsg }
 }
 
@@ -199,6 +200,7 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
         .Shelf { open } => s.open_shelf(open)
         .Set { pane } => s.open_settings(pane)
         .Look { mode } => { s.b.look = mode; Web.appearance(mode); s.touch(mut c) }
+        .Edit { msg } => s.edit_msg(move msg, mut c)
         .Engine { url } => s.edit_binds({ t => set_word(t, "?", url) })
         .Live { msg } => s.live_msg(move msg, mut c)
     }
@@ -330,7 +332,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
 }
 
 /// Takes all waiting Chromium events.
-priv fn App.drain(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Clock } {
+priv fn App.drain(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
     let buf = Vec.filled<u8>(16384, 0)
     let ev = WebEvent {}
     while Web.poll(mut ev, mut buf) != 0 {
@@ -345,7 +347,7 @@ priv fn App.open_from(mut s: App, ev: WebEvent, url: str) -> u64 {
     s.b.open(url, url)
 }
 
-pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Clock } {
+pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
     let at = s.b.tab_ix(ev.tab)
     if at is .Some(_) { s.live.event(ev, text) }
     match ev.kind {
@@ -388,6 +390,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             if s.b.tabs[i].place != Place.Pinned { s.b.close(ev.tab); s.sync(); s.touch(mut c) }
         }
         41 => if ev.flag != 0xFFFF_FFFF { s.choose(ev.flag.to_u64(), mut c) }
+        43 => s.recorded(text)
         40 => if Action.from_name(text) is .Some(a) { s.run(a, mut c) }
         // A link from another app. A long address arrives empty.
         42 => if !text.is_empty() { s.bar = .None; let _ = s.open_from(ev, text); s.sync(); s.touch(mut c) }
