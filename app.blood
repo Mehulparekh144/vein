@@ -70,6 +70,8 @@ pub extern service Web {
     /// Quits. Then `stop` tells to clear the browsing data.
     fn clear() = "vein_clear";
     fn end_private() = "vein_end_private";
+    /// The servers that run in a folder of the user: "port, folder" lines with a tab character between them. The answer is the length.
+    fn servers(mut out: [u8]) -> u64 = "vein_servers";
     /// 0 = turns the extension off, 1 = on, 2 = asks to remove it: event 51 with flag 2 is a yes. `who` = "id, name" with a tab character between them.
     fn extension(home: u64, who: [u8], what: u32) = "vein_extension";
     /// Looks for new versions of the extensions in these lines, see `Browser.extension_lines`. Event 51 with flag 3 brings one.
@@ -88,8 +90,8 @@ pub extern service Web {
 @derive(Copy, Eq)
 pub enum Ask { Open, Edit, Group { tab: u64 }, Space, Rename { of: Of }, In { group: u64 }, Beside, Profile { space: u64 } }
 
-/// `word` = the address of the last quick word in the field. `lit` = the word is still there, so the bar has the icon and the colors of that site.
-pub struct Bar { pub ask: Ask, pub field: ui.TextField, pub hits: Vec<Hit> = [], pub pick: u64 = 0, pub word: str = "", pub lit: bool = false }
+/// `word` = the address of the last quick word in the field. `lit` = the word is still there, so the bar has the icon and the colors of that site. `here` = the servers that run on this Mac.
+pub struct Bar { pub ask: Ask, pub field: ui.TextField, pub hits: Vec<Hit> = [], pub pick: u64 = 0, pub word: str = "", pub lit: bool = false, pub here: Vec<Visit> = [] }
 
 /// An id of `none` = no icon file. `tone` is from 0, all black, to 1, all white. `colors` = the colors of the icon from left to right, 0 for a gray icon.
 @derive(Copy)
@@ -309,6 +311,11 @@ priv fn App.dismiss(mut s: App) needs { Web } {
 
 pub fn App.ask(mut s: App, ask: Ask, text: str, mut c: ui.Cmds<Msg>) needs { Web } {
     let bar = Bar { ask, field: ui.TextField {} }
+    if ask is .Open | .Edit | .In { .. } | .Beside {
+        let buf = Vec.filled<u8>(4096, 0)
+        let n = Web.servers(mut buf)
+        bar.here = servers(std.text.from_utf8_lossy(buf.view_of()[0..n]))
+    }
     bar.field.set(text)
     bar.field.select_all()
     bar.hits = s.hits(bar)
@@ -322,7 +329,7 @@ pub fn App.ask(mut s: App, ask: Ask, text: str, mut c: ui.Cmds<Msg>) needs { Web
 pub fn App.hits(s: App, bar: Bar) -> Vec<Hit> {
     let text = bar.field.value.trim()
     match bar.ask {
-        .Open | .Edit | .In { .. } | .Beside => suggest(s.b, s.past, s.binds, text)
+        .Open | .Edit | .In { .. } | .Beside => suggest(s.b, s.past, s.binds, text, bar.here)
         .Space => [Hit { title: if text.is_empty() { "Type a name for the space" } else { "New space $text" }, detail: ""
             act: if text.is_empty() { .Nothing } else { .NewSpace { name: text.clone() } } }]
         .Profile { .. } => [Hit { title: if text.is_empty() { "Type a name for the profile" } else { "New profile $text" }, detail: "Its own sign-ins, cookies and history"

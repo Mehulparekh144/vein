@@ -46,6 +46,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 28 | Extensions | Install from the Chrome Web Store after a question that says what it can do. A button, a popup and a menu for each one. The usual functions and events for tabs. New versions each day. |
 | 29 | Update | A line in the sidebar when a newer Chromium is ready. One command gets it, tests it and installs it. |
 | 30 | Clear data | One command removes history, cookies, page data, permission answers and extensions. |
+| 31 | Local development | The command bar shows the servers that run in the folders of the user. `:3000` opens a port. A page of a server that does not run opens when the server starts. A local server may make its own certificate. |
 
 ## 3. Binds file
 

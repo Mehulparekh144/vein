@@ -131,8 +131,8 @@ priv fn navigation(s: App, l: Look, mut v: ui.View<Msg>) {
 
 /// Other people can read or change this page on its way: `http`, or a certificate that is not good. A page of this Mac does not travel.
 pub fn at_risk(url: str, proven: Option<bool>) -> bool {
-    let name = site(url).split(":")[0].clone()
-    proven == .Some(false) && url.starts_with("http") && name != "localhost" && !name.ends_with(".localhost") && !name.starts_with("127.") && !site(url).starts_with("[::1]")
+    let name = if site(url).starts_with("[::1]") { "[::1]" } else { site(url).split(":")[0].clone() }
+    proven == .Some(false) && url.starts_with("http") && !is_local(name)
 }
 
 priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {

@@ -383,19 +383,24 @@ const checks = {
     const tls = createTls({ key: readFileSync(join(home, "key")), cert: readFileSync(join(home, "cert")) }, (q, r) => r.end("secret")).listen(0, "127.0.0.1");
     await new Promise((r) => tls.once("listening", r));
     const three = await open("/words");
-    await go(`https://127.0.0.1:${tls.address().port}/`);
-    await event(2, three, 1, `https://127.0.0.1:${tls.address().port}/`);
+    await go(`https://self.example:${tls.address().port}/`);
+    await event(2, three, 1, `https://self.example:${tls.address().port}/`);
     await event(1, three, 0, "Privacy error");
     await until("the warning", () => read("!!document.getElementById('proceed-link')"));
     await until("no advertisement", async () => !/Chrome/.test(await read("document.body.innerText")));
     await send("key cmd+[");
     await event(1, three, 0, "T /words");
-    await go(`https://127.0.0.1:${tls.address().port}/`);
+    await go(`https://self.example:${tls.address().port}/`);
     await until("the warning", () => read("!!document.getElementById('proceed-link')"));
     await read("document.getElementById('details-button').click(), document.getElementById('proceed-link').click()");
     await until("the page itself", async () => (await read("document.body.innerText")) === "secret");
     // 2 = the certificate proves the site. This one does not, so Vein must not show the lock.
-    await event(2, three, 0, `https://127.0.0.1:${tls.address().port}/`);
+    await event(2, three, 0, `https://self.example:${tls.address().port}/`);
+    await send("key cmd+[");
+    await event(1, three, 0, "T /words");
+    // A server of this Mac may make its own certificate.
+    await go(`https://127.0.0.1:${tls.address().port}/`);
+    await until("the page without a warning", async () => (await read("document.body.innerText")) === "secret");
     await send("key cmd+[");
     await event(1, three, 0, "T /words");
     tls.close();
@@ -586,6 +591,36 @@ const checks = {
     await send("menu File/Open in Another Browser");
     await line(new RegExp(`^open ${site}/video with (Google Chrome|Safari).app$`, "m"));
     await send("key cmd+w");
+  },
+
+  async "local servers"() {
+    const dir = join(home, "my-app"), free = createServer().listen(0, "127.0.0.1");
+    await new Promise((r) => free.once("listening", r));
+    const at = free.address().port;
+    await new Promise((r) => free.close(r));
+    mkdirSync(dir);
+    const start = () => spawn(process.execPath, ["-e", `require("http").createServer((q, r) => r.setHeader("content-type", "text/html").end("<title>T local " + q.url + "</title>")).listen(${at}, "127.0.0.1")`], { cwd: dir, stdio: "ignore" });
+    let server = start();
+    try {
+      await until("the server", () => fetch(`http://127.0.0.1:${at}/`));
+      // The name of the folder finds the server.
+      await send("key cmd+t", "text my-a", "key down", "key return");
+      const id = (await line(/^event 1 (\d+) 0 T local \/$/m))[1];
+      await event(2, id, 0, `http://localhost:${at}/`);
+      await until("saved", () => shown(id) === `http://localhost:${at}/`);
+      await send("key cmd+l", `text :${at}/cart`, "key return");
+      await event(1, id, 0, "T local /cart");
+      // The server stops. The page tells it, and opens again when the server is back.
+      server.kill("SIGKILL");
+      await until("the end of the server", () => fetch(`http://127.0.0.1:${at}/`).then(() => false, () => true));
+      await send("key cmd+r");
+      await event(1, id, 0, "No server here yet");
+      await sleep(2500);
+      assert.doesNotMatch(out.slice(mark), /T local/);
+      server = start();
+      await event(1, id, 0, "T local /cart");
+      await send("key cmd+w");
+    } finally { server.kill("SIGKILL"); }
   },
 
   async "ads"() {

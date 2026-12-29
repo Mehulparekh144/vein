@@ -5,7 +5,9 @@ test "typed addresses" {
     assert to_url("localhost:3000") == .Some("http://localhost:3000")
     assert to_url("127.0.0.1:80/a") == .Some("http://127.0.0.1:80/a")
     assert to_url("http://a") == .Some("http://a")
-    for s in ["blood", "a b.com", "javascript:alert(1)", "me@x.com:pw", "3.14", "a..b", "https://", "x."] {
+    assert to_url(":3000") == .Some("http://localhost:3000") && to_url(":3000/a?b") == .Some("http://localhost:3000/a?b")
+    assert to_url("app.localhost:3000") == .Some("http://app.localhost:3000") && to_url("shop.test") == .Some("http://shop.test")
+    for s in ["blood", "a b.com", "javascript:alert(1)", "me@x.com:pw", "3.14", "a..b", "https://", "x.", ":", ":a", ":3000x"] {
         assert to_url(s) is .None
     }
 }
@@ -35,6 +37,27 @@ test "ranking" {
     assert suggest(b, past, binds, "news hacker")[0].title == "Search for news hacker"
     // Empty text lists the other tabs.
     assert suggest(b, past, binds, " ").len() == 1
+}
+
+priv fn urls(h: Vec<Hit>) -> Vec<str> { [if x.act is .Go { url } { url.clone() } else { "" } for x in h] }
+
+test "servers of this Mac" {
+    let here = servers("3000\tShop\n5173\tmy-app\n\nbad\n")
+    assert here.len() == 2 && here[1].url == "http://localhost:5173" && here[1].title == "my-app"
+    let b = Browser.new()
+    let binds = Binds.load("")
+    let past: Vec<Visit> = []
+    visit(mut past, "http://localhost:5173/", "Old title", 1)
+    // Without text, all of them. With the start of the name or of the folder, only those that match.
+    assert urls(suggest(b, past, binds, "", here)) == ["http://localhost:3000", "http://localhost:5173"]
+    assert urls(suggest(b, past, binds, "local", here))[0] == "http://localhost:3000"
+    assert urls(suggest(b, past, binds, "my-a", here)).contains("http://localhost:5173")
+    assert urls(suggest(b, past, binds, ":51", here)) == ["http://localhost:51", "http://localhost:5173"]
+    assert urls(suggest(b, past, binds, "localhost:5173", here)) == ["http://localhost:5173"]
+    // An open tab stands for its server.
+    let tab = b.open("http://localhost:3000/cart", "Cart")
+    assert suggest(b, past, binds, "local", here)[0].act == (Act.Show { tab })
+    assert !urls(suggest(b, past, binds, "local", here)).contains("http://localhost:3000")
 }
 
 test "history merges the same page and drops the oldest" {

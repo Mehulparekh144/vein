@@ -86,6 +86,7 @@ void load_page(cef_browser_t *b, NSString *url);
 NSString *without_user(NSString *url);
 void open_link(cef_browser_t *b, NSString *url, bool back); // in a new tab
 void page_unused(int ident); // the address of the page is only a file
+void page_again(int ident); // loads the page again
 void page_done(int ident); // closes a page that waited for its downloads
 cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The caller releases it.
 
@@ -138,6 +139,12 @@ void CEF_CALLBACK on_crash(cef_request_handler_t *s, cef_browser_t *b, cef_termi
 void fail_fill(cef_browser_t *b);
 NSString *crashed(int ident); // the address to load again, or nil
 void fail_forget(int ident);
+
+// local.m
+bool is_local(NSString *host);
+int CEF_CALLBACK on_certificate(cef_request_handler_t *s, cef_browser_t *b, cef_errorcode_t code, const cef_string_t *url, cef_sslinfo_t *info, cef_callback_t *cb);
+void local_wait(int ident, NSURL *url);
+void local_forget(int ident);
 
 // sheet.m
 int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const cef_string_t *origin, int proxy, const cef_string_t *host, int port,
