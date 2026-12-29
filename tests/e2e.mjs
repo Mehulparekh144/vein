@@ -11,10 +11,11 @@ const home = mkdtempSync(join(tmpdir(), "vein-e2e-"));
 const hits = [];
 const web = createServer((q, r) => {
   hits.push(q.url);
+  if (q.url === "/icon.png") return r.end(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64"));
   r.setHeader("content-type", "text/html");
   if (q.url === "/cookie") r.setHeader("set-cookie", "who=me; Max-Age=9999");
   const link = q.url === "/link" ? `<a href="/from-link" target="_blank" style="position:fixed;inset:0">open</a>` : "";
-  r.end(`<title>T ${q.url} ${q.headers.cookie ?? ""}</title>${link}<p>${q.url}`);
+  r.end(`<link rel="icon" href="/icon.png"><title>T ${q.url} ${q.headers.cookie ?? ""}</title>${link}<p>${q.url}`);
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
 const site = `127.0.0.1:${web.address().port}`;
@@ -60,6 +61,15 @@ try {
   // A word bind from the user's file, then a typed address.
   await app.open("loc a/b");
   await until("bind page", () => tab("/a/b")?.title.startsWith("T /a/b"));
+  // All pixels of the site icon are on the disk for the next start.
+  await until("site icon", () => readFileSync(join(home, "Library/Application Support/Vein/Icons", site)).length === 64 * 64 * 4);
+
+  // More keys than one turn takes: the last ones must not wait for the next key.
+  await app.send("key cmd+t", "text loc one-two-three-four-five-six-seven-eight");
+  await sleep(300);
+  await app.send("key return");
+  await until("long text", () => tab("/one-two-three-four-five-six-seven-eight"));
+  await app.send("key cmd+w");
   await app.open(`${site}/cookie`);
   await until("typed page", () => tab("/cookie")?.title.startsWith("T /cookie"));
 
@@ -110,7 +120,7 @@ try {
   await app.line(/ready/);
   await until("restore", async () => (await app.pages()).length === 1);
   await sleep(500);
-  assert.equal(new Set(hits.filter((u) => u !== "/favicon.ico")).size, 1);
+  assert.equal(new Set(hits.filter((u) => u !== "/icon.png")).size, 1);
   assert.deepEqual(state().tabs.map((t) => t.url), saved.tabs.map((t) => t.url));
   await app.open("loc after");
   await until("cookie", () => tab("/after")?.title === "T /after who=me");

@@ -1,5 +1,5 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | move X Y | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
+//   key cmd+t | text gh xyz | click X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
 //   popup ID ROWS | choose A/B | menushot FILE.png
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
@@ -11,10 +11,11 @@
 #include <sys/sysctl.h>
 #include <unistd.h>
 
+void vein_appearance(uint32_t mode);
 void vein_find(uint64_t tab, const uint8_t *text, size_t n, int32_t forward, int32_t next);
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 
-static NSWindow *g_win;
+static NSWindow *g_win, *g_wall;
 static NSString *g_choice;
 static NSMenu *g_menu;
 
@@ -131,10 +132,15 @@ static void run(NSString *line) {
         for (int i = 0; i < ([w[0] isEqualToString:@"click"] ? 3 : 1); i++)
             [NSApp postEvent:[NSEvent mouseEventWithType:types[i] location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                 windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:i > 0 pressure:i == 1] atStart:NO];
+    } else if ([w[0] isEqualToString:@"look"]) {
+        vein_appearance(rest.intValue);
     } else if ([w[0] isEqualToString:@"shot"]) {
         // The SDK hides this function, but it needs no permission for the app's own window.
-        CGImageRef (*grab)(CGRect, uint32_t, uint32_t, uint32_t) = dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
-        CGImageRef img = grab ? grab(CGRectNull, 1u << 3, (uint32_t)g_win.windowNumber, 1u) : NULL;
+        CGImageRef (*grab)(CGRect, CFArrayRef, uint32_t) = dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
+        const void *ids[] = {(void *)g_win.windowNumber, (void *)g_wall.windowNumber};
+        CFArrayRef list = CFArrayCreate(NULL, ids, g_wall ? 2 : 1, NULL);
+        CGImageRef img = grab ? grab(CGRectNull, list, 1u) : NULL;
+        CFRelease(list);
         if (img) {
             [[[[NSBitmapImageRep alloc] initWithCGImage:img] representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:rest atomically:YES];
             CGImageRelease(img);
@@ -197,8 +203,18 @@ void vein_background(void) {
     swap(NSApplication.class, @selector(keyWindow), ^NSWindow *(id a) { return g_win; });
 }
 
+/// A picture below the window, so that the glass has something to show.
+static void wall(NSString *file) {
+    NSWindow *w = g_wall = [[NSWindow alloc] initWithContentRect:NSInsetRect(g_win.frame, -40, -40) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    w.contentView = [NSImageView imageViewWithImage:[[NSImage alloc] initWithContentsOfFile:file]];
+    ((NSImageView *)w.contentView).imageScaling = NSImageScaleAxesIndependently;
+    [w orderBack:nil];
+    [w orderWindow:NSWindowBelow relativeTo:g_win.windowNumber];
+}
+
 void vein_drive(NSWindow *win, double shown) {
     g_win = win;
+    if (getenv("VEIN_WALL")) wall(@(getenv("VEIN_WALL")));
     // Milliseconds from the start of the process to the first window, then to a running Chromium.
     struct kinfo_proc me;
     size_t n = sizeof me;
