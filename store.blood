@@ -23,9 +23,10 @@ pub fn load_history(path: str) -> Vec<Visit> needs { std.sys.Fs } fails { std.sy
     read_json<Vec<Visit>>(path)? ?? []
 }
 
-/// Lines that an older Vein wrote for every user, and what they are now. `cmd+g` finds the next result, `cmd+shift+n` opens the private space.
+/// Lines that an older Vein wrote for every user, and what they are now. `cmd+g` finds the next result, `cmd+shift+n` opens the private space, `cmd+,` the settings.
 priv fn old_lines() -> Vec<(str, str)> {
-    [("key cmd+g            new-group", "key cmd+alt+g        new-group"), ("key cmd+shift+n      new-space", "key cmd+ctrl+n       new-space")]
+    [("key cmd+g            new-group", "key cmd+alt+g        new-group"), ("key cmd+shift+n      new-space", "key cmd+ctrl+n       new-space")
+        ("key cmd+,            edit-binds", "key cmd+,            settings")]
 }
 
 /// Reads the binds file. Writes the default file on the first start.

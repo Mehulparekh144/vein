@@ -37,6 +37,8 @@ pub extern service Web {
     fn copy(text: [u8]) = "vein_copy";
     fn edit(path: [u8]) = "vein_edit";
     fn look() -> u32 = "vein_look";
+    /// 0 = as macOS, 1 = light, 2 = dark. Pages follow it too.
+    fn appearance(mode: u32) = "vein_appearance";
     fn glass(x: f32, y: f32, w: f32, h: f32, radius: f32, dark: u32) = "vein_glass";
     /// The line format is in `native/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
     fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
@@ -85,6 +87,8 @@ pub struct App {
     pub notes: u64 = 0
     /// The list of downloads is open.
     pub shelf: bool = false
+    /// The part of the settings that is open.
+    pub set: Option<Pane> = .None
     /// Tabs that load now.
     pub busy: Set<u64>
     pub live: Live
@@ -107,6 +111,7 @@ pub enum Msg {
     Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Fold { id: u64 }, Space { id: u64 }
     Drag { row: Row, ev: ui.DragEvent }, Menu { of: Of }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
     Peek { on: bool }, Swipe { dx: f32, at: u64 }, Quiet { n: u64 }, Shelf { open: bool }
+    Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }
     Live { msg: LiveMsg }
 }
 
@@ -192,6 +197,9 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
         }
         .Quiet { n } => if s.note is .Some(x) { if x.n == n { s.note = .None } }
         .Shelf { open } => s.open_shelf(open)
+        .Set { pane } => s.open_settings(pane)
+        .Look { mode } => { s.b.look = mode; Web.appearance(mode); s.touch(mut c) }
+        .Engine { url } => s.edit_binds({ t => set_word(t, "?", url) })
         .Live { msg } => s.live_msg(move msg, mut c)
     }
 }
@@ -212,6 +220,7 @@ pub fn App.ask(mut s: App, ask: Ask, text: str, mut c: ui.Cmds<Msg>) needs { Web
     bar.field.set(text)
     bar.field.select_all()
     bar.hits = s.hits(bar)
+    s.set = .None
     s.bar = .Some(move bar)
     Web.focus(0)
     c.focus(field_id())
@@ -288,7 +297,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
     match a {
         .CommandBar => if s.bar is .Some(_) { s.dismiss() } else { s.ask(.Open, "", mut c) }
         .EditAddress => s.ask(if id == 0 { .Open } else { .Edit }, if at is .Some(i) { s.b.tabs[i].url.clone() } else { "" }, mut c)
-        .CloseTab => if s.bar is .Some(_) { s.dismiss() } else if id != 0 { s.close(id, mut c) }
+        .CloseTab => if s.bar is .Some(_) { s.dismiss() } else if s.set is .Some(_) { s.open_settings(.None) } else if id != 0 { s.close(id, mut c) }
         .ReopenTab => { let _ = s.b.reopen(); s.sync() }
         .PinTab => if at is .Some(i) { s.b.put(id, if s.b.tabs[i].place == Place.Pinned { .Loose } else { .Pinned }) }
         .NewGroup => s.ask(.Group { tab: id }, "", mut c)
@@ -314,6 +323,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
         .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
+        .Settings => s.open_settings(if s.set is .Some(_) { .None } else { .Some(.General) })
         _ => s.run_page(a, id, mut c)
     }
     s.touch(mut c)
@@ -364,14 +374,12 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         }
         4 => if Chord.parse(text) is .Some(k) { if s.binds.action(k) is .Some(a) { s.run(a, mut c) } }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
-        24 => { let url = s.binds.search(text); let _ = s.b.open(url, url); s.sync(); s.touch(mut c) }
         25 => {
             let was: Option<DownloadState> = if s.live.downloads.find_index({ d => d.id == ev.tab }) is .Some(i) { .Some(s.live.downloads[i].state) } else { .None }
             s.live.download(ev, text)
             s.tell_download(ev.tab, was, mut c)
         }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }
-        25 => s.live.download(ev, text)
         // The page closed itself with `window.close()`.
         7 => s.bits = ev.flag
         8 => { let _ = s.icons.remove(text); s.want.push(text.clone()) }

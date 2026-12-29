@@ -35,7 +35,7 @@ key cmd+r            reload
 key cmd+[            back
 key cmd+]            forward
 key cmd+shift+c      copy-address
-key cmd+,            edit-binds
+key cmd+,            settings
 key cmd+f            find
 key cmd+g            find-next
 key cmd+shift+g      find-previous
@@ -53,7 +53,7 @@ key cmd+alt+i        devtools
 @derive(Copy, Eq, Show)
 pub enum Action {
     CommandBar, EditAddress, CloseTab, ReopenTab, PinTab, NewGroup, Ungroup, NewSpace, NewPrivateSpace, DeleteSpace, NextTab, PreviousTab
-    NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds
+    NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds, Settings
     Find, FindNext, FindPrevious, ZoomIn, ZoomOut, ZoomReset, Print, HardReload, Stop, ViewSource, DevTools
     MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking
 }
@@ -65,7 +65,7 @@ pub fn actions() -> Vec<(str, Action)> {
         ("pin-tab", .PinTab), ("new-group", .NewGroup), ("ungroup", .Ungroup), ("new-space", .NewSpace), ("new-private-space", .NewPrivateSpace)
         ("delete-space", .DeleteSpace), ("next-tab", .NextTab), ("previous-tab", .PreviousTab), ("next-space", .NextSpace)
         ("previous-space", .PreviousSpace), ("toggle-sidebar", .ToggleSidebar), ("reload", .Reload), ("back", .Back)
-        ("forward", .Forward), ("copy-address", .CopyAddress), ("edit-binds", .EditBinds)
+        ("forward", .Forward), ("copy-address", .CopyAddress), ("edit-binds", .EditBinds), ("settings", .Settings)
         ("find", .Find), ("find-next", .FindNext), ("find-previous", .FindPrevious), ("zoom-in", .ZoomIn), ("zoom-out", .ZoomOut)
         ("zoom-reset", .ZoomReset), ("print", .Print), ("hard-reload", .HardReload), ("stop", .Stop), ("view-source", .ViewSource)
         ("devtools", .DevTools), ("mute-tab", .MuteTab), ("picture-in-picture", .PictureInPicture), ("open-elsewhere", .OpenElsewhere), ("toggle-blocker", .ToggleBlocker), ("toggle-all-blocking", .ToggleAllBlocking)
@@ -290,6 +290,12 @@ pub fn Binds.expand(b: Binds, input: str) -> Option<str> {
     }
     for w in b.words { if w.word == word { return fill(w.url, rest) } }
     .None
+}
+
+/// The address of the default search.
+pub fn Binds.search_url(b: Binds) -> str {
+    for w in b.words { if w.word == "?" { return w.url.clone() } }
+    ""
 }
 
 pub fn Binds.search(b: Binds, text: str) -> str { b.expand("? $text") ?? "about:blank" }
