@@ -126,7 +126,7 @@ static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return
 static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
 static cef_download_handler_t *CEF_CALLBACK get_down(cef_client_t *s) { return &g_down; }
-static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find};
+static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu};
 
 // ---- Called from Blood
 

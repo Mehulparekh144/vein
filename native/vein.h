@@ -19,9 +19,9 @@ static inline int CEF_CALLBACK ref_no(cef_base_ref_counted_t *s) { return 0; }
 static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 #define BASE(T) {sizeof(T), ref_add, ref_no, ref_no, ref_yes}
 
-enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_ACTION = 40, EV_PICK };
+enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_ACTION = 40, EV_PICK };
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
-// EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent.
+// EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent. EV_SEARCH: the selected text.
 
 extern __typeof__(&cef_string_userfree_utf16_free) p_free;
 // Borrows the characters of `d`, which must live as long as the result.
@@ -47,6 +47,7 @@ extern bool g_ready;     // Chromium runs
 extern __typeof__(&cef_browser_host_create_browser_sync) p_create;
 extern __typeof__(&cef_string_list_value) p_list_value;
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text);
+void copy_text(NSString *text);
 
 // look.m
 uint32_t vein_look(void);
@@ -63,6 +64,10 @@ cef_browser_host_t *shown_host(void);      // The page on screen, same rules.
 
 // tools.m
 cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);
+void inspect(cef_browser_host_t *h, const cef_point_t *at); // opens DevTools, `at` can be NULL
+
+// menu.m
+cef_context_menu_handler_t *CEF_CALLBACK get_menu(cef_client_t *s);
 
 // shell.m
 void menu_bar(void);

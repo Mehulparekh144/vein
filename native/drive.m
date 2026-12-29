@@ -1,5 +1,5 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
+//   key cmd+t | text gh xyz | click X Y | rclick X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menu` and `dock` print the menu, or do one item. `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
@@ -106,14 +106,14 @@ static void wait_bar(double from) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_MSEC / 2), dispatch_get_main_queue(), ^{ wait_bar(from); });
 }
 
-/// Moves the mouse in the page on screen, and clicks.
-static void page_mouse(NSPoint at, bool click) {
+/// Moves the mouse in the page on screen, and clicks when `button` is not -1.
+static void page_mouse(NSPoint at, int button) {
     cef_browser_host_t *h = shown_host();
     if (!h) return;
     NSPoint p = [g_host convertPoint:at fromView:nil];
     cef_mouse_event_t e = {(int)p.x, (int)(g_host.isFlipped ? p.y : g_host.bounds.size.height - p.y), 0};
     h->send_mouse_move_event(h, &e, 0);
-    for (int up = 0; click && up < 2; up++) h->send_mouse_click_event(h, &e, MBT_LEFT, up, 1);
+    for (int up = 0; button >= 0 && up < 2; up++) h->send_mouse_click_event(h, &e, button, up, 1);
     REL(h);
 }
 
@@ -136,14 +136,15 @@ static void run(NSString *line) {
         key(chars[p.lastObject] ?: p.lastObject, code.unsignedShortValue, m);
     } else if ([w[0] isEqualToString:@"text"]) {
         for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0);
-    } else if ([w[0] isEqualToString:@"click"] || [w[0] isEqualToString:@"move"]) {
+    } else if ([w[0] isEqualToString:@"click"] || [w[0] isEqualToString:@"rclick"] || [w[0] isEqualToString:@"move"]) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
         NSView *hit = [g_win.contentView hitTest:at];
-        if ([hit isDescendantOf:g_host]) { page_mouse(at, [w[0] isEqualToString:@"click"]); printf("ok %s\n", line.UTF8String); fflush(stdout); return; }
+        if ([hit isDescendantOf:g_host]) { page_mouse(at, [w[0] isEqualToString:@"click"] ? MBT_LEFT : [w[0] isEqualToString:@"rclick"] ? MBT_RIGHT : -1); printf("ok %s\n", line.UTF8String); fflush(stdout); return; }
         // A window without the keyboard uses the first click to activate.
         if (hit) class_replaceMethod(hit.class, @selector(acceptsFirstMouse:), imp_implementationWithBlock(^BOOL(id v, id e) { return YES; }), "c@:@");
-        NSEventType types[] = {NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp};
-        for (int i = 0; i < ([w[0] isEqualToString:@"click"] ? 3 : 1); i++)
+        BOOL right = [w[0] isEqualToString:@"rclick"];
+        NSEventType types[] = {NSEventTypeMouseMoved, right ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown, right ? NSEventTypeRightMouseUp : NSEventTypeLeftMouseUp};
+        for (int i = 0; i < ([w[0] isEqualToString:@"move"] ? 1 : 3); i++)
             [NSApp postEvent:[NSEvent mouseEventWithType:types[i] location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                 windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:i > 0 pressure:i == 1] atStart:NO];
     } else if ([w[0] isEqualToString:@"look"]) {
@@ -162,6 +163,9 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"find"]) {
         const char *t = [[w subarrayWithRange:NSMakeRange(4, w.count - 4)] componentsJoinedByString:@" "].UTF8String;
         vein_find(w[1].integerValue, (const uint8_t *)t, strlen(t), w[2].intValue, w[3].intValue);
+    } else if ([w[0] isEqualToString:@"clip"]) {
+        NSString *types = [NSPasteboard.generalPasteboard.types componentsJoinedByString:@" "];
+        printf("clip %s %s\n", types.UTF8String ?: "", [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].UTF8String ?: "");
     } else if ([w[0] isEqualToString:@"windows"]) {
         for (NSWindow *x in NSApp.windows) if (x.visible) printf("window %ld %s %s\n", x.level, x.className.UTF8String, x.title.UTF8String);
     } else if ([w[0] isEqualToString:@"popup"]) {
@@ -218,6 +222,20 @@ void vein_background(void) {
         if (how != NSWindowOut) w.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
         order(w, @selector(orderWindow:relativeTo:), how, to);
     });
+    // A menu would open in front, so print it and run the picked item.
+    swap(object_getClass(NSMenu.class), @selector(popUpContextMenu:withEvent:forView:), ^(id c, NSMenu *m, id e, id v) {
+        if ([m.delegate respondsToSelector:@selector(menuWillOpen:)]) [m.delegate menuWillOpen:m];
+        printf("menu");
+        for (NSMenuItem *i in m.itemArray) printf(" | %s", i.separatorItem ? "-" : i.title.UTF8String);
+        printf("\n");
+        fflush(stdout);
+        take_item(item_at(g_menu = m, g_choice ?: @""));
+        g_choice = nil;
+        if ([m.delegate respondsToSelector:@selector(menuDidClose:)]) [m.delegate menuDidClose:m];
+    });
+    // The user's clipboard stays as it is.
+    NSPasteboard *own = [NSPasteboard pasteboardWithUniqueName];
+    swap(object_getClass(NSPasteboard.class), @selector(generalPasteboard), ^NSPasteboard *(id c) { return own; });
     swap(NSPrintPanel.class, @selector(runModalWithPrintInfo:), ^NSInteger(id p, id info) { printf("print panel\n"); fflush(stdout); return NSModalResponseCancel; });
     swap(NSMenu.class, @selector(popUpMenuPositioningItem:atLocation:inView:), ^BOOL(NSMenu *m, id first, NSPoint at, id v) {
         print_menu(g_menu = m, @"");
