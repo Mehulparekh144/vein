@@ -46,7 +46,8 @@ pub extern service Web {
     fn appearance(mode: u32) = "vein_appearance";
     /// The logo, 256 x 256 RGBA. The answer is 0 without the file.
     fn mark(mut px: [u8]) -> i32 = "vein_mark";
-    fn glass(x: f32, y: f32, w: f32, h: f32, radius: f32, dark: u32) = "vein_glass";
+    /// Native glass below a panel. A width of 0 removes it.
+    fn glass(ident: u32, x: f32, y: f32, w: f32, h: f32, radius: f32, dark: u32) = "vein_glass";
     /// The line format is in `native/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
     fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
     /// Takes the rows of `menu_text()`. A chosen item sends event 40 with the action name as text.
