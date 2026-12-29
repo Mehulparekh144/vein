@@ -29,3 +29,13 @@ test "find results belong to the tab of the find bar" {
     l.forget(7)
     assert l.find.tab == 0
 }
+
+test "a download reports its size and its end" {
+    let l = Live.new()
+    l.download(ev(25, 4, 0), "10\t0\t/u/Downloads/a b.zip")
+    l.download(ev(25, 5, 0), "1\t9\t/u/Downloads/c.zip")
+    l.download(ev(25, 4, 2), "30\t30\t/u/Downloads/a b.zip")
+    assert l.downloads.len() == 2
+    assert l.downloads[0].name == "a b.zip" && l.downloads[0].got == 30 && l.downloads[0].total == 30
+    assert l.downloads[0].state == DownloadState.Done && l.downloads[1].state == DownloadState.Running
+}

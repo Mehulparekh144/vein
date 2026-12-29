@@ -3,7 +3,7 @@
 #include "include/capi/cef_context_menu_handler_capi.h"
 #include "include/capi/cef_image_capi.h"
 
-enum { OPEN_LINK = MENU_ID_USER_FIRST, OPEN_BACKGROUND, COPY_LINK, COPY_IMAGE, COPY_IMAGE_ADDRESS, SEARCH, SOURCE, INSPECT };
+enum { OPEN_LINK = MENU_ID_USER_FIRST, OPEN_BACKGROUND, COPY_LINK, SAVE_IMAGE, COPY_IMAGE, COPY_IMAGE_ADDRESS, SEARCH, SOURCE, INSPECT };
 
 static void add(cef_menu_model_t *m, int ident, NSString *title) {
     // A single "&" marks a shortcut letter.
@@ -31,6 +31,7 @@ static void fill(cef_browser_t *b, cef_context_menu_params_t *p, cef_menu_model_
         line(m);
     }
     if (p->get_media_type(p) == CM_MEDIATYPE_IMAGE) {
+        add(m, SAVE_IMAGE, @"Save Image");
         if (p->has_image_contents(p)) add(m, COPY_IMAGE, @"Copy Image");
         add(m, COPY_IMAGE_ADDRESS, @"Copy Image Address");
         line(m);
@@ -89,6 +90,7 @@ static int CEF_CALLBACK on_command(cef_context_menu_handler_t *s, cef_browser_t 
     cef_point_t at = {p->get_xcoord(p), p->get_ycoord(p)};
     if (ident == OPEN_LINK || ident == OPEN_BACKGROUND) push(EV_OPEN, tab, ident == OPEN_BACKGROUND, take(p->get_link_url(p)));
     else if (ident == COPY_LINK) copy_text(take(p->get_unfiltered_link_url(p)));
+    else if (ident == SAVE_IMAGE) h->start_download(h, &image);
     else if (ident == COPY_IMAGE) h->download_image(h, &image, 0, 0, 0, &g_image);
     else if (ident == COPY_IMAGE_ADDRESS) copy_text(source);
     else if (ident == SEARCH) push(EV_SEARCH, tab, 0, take(p->get_selection_text(p)));

@@ -47,7 +47,7 @@ void vein_print(uint64_t tab) {
 }
 
 void inspect(cef_browser_host_t *h, const cef_point_t *at) {
-    cef_window_info_t wi = {.size = sizeof wi, .bounds = {120, 120, 1100, 760}, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
+    cef_window_info_t wi = {.size = sizeof wi, .bounds = {120, 120, 1100, 760}};
     cef_browser_settings_t bs = {.size = sizeof bs};
     h->show_dev_tools(h, &wi, h->get_client(h), &bs, at);
 }

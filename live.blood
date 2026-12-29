@@ -18,9 +18,20 @@ pub struct Page {
 /// The find bar belongs to one tab. Tab 0 = closed. The text stays for the next search.
 pub struct Find { pub tab: u64 = 0, pub field: ui.TextField, pub active: u32 = 0, pub total: u64 = 0 }
 
-pub struct Live { pub pages: Vec<Page> = [], pub find: Find }
+@derive(Copy, Eq, Show)
+pub enum DownloadState { Running, Paused, Done, Cancelled, Failed }
 
-pub enum LiveMsg { FindTyped { change: ui.FieldChange }, FindClose }
+/// `total` is 0 when the site does not tell it.
+pub struct Download { pub id: u64, pub name: str, pub path: str, pub got: u64 = 0, pub total: u64 = 0, pub state: DownloadState = .Running }
+
+/// The order is the number that `Web.download` takes.
+@derive(Copy, Eq, Show)
+pub enum DownloadAct { Pause, Resume, Cancel, Open, Show }
+
+/// `downloads` has the newest file last.
+pub struct Live { pub pages: Vec<Page> = [], pub find: Find, pub downloads: Vec<Download> = [] }
+
+pub enum LiveMsg { FindTyped { change: ui.FieldChange }, FindClose, Download { id: u64, act: DownloadAct }, ClearDownloads }
 
 pub fn Live.new() -> Live { Live { find: Find { field: ui.TextField {} } } }
 
@@ -52,6 +63,20 @@ pub fn Live.event(mut l: Live, ev: WebEvent, text: str) {
     }
 }
 
+/// Takes one download event: "received, total, path" with tab characters between them.
+pub fn Live.download(mut l: Live, ev: WebEvent, text: str) {
+    let f = text.split("\t")
+    if f.len() < 3 { return }
+    if l.downloads.find_index({ d => d.id == ev.tab }) is .None {
+        let name = f[2].split("/")
+        l.downloads.push(Download { id: ev.tab, name: name[name.len() - 1].clone(), path: f[2].clone() })
+    }
+    let i = l.downloads.find_index({ d => d.id == ev.tab }) ?? return
+    l.downloads[i].got = std.num.parse_u64(f[0]) ?? 0
+    l.downloads[i].total = std.num.parse_u64(f[1]) ?? 0
+    l.downloads[i].state = match ev.flag { 0 => .Running, 1 => .Paused, 2 => .Done, 3 => .Cancelled, _ => .Failed }
+}
+
 /// Forgets a tab that has no page now.
 pub fn Live.forget(mut l: Live, tab: u64) {
     l.pages.retain { p => p.tab != tab }
@@ -69,6 +94,8 @@ pub fn App.live_msg(mut s: App, move m: LiveMsg) needs { Web } {
             s.live.find.tab = 0
             Web.focus(1)
         }
+        .Download { id, act } => Web.download(id, match act { .Pause => 0, .Resume => 1, .Cancel => 2, .Open => 3, .Show => 4 })
+        .ClearDownloads => s.live.downloads.retain { d => d.state == DownloadState.Running || d.state == DownloadState.Paused }
     }
 }
 
