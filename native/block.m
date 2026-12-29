@@ -69,7 +69,7 @@ struct _cef_resource_request_handler_t *CEF_CALLBACK on_request(cef_request_hand
         if (strcmp(owned(host), owned(page)) && ![off containsObject:@"*"] && !any(page, ^bool(const char *h) { return [off containsObject:@(h)]; })) {
             *stop = 1;
             int ident = b->get_identifier(b);
-            dispatch_async(dispatch_get_main_queue(), ^{ page_blocked(ident); });
+            dispatch_async(dispatch_get_main_queue(), ^{ page_blocked(ident, STOPPED); });
         }
     }
     REL(r); REL(f); REL(b);
