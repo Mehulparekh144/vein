@@ -1,7 +1,8 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
-//   close | dockclick | frame | frame X Y W H | openurl URL
+//   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png
+// `panel` prints the text of the last window that is not the main window, and makes a picture of it.
 // VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menu` and `dock` print the menu, or do one item. `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
@@ -119,6 +120,12 @@ static void page_mouse(NSPoint at, bool click) {
     REL(h);
 }
 
+static void print_text(NSView *v) {
+    NSString *s = [v isKindOfClass:NSTextField.class] ? ((NSTextField *)v).stringValue : [v isKindOfClass:NSTextView.class] ? ((NSTextView *)v).string : @"";
+    if (s.length) printf("text %s\n", s.UTF8String);
+    for (NSView *x in v.subviews) print_text(x);
+}
+
 /// The same Apple event that macOS sends for a link, but only to this process.
 static void open_url(NSString *url) {
     NSAppleEventDescriptor *e = [NSAppleEventDescriptor appleEventWithEventClass:kInternetEventClass eventID:kAEGetURL
@@ -173,6 +180,14 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"find"]) {
         const char *t = [[w subarrayWithRange:NSMakeRange(4, w.count - 4)] componentsJoinedByString:@" "].UTF8String;
         vein_find(w[1].integerValue, (const uint8_t *)t, strlen(t), w[2].intValue, w[3].intValue);
+    } else if ([w[0] isEqualToString:@"panel"]) {
+        for (NSWindow *x in NSApp.windows) if (x.visible && x != g_win && x != g_wall && x.contentView) {
+            print_text(x.contentView);
+            NSView *all = x.contentView.superview;
+            NSBitmapImageRep *r = [all bitmapImageRepForCachingDisplayInRect:all.bounds];
+            [all cacheDisplayInRect:all.bounds toBitmapImageRep:r];
+            [[r representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:rest atomically:YES];
+        }
     } else if ([w[0] isEqualToString:@"windows"]) {
         for (NSWindow *x in NSApp.windows) if (x.visible) printf("window %ld %s %s\n", x.level, x.className.UTF8String, x.title.UTF8String);
     } else if ([w[0] isEqualToString:@"popup"]) {
