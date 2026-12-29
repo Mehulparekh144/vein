@@ -169,3 +169,7 @@ node tests/e2e.mjs       # drives the real app, behind all other windows
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Sources and their critique |
 | [docs/AUDIT.md](docs/AUDIT.md) | Known defects |
 | [site/](site/index.html) | The website. Open `site/index.html`; it needs no server. |
+
+## License
+
+[MIT](LICENSE). Two parts have their own license: the list of ad hosts in `assets/block.txt` (EasyList: GPL 3 or CC BY-SA 3.0) and the fonts in `site/fonts` ([Open Font License](site/fonts/OFL.txt)).

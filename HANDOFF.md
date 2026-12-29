@@ -4,7 +4,7 @@ Last updated: 2026-12-29
 
 ## State
 
-Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `tools/cef.pin`). All work is in the private GitHub repository `Mehulparekh144/vein`, branch `main`, as small PRs with before and after pictures.
+Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `tools/cef.pin`). All work is in the public GitHub repository `Mehulparekh144/vein` (MIT license), branch `main`, as small PRs with before and after pictures.
 
 - **Sidebar:** vertical tabs, groups, pinned tiles, spaces with name, color and icon, drag, right-click menus.
 - **Command bar (`⌘T`):** tabs, history, addresses, searches, quick words (`gh xyz`), commands.
@@ -169,5 +169,5 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 2. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
 3. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
 4. Extensions: install the ones that you use, and write down what does not work. The badge and the lines in the page menu are the next parts.
-5. For other people: a license, a public repository, a place for the website, an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. It works only for people who can see the repository. When the website has a place, give `og:image` its whole address.
+5. For other people: a place for the website, an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. When the website has a place, give `og:image` its whole address.
 6. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name.
