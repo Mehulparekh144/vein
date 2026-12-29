@@ -15,7 +15,7 @@ static NSSet<NSString *> *g_chords;
 NSView *g_host;
 CGFloat g_left;
 bool g_ready;
-static bool g_quit, g_hold;
+static bool g_quit, g_hold, g_record;
 static int g_keys;
 static int g_pipe[2] = {-1, -1};
 
@@ -44,10 +44,24 @@ static NSString *chord_of(NSEvent *e) {
     NSEventModifierFlags m = e.modifierFlags;
     if (!(m & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))) return nil;
     NSString *key = names[@(e.keyCode)] ?: [e charactersByApplyingModifiers:0].lowercaseString;
-    if (!key.length) return nil;
+    // The binds file cannot hold these: "+" is between the parts, and F keys and the keypad Enter have no visible character.
+    unichar c = key.length ? [key characterAtIndex:0] : 0;
+    if (c <= ' ' || c == '+' || c == 0x7F || (c >= 0xF700 && c <= 0xF8FF)) return nil;
     return [NSString stringWithFormat:@"%@%@%@%@%@", m & NSEventModifierFlagCommand ? @"cmd+" : @"",
             m & NSEventModifierFlagControl ? @"ctrl+" : @"", m & NSEventModifierFlagOption ? @"alt+" : @"",
             m & NSEventModifierFlagShift ? @"shift+" : @"", key];
+}
+
+/// Takes the key when the user records a shortcut. It comes before the menu bar, the page and all other shortcuts.
+static bool recorded(NSEvent *e, NSString *chord) {
+    static NSInteger last = -1; // The user can hold the recorded key. Its repeats must do nothing.
+    if (e.isARepeat && e.keyCode == last) return true;
+    last = -1;
+    bool special = e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption);
+    if (!g_record || (!special && e.keyCode != 53)) return false;
+    last = e.keyCode;
+    if (chord || !special) { g_record = false; push(EV_CHORD, 0, 0, chord); }
+    return true;
 }
 
 @interface VeinApp : NSApplication <CefAppProtocol>
@@ -67,11 +81,14 @@ static NSString *chord_of(NSEvent *e) {
     NSEvent *e = [super nextEventMatchingMask:mask untilDate:until inMode:mode dequeue:take];
     // The empty event starts the next turn. Without it, the rest of the text waits for the next key press.
     if (take && (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && ++g_keys == 12) push(0, 0, 0, nil);
-    if (!take || e.type != NSEventTypeKeyDown || e.window != g_host.window) return e;
+    if (!take || e.type != NSEventTypeKeyDown) return e;
     NSString *chord = chord_of(e);
-    if (!chord || ![g_chords containsObject:chord]) return e;
-    push(EV_KEY, 0, e.isARepeat, chord);
-    g_hold = true;
+    if (!recorded(e, chord)) {
+        if (e.window != g_host.window || !chord || ![g_chords containsObject:chord]) return e;
+        push(EV_KEY, 0, e.isARepeat, chord);
+    }
+    // Without an event, no turn comes that ends the hold.
+    g_hold = g_events.count > 0;
     return [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0
                              timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0];
 }
@@ -188,6 +205,7 @@ int32_t vein_poll(VeinEvent *ev, uint8_t *buf, size_t cap) {
 
 void vein_layout(float left, float seconds) { POOL; g_left = left; if (g_ready) slide(seconds); }
 void vein_chords(const uint8_t *p, size_t n) { POOL; g_chords = [NSSet setWithArray:[utf8(p, n) componentsSeparatedByString:@"\n"]]; }
+void vein_record(int32_t on) { g_record = on; }
 void copy_text(NSString *text) {
     [NSPasteboard.generalPasteboard clearContents];
     [NSPasteboard.generalPasteboard setString:text forType:NSPasteboardTypeString];

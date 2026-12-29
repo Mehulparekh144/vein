@@ -34,3 +34,101 @@ test "a shortcut has one name for each modifier order" {
     assert c.symbols() == "⌥⇧⌘→"
     assert Binds.load("").keys_of(.CommandBar) == "⌘T"
 }
+
+test "off removes a default" {
+    let b = Binds.load("gh off\nkey Shift+cmd+T off\n? off\nkey cmd+l off now")
+    assert b.expand("gh x") is .None
+    assert b.keys_of(.ReopenTab) == ""
+    assert b.search("a") == "https://www.google.com/search?q=a"
+    assert b.errors.len() == 2 && b.errors[0].starts_with("line 3")
+    // The last line wins.
+    assert Binds.load("gh off\ngh https://git.corp/{}").expand("gh x") == .Some("https://git.corp/x")
+}
+
+test "a word changes in its place" {
+    let text = "# mine\ngh  https://a/{}\n\n# keys\nkey cmd+y  reload"
+    assert set_word(text, "gh", "https://b/{}") == "# mine\ngh https://b/{}\n\n# keys\nkey cmd+y  reload"
+    assert set_word(text, "jira", "https://j") == "# mine\ngh  https://a/{}\njira https://j\n\n# keys\nkey cmd+y  reload"
+    assert set_word("", "jira", "https://j") == "jira https://j\n"
+    assert set_word(text, "a b", "https://j") == text
+}
+
+test "a dropped word stays away" {
+    assert drop_word("jira https://j\n# end\n", "jira") == "# end\n"
+    assert drop_word("a https://a\ngh https://a/{}\nb https://b", "gh") == "a https://a\ngh off\nb https://b"
+    assert drop_word("", "gh") == "gh off\n"
+    assert drop_word("gh off", "gh") == "gh off"
+    assert drop_word("? https://duck/{q}\n", "?") == ""
+}
+
+fn k(s: str) -> Chord { Chord.parse(s) ?? Chord {} }
+
+test "an action gets one shortcut" {
+    let text = "key cmd+y  reload # no\nkey cmd+y  reload\n# end\n"
+    assert set_key(text, .Reload, k("cmd+u")) == "key cmd+y  reload # no\nkey cmd+u reload\nkey cmd+r off\n# end\n"
+    // The shortcut leaves close-tab. The other shortcut of zoom-in goes away.
+    let b = Binds.load(set_key("", .ZoomIn, k("shift+cmd+W")))
+    assert b.action(k("cmd+shift+w")) == .Some(Action.ZoomIn)
+    assert b.action(k("cmd+=")) is .None && b.action(k("cmd+shift+=")) is .None
+    assert Binds.load(set_key("", .Find, k("cmd+w"))).keys_of(.CloseTab) == ""
+    // `reload` does not get cmd+r back.
+    assert drop_key("key cmd+r back", .Back) == "key cmd+[ off\nkey cmd+r off"
+    assert drop_key("key cmd+r off", .Reload) == "key cmd+r off"
+    assert set_key("#", .Back, Chord {}) == "#"
+}
+
+test "errors of a word" {
+    assert check_word("gh", "https://a") == "" && check_word("?", "http://a/{q}") == ""
+    let bad = [("", "https://a"), ("a b", "https://a"), (" a", "https://a"), ("a\n", "https://a"), ("key", "https://a"), ("#a", "https://a")
+        ("a", ""), ("a", "a.com"), ("a", "javascript:x"), ("a", "https://a b"), ("a", "https://a\nkey cmd+q quit")]
+    for x in bad { assert check_word(x.0, x.1) != "" }
+}
+
+test "macOS and the menu bar keep their shortcuts" {
+    for s in ["cmd+q", "cmd+h", "cmd+m", "cmd+c", "cmd+v", "cmd+x", "cmd+z", "cmd+a", "cmd+tab", "cmd+space"] { assert !k(s).is_free() }
+    for k in Binds.load("").keys { assert k.chord.is_free() }
+}
+
+/// The lines without a word or a shortcut: comments, empty lines and bad lines.
+fn rest(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in text.split("\n") { if name_of(l).is_empty() { out.push(l.clone()) } }
+    out
+}
+
+test "random changes give the right words and shortcuts, and keep all other lines" (seed: u64) {
+    let roll = seed * 7919 + 1
+    let start = [DEFAULT_BINDS, "", "# a\r\ngh https://x/{}\r\nkey cmd+y back\r\nbad\r\n", "key cmd+x reload\nkey cmd+x back\n gh  off\ngh https://1\n\n#\ngh https://2\nkey cmd+r off\nkey x y"]
+    let words = ["gh", "yt", "a", "b", "?"]
+    let keys = ["cmd+r", "cmd+x", "ctrl+tab", "cmd+alt+shift+y", "cmd+="]
+    let does = [Action.Reload, Action.Back, Action.ZoomIn, Action.NextTab, Action.Ungroup]
+    for first in start {
+        let text = first.clone()
+        let was = Binds.load(text)
+        let w: Map<str, str> = Map.new<str, str>()
+        for x in was.words { w.insert(x.word.clone(), x.url.clone()) }
+        let has: Map<str, Action> = Map.new<str, Action>()
+        for x in was.keys { has.insert(x.chord.name(), x.action) }
+        for step in 0u64..60 {
+            roll = (roll * 1103515245 + 12345) % 2147483648
+            let (what, i, j) = (roll / 7 % 4, roll / 64 % 5, roll / 1024 % 5)
+            if what == 0 {
+                let url = "https://$step"
+                text = set_word(text, words[i], url)
+                w.insert(words[i].clone(), url)
+            } else if what == 1 {
+                text = drop_word(text, words[i])
+                let _ = w.remove(words[i])
+            } else {
+                let _ = has.retain { _, a => a != does[j] }
+                if what == 2 { text = set_key(text, does[j], k(keys[i])); has.insert(keys[i].clone(), does[j]) } else { text = drop_key(text, does[j]) }
+            }
+            if !w.contains("?") { w.insert("?", Binds.load("").words[0].url.clone()) }
+            let b = Binds.load(text)
+            assert b.words.len() == w.len() && b.keys.len() == has.len()
+            for x in b.words { assert w.get_cloned(x.word) == .Some(x.url.clone()) }
+            for x in b.keys { assert has.get_cloned(x.chord.name()) == .Some(x.action) }
+            assert rest(text) == rest(first)
+        }
+    }
+}

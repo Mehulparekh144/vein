@@ -2,6 +2,9 @@
 namespace vein
 
 pub const DEFAULT_BINDS: str = r#"# Vein binds. Save the file, then go back to the Vein window to use the changes.
+# These lines are the defaults. A default that you delete comes back. To turn it off, write `off`:
+#   gh off
+#   key cmd+s off
 #
 # word  address      {} = your text as a path    {q} = your text as a search value
 # The word ? is the default search.
@@ -74,6 +77,11 @@ pub fn Action.from_name(s: str) -> Option<Action> {
     .None
 }
 
+pub fn Action.name(a: Action) -> str {
+    for x in actions() { if x.1 == a { return x.0.clone() } }
+    ""
+}
+
 @derive(Eq, Show)
 pub struct Chord { pub cmd: bool = false, pub ctrl: bool = false, pub alt: bool = false, pub shift: bool = false, pub key: str = "" }
 
@@ -114,33 +122,126 @@ pub fn Binds.load(user: str) -> Binds {
     move b
 }
 
+/// One line of the file. No address or no action = `off`.
+priv enum Line { Empty, Bad { why: str }, Word { word: str, url: Option<str> }, Key { chord: Chord, action: Option<Action> } }
+
+priv fn Line.read(raw: str) -> Line {
+    let line = raw.trim()
+    if line.is_empty() || line.starts_with("#") { return .Empty }
+    let f = [w.to_owned() for w in std.text.words_views(line)]
+    if f[0] == "key" {
+        if f.len() != 3 { return .Bad { why: "write `key shortcut action`" } }
+        let .Some(chord) = Chord.parse(f[1]) else { return .Bad { why: "bad shortcut `${f[1]}`" } }
+        let action = Action.from_name(f[2])
+        if action is .None && f[2] != "off" { return .Bad { why: "unknown action `${f[2]}`" } }
+        return .Key { chord: move chord, action }
+    }
+    if f.len() != 2 { return .Bad { why: "write `word address`" } }
+    if f[1] == "off" {
+        return if f[0] == "?" { .Bad { why: "the word `?` cannot be off" } } else { .Word { word: f[0].clone(), url: .None } }
+    }
+    if !is_web(f[1]) { return .Bad { why: "the address must start with https:// or http://" } }
+    .Word { word: f[0].clone(), url: .Some(f[1].clone()) }
+}
+
+priv fn is_web(url: str) -> bool { url.starts_with("https://") || url.starts_with("http://") }
+
+/// What the line sets: `gh`, or `key cmd+s` with the modifiers in one order. "" = nothing.
+priv fn name_of(raw: str) -> str {
+    match Line.read(raw) {
+        .Word { word, .. } => word.clone()
+        .Key { chord, .. } => "key ${chord.name()}"
+        _ => ""
+    }
+}
+
 priv fn Binds.add(mut b: Binds, text: str) {
     let n = 0u64
     for raw in text.lines() {
         n += 1
-        let line = raw.trim()
-        if line.is_empty() || line.starts_with("#") { continue }
-        let f = [w.to_owned() for w in std.text.words_views(line)]
-        if f[0] == "key" { b.add_key(f, n) } else { b.add_word(f, n) }
+        match Line.read(raw) {
+            .Empty => {}
+            .Bad { why } => b.errors.push("line $n: $why")
+            .Word { word, url } => {
+                b.words.retain { w => w.word != word }
+                if url is .Some(u) { b.words.push(Word { word: word.clone(), url: u.clone() }) }
+            }
+            .Key { chord, action } => {
+                b.keys.retain { k => k.chord != chord }
+                if action is .Some(a) { b.keys.push(Shortcut { chord: chord.clone(), action: a }) }
+            }
+        }
     }
 }
 
-priv fn Binds.add_key(mut b: Binds, f: Vec<str>, n: u64) {
-    if f.len() != 3 { b.errors.push("line $n: write `key shortcut action`"); return }
-    let .Some(chord) = Chord.parse(f[1]) else { b.errors.push("line $n: bad shortcut `${f[1]}`"); return }
-    let .Some(action) = Action.from_name(f[2]) else { b.errors.push("line $n: unknown action `${f[2]}`"); return }
-    b.keys.retain { k => k.chord != chord }
-    b.keys.push(Shortcut { chord: move chord, action })
+// ---- Changes to the text of the file. All other lines and the comments stay.
+
+/// Why this word cannot be in the file, or "".
+pub fn check_word(word: str, url: str) -> str {
+    if word.is_empty() { return "Write a word." }
+    if std.text.words_views(word).len() != 1 || word.trim() != word { return "A word cannot have a space." }
+    if word == "key" || word.starts_with("#") { return "Vein uses `key` and `#` for other lines." }
+    if !is_web(url) { return "The address must start with https:// or http://." }
+    if std.text.words_views(url).len() != 1 || url.trim() != url { return "An address cannot have a space." }
+    ""
 }
 
-priv fn Binds.add_word(mut b: Binds, f: Vec<str>, n: u64) {
-    if f.len() != 2 { b.errors.push("line $n: write `word address`"); return }
-    if !(f[1].starts_with("https://") || f[1].starts_with("http://")) {
-        b.errors.push("line $n: the address must start with https:// or http://")
-        return
+/// Changes or adds a word. The text stays the same when `check_word` has an error.
+pub fn set_word(text: str, word: str, url: str) -> str {
+    if !check_word(word, url).is_empty() { return text.clone() }
+    rewrite(text, [word.clone()], "$word $url")
+}
+
+/// Without a line, the word `?` gets its default address again.
+pub fn drop_word(text: str, word: str) -> str { rewrite(text, [word.clone()], "") }
+
+/// Gives the action this shortcut only. The shortcut leaves its old action.
+pub fn set_key(text: str, action: Action, chord: Chord) -> str {
+    let gone = keys_in(text, action)
+    gone.push("key ${chord.name()}")
+    rewrite(text, gone, "key ${chord.name()} ${action.name()}")
+}
+
+pub fn drop_key(text: str, action: Action) -> str { rewrite(text, keys_in(text, action), "") }
+
+priv fn keys_in(text: str, action: Action) -> Vec<str> { ["key ${k.chord.name()}" for k in Binds.load(text).keys if k.action == action] }
+
+/// Takes out the lines that set a name of `gone`, and writes `put` in the place of the first name.
+/// A new line goes below the last line of its kind. A default that would come back gets an `off` line.
+priv fn rewrite(text: str, gone: Vec<str>, put: str) -> str {
+    let own = name_of(put)
+    if own.is_empty() && !put.is_empty() { return text.clone() }
+    let out: Vec<str> = []
+    let at: Option<u64> = .None
+    let below: Option<u64> = .None
+    let keys = gone.any { g => g.starts_with("key ") }
+    for raw in text.split("\n") {
+        let name = name_of(raw)
+        if !name.is_empty() && gone.contains(name) {
+            if at is .None || name == gone[0] { at = .Some(out.len()) }
+            continue
+        }
+        out.push(raw.clone())
+        if !name.is_empty() && name.starts_with("key ") == keys { below = .Some(out.len()) }
     }
-    b.words.retain { w => w.word != f[0] }
-    b.words.push(Word { word: f[0].clone(), url: f[1].clone() })
+    // The text ends with a line break, so its last part is empty.
+    let end = if !out.is_empty() && out[out.len() - 1].is_empty() { out.len() - 1 } else { out.len() }
+    let place = at ?? below ?? end
+    let all = out[0..place].to_vec()
+    if !put.is_empty() { all.push(put.clone()) }
+    let d = Binds.load("")
+    for g in gone {
+        let back = d.words.any { w => w.word == g } || d.keys.any { k => "key ${k.chord.name()}" == g }
+        if back && g != own && g != "?" { all.push("$g off") }
+    }
+    for l in out[place..] { all.push(l.clone()) }
+    std.text.join(all, "\n")
+}
+
+/// False for a shortcut of macOS or of a fixed menu item, for example cmd+q.
+pub fn Chord.is_free(c: Chord) -> bool {
+    let name = c.name()
+    name != "cmd+tab" && name != "cmd+shift+tab" && name != "cmd+space" && !menus().any { r => r.3 == name }
 }
 
 /// The form that the native side compares: `cmd+ctrl+alt+shift+key`.

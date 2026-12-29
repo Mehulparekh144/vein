@@ -47,6 +47,7 @@ key cmd+t command-bar
 ```
 
 - `gh` alone opens the site root. User lines override the defaults with the same word or shortcut.
+- A default that is not in the file comes back. `gh off` and `key cmd+s off` turn a default off. The word `?` cannot be off.
 - The sidebar shows the line number of a bad line. Vein reads the file again when its window gets the focus.
 
 ## 4. Speed rules
