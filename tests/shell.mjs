@@ -120,6 +120,30 @@ try {
   await app.send(`text ${site}/keep`);
   await app.send("key return");
   await until("page", () => state().tabs.at(-1).title === "/keep load 1");
+
+  // While Vein records, one shortcut goes to event 43 and does nothing else: no action, no menu item, no key for the page.
+  async function record(...keys) {
+    const from = app.out().length;
+    await app.send("record 1");
+    for (const k of keys) await app.send(`key ${k}`);
+    await until(`record ${keys}`, () => app.out().slice(from).includes("event 43 "));
+    await sleep(100);
+    return app.out().slice(from).match(/^event (4|40|43) .*/gm);
+  }
+  assert.deepEqual(await record("cmd+shift+u", "cmd+shift+u repeat"), ["event 43 0 0 cmd+shift+u"]);
+  assert.deepEqual(await record("cmd+q", "cmd+q repeat"), ["event 43 0 0 cmd+q"]);
+  // A key without a modifier, and a key that has no name in the binds file, do not end it.
+  assert.deepEqual(await record("a", "cmd+f5", "ctrl+alt+shift+left"), ["event 43 0 0 ctrl+alt+shift+left"]);
+  assert.deepEqual(await record("escape"), ["event 43 0 0 "]);
+  // One shortcut ends it. The next one runs again.
+  assert.deepEqual(await record("cmd+c", "cmd+s", "cmd+s"), ["event 43 0 0 cmd+c", "event 4 0 0 cmd+s", "event 4 0 0 cmd+s"]);
+  await app.send("record 1");
+  await app.send("record 0");
+  await app.send("key cmd+s");
+  await app.send("key cmd+s");
+  assert.equal(count(app.out(), /event 43 /g), 5);
+  assert.equal(count(app.out(), /event 4 0 0 cmd\+s/g), 4);
+
   await app.send("frame 60 70 900 600");
   assert.match(await app.send("close"), /visible 0/);
   await sleep(500);

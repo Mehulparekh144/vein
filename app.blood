@@ -20,6 +20,8 @@ pub extern service Web {
     /// The red, yellow and green button. They belong to the sidebar.
     fn buttons(on: i32) = "vein_buttons";
     fn chords(list: [u8]) = "vein_chords";
+    /// 1 = the next shortcut goes to event 43 as text, in the form of `Chord.name`, and does nothing else. "" = Escape. Both end this.
+    fn record(on: i32) = "vein_record";
     fn find(tab: u64, text: [u8], forward: i32, next: i32) = "vein_find";
     fn find_stop(tab: u64) = "vein_find_stop";
     fn zoom(tab: u64, what: u32) = "vein_zoom";
@@ -121,6 +123,22 @@ pub fn App.use_binds(mut s: App) needs { Web, std.sys.Fs } {
     try { s.binds = load_binds(s.paths.binds)? } catch { std.sys.IoError { kind, .. } => s.problem = "Binds file: ${kind.message()}" }
     Web.chords(std.text.join([k.chord.name() for k in s.binds.keys], "\n"))
     Web.menubar(menu_text(s.binds))
+}
+
+/// The binds file as it is now. The user can also change it in an editor. `.None` = Vein cannot read it, and `problem` tells why.
+pub fn App.binds_text(mut s: App) -> Option<str> needs { std.sys.Fs } {
+    try { .Some(std.sys.Fs.read_text(s.paths.binds)?) } catch {
+        std.sys.IoError { kind, .. } => { s.problem = "Binds file: ${kind.message()}"; .None }
+        std.Malformed { .. } => { s.problem = "The binds file is not UTF-8 text"; .None }
+    }
+}
+
+/// Writes the binds file and uses it. After a write error, the old binds stay.
+pub fn App.edit_binds(mut s: App, text: str) needs { Web, std.sys.Fs } {
+    try { save_text(s.paths.binds, text)?; s.problem = "" } catch {
+        std.sys.IoError { kind, .. } => { s.problem = "Binds are not saved: ${kind.message()}"; return }
+    }
+    s.use_binds()
 }
 
 pub fn App.save(mut s: App) needs { std.sys.Fs } {
