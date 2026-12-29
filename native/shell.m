@@ -177,6 +177,16 @@ static void save_frame(NSWindow *win, NSString *file) {
         writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
 
+static bool g_no_buttons;
+static void buttons(bool show) {
+    for (NSNumber *kind in @[@(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton)]) {
+        NSButton *b = [g_host.window standardWindowButton:kind.unsignedIntegerValue];
+        if (show && b.hidden) { b.alphaValue = 0; b.animator.alphaValue = 1; }
+        b.hidden = !show;
+    }
+}
+void vein_buttons(int32_t on) { POOL; g_no_buttons = !on; buttons(on || g_host.window.styleMask & NSWindowStyleMaskFullScreen); }
+
 /// Saves the place of the window. A closed window is only hidden: its pages go on, and a click on the Dock icon shows it again.
 void window_rules(NSWindow *win, NSString *file) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -188,7 +198,10 @@ void window_rules(NSWindow *win, NSString *file) {
     [center addObserverForName:NSWindowDidExitFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) {
         if (leave) [win orderOut:nil];
         leave = false;
+        buttons(!g_no_buttons);
     }];
+    // In full screen the buttons are in the bar that macOS shows at the top.
+    [center addObserverForName:NSWindowWillEnterFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { buttons(true); }];
     // The Blood UI reads a close request as the end of the app. That is right for Quit only.
     class_replaceMethod(object_getClass(win.delegate), @selector(windowShouldClose:), imp_implementationWithBlock(^BOOL(id me, NSWindow *w) {
         leave = (win.styleMask & NSWindowStyleMaskFullScreen) != 0;

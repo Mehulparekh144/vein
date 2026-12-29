@@ -1,5 +1,5 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
+//   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   download ID WHAT | permit ID ALLOW | sheet
 //   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png
@@ -190,10 +190,22 @@ static void run(NSString *line) {
         for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0);
     } else if (mouse_types(w[0])) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
-        if ([[g_win.contentView hitTest:at] isDescendantOf:g_host]) page_mouse(at, [w[0] isEqualToString:@"click"] ? MBT_LEFT : [w[0] isEqualToString:@"rclick"] ? MBT_RIGHT : -1);
-        else for (NSNumber *type in mouse_types(w[0]))
+        bool page = [[g_win.contentView hitTest:at] isDescendantOf:g_host];
+        if (page) page_mouse(at, [w[0] isEqualToString:@"click"] ? MBT_LEFT : [w[0] isEqualToString:@"rclick"] ? MBT_RIGHT : -1);
+        // The Blood UI must know that the mouse left the sidebar.
+        for (NSNumber *type in page ? mouse_types(@"move") : mouse_types(w[0]))
             [NSApp postEvent:[NSEvent mouseEventWithType:type.unsignedIntegerValue location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                 windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:type.intValue != NSEventTypeMouseMoved pressure:0] atStart:NO];
+    } else if ([w[0] isEqualToString:@"swipe"]) {
+        // Two fingers on the trackpad. AppKit has no function that makes this event for a window, so the window goes in the private fields.
+        CGEventRef c = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, 0, w[3].intValue);
+        void (*place)(CGEventRef, CGPoint) = dlsym(RTLD_DEFAULT, "CGEventSetWindowLocation");
+        CGEventSetIntegerValueField(c, (CGEventField)51, g_win.windowNumber);
+        if (place) place(c, CGPointMake(w[1].doubleValue, w[2].doubleValue));
+        NSEvent *e = [NSEvent eventWithCGEvent:c];
+        printf("swipe %ld %s\n", e.windowNumber, NSStringFromPoint(e.locationInWindow).UTF8String);
+        [NSApp postEvent:e atStart:NO];
+        CFRelease(c);
     } else if ([w[0] isEqualToString:@"look"]) {
         vein_appearance(rest.intValue);
     } else if ([w[0] isEqualToString:@"shot"]) {
@@ -264,7 +276,7 @@ static void run(NSString *line) {
         printf("visible %d\n", g_win.visible);
     } else if ([w[0] isEqualToString:@"frame"]) {
         if (w.count == 5) [g_win setFrame:NSMakeRect(w[1].doubleValue, w[2].doubleValue, w[3].doubleValue, w[4].doubleValue) display:YES];
-        printf("frame %s\n", NSStringFromRect(g_win.frame).UTF8String);
+        printf("frame %s buttons %d\n", NSStringFromRect(g_win.frame).UTF8String, ![g_win standardWindowButton:NSWindowCloseButton].hidden);
     }
     printf("ok %s\n", line.UTF8String);
     fflush(stdout);

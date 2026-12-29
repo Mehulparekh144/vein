@@ -99,6 +99,28 @@ try {
   await menu(100, row(3), "Move to Space/My games");
   await until("tab moved", () => state().tabs.find((t) => t.title === "c").space === state().spaces[1].id);
   await saved("Work .d .b New .a");
+  // Two fingers on the trackpad change the space. The rest of the gesture does nothing.
+  const home2 = () => state().space === state().spaces[0].id;
+  await send(...Array(8).fill("swipe 100 300 -20"));
+  await until("swipe to the next space", () => !home2());
+  await sleep(300);
+  await send(...Array(8).fill("swipe 100 300 20"));
+  await until("swipe back", home2);
+  // The hidden sidebar comes above the page while the mouse is at the edge.
+  // The window is not on the screen, so it draws only when an event comes.
+  const mouse = async (x, y) => { for (let i = 0; i < 12; i++) await send(`move ${x} ${y + (i % 2)}`); };
+  const buttons = async (want) => { out = ""; await send("frame"); await until(`buttons ${want}`, () => out.includes(`buttons ${want}`)); };
+  await send("key cmd+s");
+  await mouse(700, 400);
+  await buttons(0);
+  const folds = async () => { const was = state().groups[0].open; await send(`click 100 ${row(0)}`); await sleep(1300); return state().groups[0].open !== was; };
+  assert.equal(await folds(), false, "the page has the click");
+  await mouse(4, 300);
+  await buttons(1);
+  assert.equal(await folds(), true, "the sidebar has the click");
+  await mouse(700, 400);
+  await buttons(0);
+  assert.equal(await folds(), false, "the page has the click again");
   await send("quit");
   assert.equal(await Promise.race([done, sleep(8000)]), 0);
   assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus");

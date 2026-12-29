@@ -2,14 +2,15 @@
 namespace vein
 
 /// The point where the page card starts, seen from the top and right window edges.
-priv const EDGE: f32 = 8.0
+pub const EDGE: f32 = 8.0
 
-pub fn over_page(s: App, l: Look, mut v: ui.View<Msg>) {
+/// `left` is the left edge of the page.
+pub fn over_page(s: App, l: Look, left: f32, mut v: ui.View<Msg>) {
     let .Some(id) = s.b.active() else { return }
     let .Some(i) = s.live.page_ix(id) else { return }
-    let w = v.vp().w - s.left() - EDGE
+    let w = v.vp().w - left - EDGE
     let clear = v.style(ui.Style { overlay: true, blocks_input: false })
-    v.col("over", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: s.left() + 12.0, top: EDGE, right: EDGE + 12.0, bottom: EDGE + 10.0 } }) { mut v =>
+    v.col("over", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: left + 12.0, top: EDGE, right: EDGE + 12.0, bottom: EDGE + 10.0 } }) { mut v =>
         load_line(s.live.pages[i], s.busy.contains(id), l, w - 24.0, mut v)
         v.spacer("mid", .Fill, .Fill)
         if !s.live.pages[i].link.is_empty() {
