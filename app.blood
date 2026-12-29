@@ -72,6 +72,8 @@ pub extern service Web {
     fn end_private() = "vein_end_private";
     /// 0 = turns the extension off, 1 = on, 2 = asks to remove it: event 51 with flag 2 is a yes. `who` = "id, name" with a tab character between them.
     fn extension(home: u64, who: [u8], what: u32) = "vein_extension";
+    /// Looks for new versions of the extensions in these lines, see `Browser.extension_lines`. Event 51 with flag 3 brings one.
+    fn refresh(lines: [u8]) = "vein_refresh";
     /// Opens the page that answers the extensions of a profile, once. It asks with event 52, and `served` brings the answer to question `n`.
     fn helper(home: u64) = "vein_helper";
     fn served(home: u64, n: u32, json: [u8]) = "vein_served";
@@ -527,17 +529,19 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.touch(mut c)
         }
         50 => s.take_chrome(mut c)
-        51 => if ev.flag == 0 { s.say("puzzlepiece.extension", text, .None, mut c) } else if ev.flag == 2 {
-            s.b.extensions.retain { e => e.id != text || e.profile != ev.tab }
-            s.touch(mut c)
-        } else {
-            s.b.add_extension(ev.tab, text)
-            let id = s.b.extensions[s.b.extensions.len() - 1].id.clone()
-            let _ = s.icons.remove(id)
-            Web.helper(ev.tab)
-            s.want.push(id)
-            s.say("puzzlepiece.extension", "${s.b.extensions[s.b.extensions.len() - 1].name} is ready", .None, mut c)
-            s.touch(mut c)
+        51 => match ev.flag {
+            0 => s.say("puzzlepiece.extension", text, .None, mut c)
+            2 => { s.b.extensions.retain { e => e.id != text || e.profile != ev.tab }; s.touch(mut c) }
+            4 => Web.refresh(s.b.extension_lines())
+            _ => {
+                let i = s.b.add_extension(ev.tab, text) ?? return
+                let id = s.b.extensions[i].id.clone()
+                let _ = s.icons.remove(id)
+                Web.helper(ev.tab)
+                s.want.push(id)
+                if ev.flag == 1 { s.say("puzzlepiece.extension", "${s.b.extensions[i].name} is ready", .None, mut c) }
+                s.touch(mut c)
+            }
         }
         52 => s.serve(ev.tab, ev.flag, text, mut c)
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }

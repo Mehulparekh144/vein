@@ -8,8 +8,8 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 
 /// Makes a signed file as the Chrome Web Store sends it, with a link to a file of the user in it.
-export function crx(files, kind = "rsa") {
-  const { publicKey, privateKey } = generateKeyPairSync(kind, { modulusLength: 2048, namedCurve: "P-256" });
+export function crx(files, kind = "rsa", keys = generateKeyPairSync(kind, { modulusLength: 2048, namedCurve: "P-256" })) {
+  const { publicKey, privateKey } = keys;
   const key = publicKey.export({ type: "spki", format: "der" }), hash = createHash("sha256").update(key).digest().subarray(0, 16);
   const dir = mkdtempSync(join(tmpdir(), "vein-crx-")), size = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
   for (const [name, text] of Object.entries(files)) { mkdirSync(join(dir, name, ".."), { recursive: true }); writeFileSync(join(dir, name), text); }
@@ -20,7 +20,7 @@ export function crx(files, kind = "rsa") {
   const field = (n, b) => { const out = []; for (let v of [n * 8 + 2, b.length]) { for (; v > 127; v = v >>> 7) out.push((v & 127) | 128); out.push(v); } return Buffer.concat([Buffer.from(out), b]); };
   const data = field(1, hash), mark = sign("sha256", Buffer.concat([Buffer.from("CRX3 SignedData\0"), size(data.length), data, zip]), privateKey);
   const header = Buffer.concat([field(kind === "rsa" ? 2 : 3, Buffer.concat([field(1, key), field(2, mark)])), field(10000, data)]);
-  return { id: [...hash.toString("hex")].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join(""), file: Buffer.concat([Buffer.from("Cr24"), size(3), size(header.length), header, zip]) };
+  return { keys, id: [...hash.toString("hex")].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join(""), file: Buffer.concat([Buffer.from("Cr24"), size(3), size(header.length), header, zip]) };
 }
 
 if (process.argv[1] === import.meta.filename) {

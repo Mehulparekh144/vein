@@ -441,10 +441,15 @@ test "the bookmarks file has no private tabs and no open HTML" {
 test "a profile has its own extensions" {
     let b = Browser.new()
     let work = b.add_profile("Work")
-    b.add_extension(0, "abc\tReader\tp.html\t")
-    b.add_extension(work, "abc\tReader\tp.html\t")
-    b.add_extension(work, "abc\tReader 2\t\to.html")
-    b.add_extension(0, "bad")
+    let _ = b.add_extension(0, "abc\tReader\tp.html\t")
+    let _ = b.add_extension(work, "abc\tReader\tp.html\t")
+    let _ = b.add_extension(work, "xyz\tOther\t\t")
+    assert b.add_extension(work, "abc\tReader 2\t\to.html") == .Some(1) && b.add_extension(0, "bad") is .None
+    assert b.extension_lines() == "abc\t0\t$work\nxyz\t$work"
+    b.extensions[0].off = true
+    assert b.extension_lines() == "abc\t$work\nxyz\t$work"
+    b.extensions[0].off = false
+    b.extensions.retain { e => e.id != "xyz" }
     assert b.extensions.len() == 2 && b.extensions[1].name == "Reader 2" && b.extensions[1].options == "o.html"
     assert b.own_extensions().len() == 1 && b.extensions[b.own_extensions()[0]].name == "Reader"
     b.remove_profile(work)

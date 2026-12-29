@@ -249,7 +249,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     s.root_cache_path = s.cache_path = cstr(data);
     s.keychain_service_name = cstr(name);
     s.keychain_account_name = cstr(who);
-    ext_files();
+    ext_start();
     cef_main_args_t args = {*_NSGetArgc(), *_NSGetArgv()};
     if (!p_initialize(&args, &s, &g_app, NULL)) return 0;
     cef_request_context_t *first = p_global();

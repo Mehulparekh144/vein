@@ -37,7 +37,10 @@ const probe = {
 const shop = {};
 const web = createServer(async (q, r) => {
   const path = q.url.split("?")[0];
-  if (path === "/store/crx") return r.end(shop[/^id=([a-p]{32})&uc$/.exec(new URL(q.url, "http://x").searchParams.get("x"))[1]]);
+  if (path === "/store/crx") {
+    const [, id, version] = /^id=([a-p]{32})(?:&v=([\d.]+))?&uc$/.exec(new URL(q.url, "http://x").searchParams.get("x")), file = shop[version ? `${id} ${version}` : id];
+    return file ? r.end(file) : r.writeHead(204).end();
+  }
   if (path === "/slow") return;
   if (path === "/file") return r.writeHead(200, { "content-disposition": `attachment; filename="${"n".repeat(300)}.txt"` }).end("data");
   r.setHeader("content-type", "text/html");
@@ -741,6 +744,31 @@ const checks = {
     await until("the options page", () => next.js(options, "document.readyState === 'complete' && chrome.tabs.vein"));
     await next.open("/child"); await said(/^active \d+ \d+ \/child$/, next);
     await next.quit();
+  },
+
+  async "extension versions"() {
+    const make = (version, more, keys) => crx({ ...probe, "manifest.json": probe["manifest.json"].replace('"1.0"', `"${version}"`).replace('"storage"', `"storage"${more}`), "sw.js": probe["sw.js"].replace("worker", `worker ${version}`) }, "rsa", keys);
+    const one = make("1.0", ""), two = make("1.1", "", one.keys), three = make("1.2", ', "tabs"', one.keys), other = make("1.3", "");
+    shop[one.id] = one.file;
+    let app = await start();
+    const again = async () => { await app.quit(); app = await start(app.home); await app.open("/type"); };
+    const runs = (version) => until(`version ${version}`, async () => { await app.send("key cmd+r"); await sleep(300); return (await app.js("/type", "document.documentElement.dataset.probe")) === `worker ${version} heard`; });
+    await app.open("/store/item");
+    await app.js("/store/item", `add("${one.id}"); 1`);
+    await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
+    await until("the extension", () => app.state().extensions[0]);
+    // No new version: all stays. A new version that can do the same comes without a question.
+    await again(); await sleep(2500); await runs("1.0");
+    shop[`${one.id} 1.0`] = two.file;
+    await again(); await runs("1.1");
+    // A file of another owner does not come in, and an older version does not come back.
+    for (const x of [other, one]) { shop[`${one.id} 1.1`] = x.file; await again(); await sleep(2500); await runs("1.1"); }
+    // A version that can do more needs a yes.
+    shop[`${one.id} 1.1`] = three.file;
+    await again(); await app.sheet(/Update “Probe”\?.*can also: • See your tabs/); await app.send("button Not Now"); await sleep(500); await runs("1.1");
+    await again(); await app.sheet(/Update “Probe”\?/); await app.send("button Update"); await runs("1.2");
+    assert.deepEqual([app.state().extensions.length, readdirSync(join(app.home, "Library/Application Support/Vein/Extensions"))], [1, [one.id]]);
+    await app.quit();
   },
 
   async "two copies"() {

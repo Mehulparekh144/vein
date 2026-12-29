@@ -87,8 +87,13 @@ static int CEF_CALLBACK may_close(cef_window_delegate_t *s, cef_window_t *w) { R
 static cef_browser_view_delegate_t g_page_rules = {.base = {.base = BASE(cef_browser_view_delegate_t)}, .get_browser_runtime_style = page_style};
 static cef_window_delegate_t g_window_rules = {.base = {.base = {.base = BASE(cef_window_delegate_t)}}, .on_window_created = on_window, .can_close = may_close, .get_window_runtime_style = window_style};
 
-/// A new Vein can have new tab functions. Chromium reads the files at its start.
-void ext_files(void) { for (NSString *f in [NSFileManager.defaultManager contentsOfDirectoryAtPath:ext_dir(@"") error:nil]) tabs_file(ext_dir(f)); }
+/// Vein starts. A new Vein can have new tab functions, and Chromium reads the files at its start. Blood hears each day that it is time to look for new versions.
+void ext_start(void) {
+    for (NSString *f in [NSFileManager.defaultManager contentsOfDirectoryAtPath:ext_dir(@"") error:nil]) tabs_file(ext_dir(f));
+    void (^look)(NSTimer *) = ^(NSTimer *t) { push(EV_EXT, 0, 4, nil); };
+    [NSTimer scheduledTimerWithTimeInterval:24 * 3600 repeats:YES block:look];
+    [NSTimer scheduledTimerWithTimeInterval:testing() ? 2 : 60 repeats:NO block:look];
+}
 
 static bool g_ended;
 static void next_job(void) {
@@ -160,18 +165,25 @@ static NSData *icon(NSString *dir, NSDictionary *m) {
     return big ? [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:[all[big] description]]] : nil;
 }
 
-/// Gets the extension, checks it, asks the user, and installs it in the profile. The answer goes to the store page: "" = done.
-static void install(uint64_t tab, uint64_t home, NSString *ident) {
-    static bool busy;
-    if (busy) return;
-    busy = true;
+static NSMutableArray<void (^)(void)> *g_wishes; // one after the other
+static bool g_asked;                             // a store page waits for its answer
+
+/// Gets the extension, checks it, asks the user, and installs it in the profiles. The answer goes to the store page: "" = done.
+/// Without a tab it only looks for a new version. Then it asks only when this version can do more, and it tells no problem: the next day it looks again.
+static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident) {
+    NSData *now = tab ? nil : [NSData dataWithContentsOfFile:[ext_dir(ident) stringByAppendingPathComponent:@"manifest.json"]];
+    NSDictionary *was = now ? [NSJSONSerialization JSONObjectWithData:now options:0 error:nil] : nil;
     void (^tell)(NSString *, NSString *) = ^(NSString *answer, NSString *problem) {
-        busy = false;
-        if (problem) push(EV_EXT, 0, 0, problem);
+        if (problem && tab) push(EV_EXT, 0, 0, problem);
         run_js(tab, [NSString stringWithFormat:@"chrome.webstorePrivate.vein('%@')", answer]);
+        if (tab) g_asked = false;
+        [g_wishes removeObjectAtIndex:0];
+        if (g_wishes.count) g_wishes[0]();
     };
+    if (!tab && !was) { tell(@"", nil); return; }
+    NSString *version = [[was[@"version"] description] stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789."].invertedSet];
     NSString *from = testing() && getenv("VEIN_TEST_STORE") ? [store() stringByAppendingString:@"crx"] : @"https://clients2.google.com/service/update2/crx";
-    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@?response=redirect&acceptformat=crx3&prodversion=%d.%d.%d.%d&x=id%%3D%@%%26uc", from, CHROME_VERSION_MAJOR, CHROME_VERSION_MINOR, CHROME_VERSION_BUILD, CHROME_VERSION_PATCH, ident]];
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@?response=redirect&acceptformat=crx3&prodversion=%d.%d.%d.%d&x=id%%3D%@%@%%26uc", from, CHROME_VERSION_MAJOR, CHROME_VERSION_MINOR, CHROME_VERSION_BUILD, CHROME_VERSION_PATCH, ident, was ? [@"%26v%3D" stringByAppendingString:version] : @""]];
     NSString *dir = ext_dir([@"new-" stringByAppendingString:ident]);
     NSURLSession *web = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
     [[web dataTaskWithURL:url completionHandler:^(NSData *file, NSURLResponse *r, NSError *no) {
@@ -181,15 +193,17 @@ static void install(uint64_t tab, uint64_t home, NSString *ident) {
         NSDictionary *m = zip ? ext_unpack(zip, key, dir) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (!m) { [fm removeItemAtPath:dir error:nil]; tell(@"install_error", no ? no.localizedDescription : zip ? @"This extension is too old for Vein" : @"The store did not send a signed file"); return; }
+            if (was && [[m[@"version"] description] compare:version options:NSNumericSearch] != NSOrderedDescending) { [fm removeItemAtPath:dir error:nil]; tell(@"", nil); return; }
             NSString *name = ext_text(dir, m, @"name");
-            NSArray *can = ext_powers(m);
+            NSMutableArray *can = ext_powers(m).mutableCopy;
+            if (was) [can removeObjectsInArray:ext_powers(was)];
             NSAlert *a = [NSAlert new];
-            a.messageText = [NSString stringWithFormat:@"Add “%@” to Vein?", name];
-            a.informativeText = can.count ? [@"It can:\n• " stringByAppendingString:[can componentsJoinedByString:@"\n• "]] : @"It needs no special permission.";
+            a.messageText = [NSString stringWithFormat:was ? @"Update “%@”?" : @"Add “%@” to Vein?", name];
+            a.informativeText = can.count ? [was ? @"The new version can also:\n• " : @"It can:\n• " stringByAppendingString:[can componentsJoinedByString:@"\n• "]] : @"It needs no special permission.";
             a.icon = [[NSImage alloc] initWithData:icon(dir, m) ?: NSData.data];
-            [a addButtonWithTitle:@"Add Extension"].keyEquivalent = @""; // Return must not start this.
-            [a addButtonWithTitle:@"Cancel"].keyEquivalent = @"\e";
-            [a beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) {
+            [a addButtonWithTitle:was ? @"Update" : @"Add Extension"].keyEquivalent = @""; // Return must not start this.
+            [a addButtonWithTitle:was ? @"Not Now" : @"Cancel"].keyEquivalent = @"\e";
+            void (^go)(NSModalResponse) = ^(NSModalResponse r) {
                 if (r != NSAlertFirstButtonReturn) { [fm removeItemAtPath:dir error:nil]; tell(@"user_cancelled", nil); return; }
                 [fm removeItemAtPath:ext_dir(ident) error:nil];
                 [fm moveItemAtPath:dir toPath:ext_dir(ident) error:nil];
@@ -198,16 +212,28 @@ static void install(uint64_t tab, uint64_t home, NSString *ident) {
                 // Chromium keeps an extension from a folder only in its developer mode.
                 NSString *js = @"(async () => { const d = chrome.developerPrivate; await d.updateProfileConfiguration({inDeveloperMode: true});"
                     "return (await d.loadUnpacked({failQuietly: true, populateError: true}))?.error ?? ''; })()";
-                manage(home, nil, js, ext_dir(ident), ^(NSString *bad) {
-                    if (bad.length) { tell(@"install_error", bad); return; }
-                    NSString *options = part(m, @"options_ui", @"page");
-                    if (!options.length && [m[@"options_page"] isKindOfClass:NSString.class]) options = m[@"options_page"];
-                    push(EV_EXT, home, 1, [@[ident, name, part(m, @"action", @"default_popup"), options] componentsJoinedByString:@"\t"]);
-                    tell(@"", nil);
+                NSString *options = part(m, @"options_ui", @"page");
+                if (!options.length && [m[@"options_page"] isKindOfClass:NSString.class]) options = m[@"options_page"];
+                for (NSString *home in homes) manage(home.longLongValue, nil, js, ext_dir(ident), ^(NSString *bad) {
+                    // The new files are in place, also when this profile did not start yet.
+                    if (!bad.length || was) push(EV_EXT, home.longLongValue, was ? 3 : 1, [@[ident, name, part(m, @"action", @"default_popup"), options] componentsJoinedByString:@"\t"]);
+                    if (home == homes.lastObject) tell(bad.length ? @"install_error" : @"", bad.length ? bad : nil);
                 });
-            }];
+            };
+            if (was && !can.count) go(NSAlertFirstButtonReturn); else [a beginSheetModalForWindow:g_host.window completionHandler:go];
         });
     }] resume];
+}
+
+static void wish(uint64_t tab, NSArray<NSString *> *homes, NSString *ident) {
+    [g_wishes = g_wishes ?: [NSMutableArray new] addObject:^{ install(tab, homes, ident); }];
+    if (g_wishes.count == 1) g_wishes[0]();
+}
+
+/// Looks for new versions. `p` = "id\tprofile\tprofile…" for each extension that is on.
+void vein_refresh(const uint8_t *p, size_t n) {
+    POOL;
+    for (NSString *line in [utf8(p, n) componentsSeparatedByString:@"\n"]) { NSArray<NSString *> *f = [line componentsSeparatedByString:@"\t"]; if (f.count > 1) wish(0, [f subarrayWithRange:NSMakeRange(1, f.count - 1)], f[0]); }
 }
 
 /// 0 = turns the extension off, 1 = on, 2 = asks to remove it. `p` = "id\tname".
@@ -228,7 +254,7 @@ int CEF_CALLBACK on_console(cef_display_handler_t *s, cef_browser_t *b, cef_log_
     if (serve(b, t)) { REL(b); return 1; }
     bool ours = [t hasPrefix:@"vein-install "] && in_store(b);
     NSString *ident = ours ? [t substringFromIndex:13] : nil;
-    if (ours && [ident rangeOfString:@"^[a-p]{32}$" options:NSRegularExpressionSearch].length) install(tab_of(b), home_of(b), ident);
+    if (ours && [ident rangeOfString:@"^[a-p]{32}$" options:NSRegularExpressionSearch].length && !g_asked) { g_asked = true; wish(tab_of(b), @[@(home_of(b)).stringValue], ident); }
     REL(b);
     return ours;
 }
