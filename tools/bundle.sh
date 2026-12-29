@@ -37,7 +37,11 @@ $4
 P
 }
 # With the hardened runtime, macOS stops other programs of the user that put code in Vein.
-sign() { codesign --force -o runtime --entitlements tools/vein.entitlements -s - "$1" 2>/dev/null; }
+sign() { codesign --force -o runtime --entitlements tools/vein.entitlements -s "$ID" "$1" 2>/dev/null; }
+# macOS ties the key of the cookies to the signature. Without a certificate of Apple ("-"), each build is a new program, and macOS asks for the key again.
+ID=
+[ "${1:-}" ] && ID=$(security find-identity -v -p codesigning | sed -nE 's/.* ([0-9A-F]{40}) "(Apple Development|Developer ID Application):.*/\1/p' | head -1)
+ID=${ID:--}
 links=
 [ "${1:-}" ] && links='<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Web address</string>
 <key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array></dict></array>
@@ -56,7 +60,7 @@ for kind in '' ' (GPU)' ' (Renderer)' ' (Plugin)' ' (Alerts)'; do
     plist "$H/Info.plist" "Vein Helper$kind" "$id" '<key>LSUIElement</key><true/>'
     sign "$F/Vein Helper$kind.app"
 done
-codesign --force -s - "$F/$FW" 2>/dev/null
+codesign --force -s "$ID" "$F/$FW" 2>/dev/null
 # macOS shows these texts when Vein needs the thing for the first time.
 use() { plutil -insert "NS$1UsageDescription" -string "$2" "$C/Info.plist"; }
 use Camera 'A page that you allowed wants to use the camera.'

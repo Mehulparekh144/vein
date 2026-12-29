@@ -11,7 +11,8 @@ tiffutil -cathidpicheck build/dmg-1.png build/dmg-2.png -out build/dmg.tiff 2>/d
 SIZE=$(($(du -sm build/Vein.app | cut -f1) + 50))
 # The layout keeps the path of this image, so the image is not in a folder with the user's name.
 hdiutil create -quiet -ov -size "${SIZE}m" -fs HFS+ -volname Vein /tmp/Vein-rw.dmg
-attach() { hdiutil attach -nobrowse -noautoopen "$@" | sed -n 's|.*\(/Volumes/.*\)|\1|p'; }
+# Without `-owners on`, each account of this Mac can change the app before it is packed.
+attach() { hdiutil attach -owners on -nobrowse -noautoopen "$@" | sed -n 's|.*\(/Volumes/.*\)|\1|p'; }
 V=$(attach /tmp/Vein-rw.dmg)
 trap 'hdiutil detach -quiet "$V" || true' EXIT
 ditto build/Vein.app "$V/Vein.app"
@@ -28,6 +29,7 @@ rm /tmp/Vein-rw.dmg
 hdiutil verify -quiet build/Vein.dmg
 V=$(attach -readonly build/Vein.dmg)
 codesign --verify --deep "$V/Vein.app"
+diff -r build/Vein.app "$V/Vein.app"
 [ "$(readlink "$V/Applications")" = /Applications ]
 [ -s "$V/.DS_Store" ] && [ -s "$V/.background/background.tiff" ] && [ -s "$V/.VolumeIcon.icns" ]
 if grep -qa "$(id -un)" "$V/.DS_Store"; then echo "the window layout contains the name of the user"; exit 1; fi

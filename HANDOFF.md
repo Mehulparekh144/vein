@@ -153,7 +153,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These
 - A reopened tab has no back history. CEF has no function for it.
 - F keys, keypad Enter and `+` cannot be recorded as shortcuts. The text file can have them.
 - The first start after a build takes about 2 s. Later starts take about 0.25 s.
-- The app has an ad hoc signature and is not notarized. Another Mac blocks the first start until the user allows it. After each update, macOS asks one time for Keychain access, because the signature is new. "Always Allow" ends it until the next update.
+- The app has an ad hoc signature and is not notarized. Another Mac blocks the first start until the user allows it. After each update, macOS asks one time for Keychain access, because the signature is new. "Always Allow" ends it until the next update. An "Apple Development" certificate should end it (not tested, this Mac has none): sign in to Xcode with an Apple Account (free), make the certificate there, and `tools/bundle.sh` uses it for the installed copy.
 - Chromium needs a new CEF version often, for security. Vein shows when there is one. `tools/update.sh` does all steps. Stable builds of CEF have only even numbers, so they can be weeks behind Chrome.
 - Blood is pre-alpha. Its version is pinned to 0.0.25 in `package.blood`.
 
