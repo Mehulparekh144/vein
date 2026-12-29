@@ -4,7 +4,7 @@ Last updated: 2026-12-29
 
 ## State
 
-Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `tools/cef.pin`). All work is in the private GitHub repository `Mehulparekh144/vein`, branch `main`, as small PRs with before and after pictures.
+Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `tools/cef.pin`). All work is in the public GitHub repository `Mehulparekh144/vein` (MIT license), branch `main`, as small PRs with before and after pictures.
 
 - **Sidebar:** vertical tabs, groups, pinned tiles, spaces with name, color and icon, drag, right-click menus.
 - **Command bar (`⌘T`):** tabs, history, addresses, searches, quick words (`gh xyz`), commands.
@@ -19,7 +19,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
 - **Mac:** icon, menus, links from other apps, disk image.
 
-`PRODUCT.md` = for whom and why. `DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open.
+`README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. Their numbers come from `tests/speed.mjs` and `tests/compare.mjs`. `PRODUCT.md` = for whom and why. `DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open.
 
 ## How to run
 
@@ -56,6 +56,9 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `node tests/crx.mjs` | Files of the Chrome Web Store: signature, unpack, manifest. No window. |
 | `node tests/update.mjs` | The update script with a false server. No window. It leaves no test copy, so run `tools/bundle.sh` after it. |
 | `node tests/speed.mjs` | Speed and memory, about one minute. |
+| `node tests/compare.mjs` | No test: start, memory and size of Vein, Chrome and Brave, about 5 minutes. The browsers use empty profiles in a temporary folder. |
+| `node tests/site.mjs` | Website and README: files, words and address rules. No window. |
+| `node tests/showcase.mjs FOLDER` | No test: takes the pictures of the website and the README. Then make them WebP files in `site/img`. |
 
 `SHOTS=prefix` takes pictures, `LOOK=1` uses the light look. `node tests/daily.mjs "extension tabs"` runs only the checks with this text in the name.
 Only a test copy (`tools/bundle.sh` without a word after it) can run the tests. A release copy does not listen to the test driver.
@@ -161,9 +164,10 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 
 ## Next steps
 
-0. Run the security audit of the whole code (skill `security-audit`). It needs a yes for its plan and its cost.
+0. The security audit is done: 0 critical, 0 high, and all 9 medium findings are fixed. About 34 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-1/FINAL-REPORT.md`.
 1. Use the app for a day. Write down what is missing.
 2. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
 3. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
 4. Extensions: install the ones that you use, and write down what does not work. The badge and the lines in the page menu are the next parts.
-5. For other people: an Apple Developer signature, notarization and an update method.
+5. For other people: a place for the website, an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. When the website has a place, give `og:image` its whole address.
+6. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name.
