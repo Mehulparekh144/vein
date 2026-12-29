@@ -20,6 +20,8 @@ pub extern service Web {
     /// The red, yellow and green button. They belong to the sidebar.
     fn buttons(on: i32) = "vein_buttons";
     fn chords(list: [u8]) = "vein_chords";
+    /// 1 = the next shortcut goes to event 43 as text, in the form of `Chord.name`, and does nothing else. "" = Escape. Both end this.
+    fn record(on: i32) = "vein_record";
     fn find(tab: u64, text: [u8], forward: i32, next: i32) = "vein_find";
     fn find_stop(tab: u64) = "vein_find_stop";
     fn zoom(tab: u64, what: u32) = "vein_zoom";
@@ -125,6 +127,19 @@ pub fn App.use_binds(mut s: App) needs { Web, std.sys.Fs } {
     try { s.binds = load_binds(s.paths.binds)? } catch { std.sys.IoError { kind, .. } => s.problem = "Binds file: ${kind.message()}" }
     Web.chords(std.text.join([k.chord.name() for k in s.binds.keys], "\n"))
     Web.menubar(menu_text(s.binds))
+}
+
+/// Changes the text of the binds file and uses it. It reads the file first, because the user can also change it in an editor.
+/// After an error, the file and the old binds stay.
+pub fn App.edit_binds(mut s: App, change: str -> str) needs { Web, std.sys.Fs } {
+    try {
+        save_text(s.paths.binds, change(std.sys.Fs.read_text(s.paths.binds)?))?
+        s.problem = ""
+        s.use_binds()
+    } catch {
+        std.sys.IoError { kind, .. } => s.problem = "Binds are not saved: ${kind.message()}"
+        std.Malformed { .. } => s.problem = "Binds are not saved: the file is not UTF-8 text"
+    }
 }
 
 pub fn App.save(mut s: App) needs { std.sys.Fs } {

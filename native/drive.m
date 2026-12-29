@@ -2,7 +2,8 @@
 //   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   download ID WHAT | permit ID ALLOW | sheet | show TAB PRIVATE URL | drop TAB
-//   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png
+//   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png | record ON
+// `key cmd+w repeat` is a repeat of a held key.
 // `panel` prints the text of the last window that is not the main window, and makes a picture of it.
 // VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
@@ -20,6 +21,7 @@ void vein_find(uint64_t tab, const uint8_t *text, size_t n, int32_t forward, int
 void vein_download(uint64_t ident, uint32_t what);
 void vein_permit(uint32_t ident, int32_t allow);
 void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private);
+void vein_record(int32_t on);
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 
 static NSWindow *g_win, *g_wall;
@@ -96,11 +98,11 @@ static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
     [[r representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:file atomically:YES];
 }
 
-static void key(NSString *chars, unsigned short code, NSEventModifierFlags mods) {
+static void key(NSString *chars, unsigned short code, NSEventModifierFlags mods, bool again) {
     for (int up = 0; up < 2; up++)
         [NSApp postEvent:[NSEvent keyEventWithType:up ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:mods
             timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:g_win.windowNumber context:nil characters:chars
-            charactersIgnoringModifiers:chars isARepeat:NO keyCode:code] atStart:NO];
+            charactersIgnoringModifiers:chars isARepeat:again keyCode:code] atStart:NO];
 }
 
 static void wait_bar(double from) {
@@ -176,8 +178,8 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"key"]) {
         NSDictionary *codes = @{@"return": @36, @"tab": @48, @"escape": @53, @"delete": @51, @"left": @123, @"right": @124, @"down": @125, @"up": @126,
             @"t": @17, @"w": @13, @"l": @37, @"d": @2, @"g": @5, @"n": @45, @"s": @1, @"r": @15, @"[": @33, @"]": @30,
-            @"f": @3, @"=": @24, @"-": @27, @"0": @29, @"p": @35, @".": @47, @"u": @32, @"i": @34, @"a": @0, @"y": @16};
-        NSArray<NSString *> *p = [rest componentsSeparatedByString:@"+"];
+            @"f": @3, @"=": @24, @"-": @27, @"0": @29, @"p": @35, @".": @47, @"u": @32, @"i": @34, @"a": @0, @"y": @16, @"q": @12, @"c": @8, @"f5": @96};
+        NSArray<NSString *> *p = [w[1] componentsSeparatedByString:@"+"];
         NSEventModifierFlags m = 0;
         if ([p containsObject:@"cmd"]) m |= NSEventModifierFlagCommand;
         if ([p containsObject:@"ctrl"]) m |= NSEventModifierFlagControl;
@@ -186,9 +188,9 @@ static void run(NSString *line) {
         NSNumber *code = codes[p.lastObject];
         NSDictionary *chars = @{@"return": @"\r", @"tab": @"\t", @"escape": @"\x1b", @"delete": @"\x7f",
             @"left": @"\uF702", @"right": @"\uF703", @"down": @"\uF701", @"up": @"\uF700"};
-        key(chars[p.lastObject] ?: p.lastObject, code.unsignedShortValue, m);
+        key(chars[p.lastObject] ?: p.lastObject, code.unsignedShortValue, m, w.count > 2);
     } else if ([w[0] isEqualToString:@"text"]) {
-        for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0);
+        for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0, false);
     } else if (mouse_types(w[0])) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
         bool page = [[g_win.contentView hitTest:at] isDescendantOf:g_host];
@@ -274,6 +276,8 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"close"]) {
         [g_win performClose:nil];
         printf("visible %d\n", g_win.visible);
+    } else if ([w[0] isEqualToString:@"record"]) {
+        vein_record(rest.intValue);
     } else if ([w[0] isEqualToString:@"openurl"]) {
         open_url(rest);
     } else if ([w[0] isEqualToString:@"dockclick"]) {
