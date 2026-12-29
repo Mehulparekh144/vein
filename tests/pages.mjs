@@ -317,6 +317,7 @@ const checks = {
     await event(2, three, 1, `https://127.0.0.1:${tls.address().port}/`);
     await event(1, three, 0, "Privacy error");
     await until("the warning", () => read("!!document.getElementById('proceed-link')"));
+    await until("no advertisement", async () => !/Chrome/.test(await read("document.body.innerText")));
     await send("key cmd+[");
     await event(1, three, 0, "T /words");
     await go(`https://127.0.0.1:${tls.address().port}/`);
