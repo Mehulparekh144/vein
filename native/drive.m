@@ -1,7 +1,10 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | rclick X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
+//   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   download ID WHAT | permit ID ALLOW | sheet | show TAB PRIVATE URL | drop TAB
+//   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png
+// `panel` prints the text of the last window that is not the main window, and makes a picture of it.
+// VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menu` and `dock` print the menu, or do one item. `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
 // `bar` presses cmd+t and prints the milliseconds until the command bar is on the screen.
@@ -80,7 +83,7 @@ static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
                 NSColor *ink = i.enabled ? NSColor.blackColor : [NSColor colorWithWhite:.65 alpha:1];
                 NSDictionary *a = @{NSFontAttributeName: [NSFont menuFontOfSize:13], NSForegroundColorAttributeName: ink};
                 if (i.state) [@"✓" drawAtPoint:NSMakePoint(x + 10, y + 4) withAttributes:a];
-                NSImage *pic = [i.image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:ink]];
+                NSImage *pic = !i.image.template ? i.image : [i.image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:ink]];
                 NSSize s = pic.size;
                 [pic drawInRect:NSMakeRect(x + 34 - s.width / 2, y + 12 - s.height / 2, s.width, s.height)];
                 [i.title drawAtPoint:NSMakePoint(x + (pic ? 50 : 26), y + 4) withAttributes:a];
@@ -141,6 +144,29 @@ static void print_labels(NSView *v) {
     for (NSView *x in v.subviews) print_labels(x);
 }
 
+/// The AppKit events of a mouse command.
+static NSArray<NSNumber *> *mouse_types(NSString *command) {
+    return @{@"move": @[@(NSEventTypeMouseMoved)], @"press": @[@(NSEventTypeLeftMouseDown)], @"drag": @[@(NSEventTypeLeftMouseDragged)], @"release": @[@(NSEventTypeLeftMouseUp)],
+        @"click": @[@(NSEventTypeMouseMoved), @(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp)],
+        @"rclick": @[@(NSEventTypeMouseMoved), @(NSEventTypeRightMouseDown), @(NSEventTypeRightMouseUp)],
+        @"mclick": @[@(NSEventTypeMouseMoved), @(NSEventTypeOtherMouseDown), @(NSEventTypeOtherMouseUp)]}[command];
+}
+
+static void print_text(NSView *v) {
+    NSString *s = [v isKindOfClass:NSTextField.class] ? ((NSTextField *)v).stringValue : [v isKindOfClass:NSTextView.class] ? ((NSTextView *)v).string : @"";
+    if (s.length) printf("text %s\n", s.UTF8String);
+    for (NSView *x in v.subviews) print_text(x);
+}
+
+/// The same Apple event that macOS sends for a link, but only to this process.
+static void open_url(NSString *url) {
+    NSAppleEventDescriptor *e = [NSAppleEventDescriptor appleEventWithEventClass:kInternetEventClass eventID:kAEGetURL
+        targetDescriptor:NSAppleEventDescriptor.currentProcessDescriptor returnID:kAutoGenerateReturnID transactionID:kAnyTransactionID];
+    [e setParamDescriptor:[NSAppleEventDescriptor descriptorWithString:url] forKeyword:keyDirectObject];
+    NSError *bad;
+    if (![e sendEventWithOptions:NSAppleEventSendNoReply timeout:5 error:&bad]) printf("bad %s\n", bad.description.UTF8String);
+}
+
 static void run(NSString *line) {
     NSArray<NSString *> *w = [line componentsSeparatedByString:@" "];
     NSString *rest = line.length > w[0].length ? [line substringFromIndex:w[0].length + 1] : @"";
@@ -162,17 +188,12 @@ static void run(NSString *line) {
         key(chars[p.lastObject] ?: p.lastObject, code.unsignedShortValue, m);
     } else if ([w[0] isEqualToString:@"text"]) {
         for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0);
-    } else if ([w[0] isEqualToString:@"click"] || [w[0] isEqualToString:@"rclick"] || [w[0] isEqualToString:@"move"]) {
+    } else if (mouse_types(w[0])) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
-        NSView *hit = [g_win.contentView hitTest:at];
-        if ([hit isDescendantOf:g_host]) { page_mouse(at, [w[0] isEqualToString:@"click"] ? MBT_LEFT : [w[0] isEqualToString:@"rclick"] ? MBT_RIGHT : -1); printf("ok %s\n", line.UTF8String); fflush(stdout); return; }
-        // A window without the keyboard uses the first click to activate.
-        if (hit) class_replaceMethod(hit.class, @selector(acceptsFirstMouse:), imp_implementationWithBlock(^BOOL(id v, id e) { return YES; }), "c@:@");
-        BOOL right = [w[0] isEqualToString:@"rclick"];
-        NSEventType types[] = {NSEventTypeMouseMoved, right ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown, right ? NSEventTypeRightMouseUp : NSEventTypeLeftMouseUp};
-        for (int i = 0; i < ([w[0] isEqualToString:@"move"] ? 1 : 3); i++)
-            [NSApp postEvent:[NSEvent mouseEventWithType:types[i] location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
-                windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:i > 0 pressure:i == 1] atStart:NO];
+        if ([[g_win.contentView hitTest:at] isDescendantOf:g_host]) page_mouse(at, [w[0] isEqualToString:@"click"] ? MBT_LEFT : [w[0] isEqualToString:@"rclick"] ? MBT_RIGHT : -1);
+        else for (NSNumber *type in mouse_types(w[0]))
+            [NSApp postEvent:[NSEvent mouseEventWithType:type.unsignedIntegerValue location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:type.intValue != NSEventTypeMouseMoved pressure:0] atStart:NO];
     } else if ([w[0] isEqualToString:@"look"]) {
         vein_appearance(rest.intValue);
     } else if ([w[0] isEqualToString:@"shot"]) {
@@ -206,6 +227,14 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"clip"]) {
         NSString *types = [NSPasteboard.generalPasteboard.types componentsJoinedByString:@" "];
         printf("clip %s %s\n", types.UTF8String ?: "", [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].UTF8String ?: "");
+    } else if ([w[0] isEqualToString:@"panel"]) {
+        for (NSWindow *x in NSApp.windows) if (x.visible && x != g_win && x != g_wall && x.contentView) {
+            print_text(x.contentView);
+            NSView *all = x.contentView.superview;
+            NSBitmapImageRep *r = [all bitmapImageRepForCachingDisplayInRect:all.bounds];
+            [all cacheDisplayInRect:all.bounds toBitmapImageRep:r];
+            [[r representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:rest atomically:YES];
+        }
     } else if ([w[0] isEqualToString:@"windows"]) {
         for (NSWindow *x in NSApp.windows) if (x.visible) printf("window %ld %s %s\n", x.level, x.className.UTF8String, x.title.UTF8String);
     } else if ([w[0] isEqualToString:@"popup"]) {
@@ -228,7 +257,18 @@ static void run(NSString *line) {
         run(@"key cmd+t");
         wait_bar(NSProcessInfo.processInfo.systemUptime);
     } else if ([w[0] isEqualToString:@"quit"]) {
+        [NSApp terminate:nil];
+    } else if ([w[0] isEqualToString:@"close"]) {
         [g_win performClose:nil];
+        printf("visible %d\n", g_win.visible);
+    } else if ([w[0] isEqualToString:@"openurl"]) {
+        open_url(rest);
+    } else if ([w[0] isEqualToString:@"dockclick"]) {
+        [NSApp.delegate applicationShouldHandleReopen:NSApp hasVisibleWindows:g_win.visible];
+        printf("visible %d\n", g_win.visible);
+    } else if ([w[0] isEqualToString:@"frame"]) {
+        if (w.count == 5) [g_win setFrame:NSMakeRect(w[1].doubleValue, w[2].doubleValue, w[3].doubleValue, w[4].doubleValue) display:YES];
+        printf("frame %s\n", NSStringFromRect(g_win.frame).UTF8String);
     }
     printf("ok %s\n", line.UTF8String);
     fflush(stdout);
@@ -250,6 +290,10 @@ void vein_background(void) {
     // Picture in picture asks for a level above all windows.
     void (*level)(id, SEL, NSInteger) = (void *)class_getMethodImplementation(NSWindow.class, @selector(setLevel:));
     swap(NSWindow.class, @selector(setLevel:), ^(NSWindow *w, NSInteger to) { level(w, @selector(setLevel:), CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1); });
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(id n) {
+        const char *url = getenv("VEIN_TEST_URL");
+        if (url) { printf("early %d\n", !g_ready); open_url(@(url)); }
+    }];
     void (^show)(NSWindow *, id) = ^(NSWindow *w, id from) {
         w.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
         w.collectionBehavior = NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
@@ -264,6 +308,17 @@ void vein_background(void) {
     swap(NSWindow.class, @selector(orderWindow:relativeTo:), ^(NSWindow *w, NSInteger how, NSInteger to) {
         if (how != NSWindowOut) w.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
         order(w, @selector(orderWindow:relativeTo:), how, to);
+    });
+    // A made event has no button number.
+    swap(NSEvent.class, @selector(buttonNumber), ^NSInteger(NSEvent *e) { return e.type == NSEventTypeOtherMouseDown || e.type == NSEventTypeOtherMouseUp ? 2 : e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeRightMouseUp; });
+    // macOS gives a mouse press only to an app that can become active, so the view gets it here.
+    void (*send)(id, SEL, NSEvent *) = (void *)class_getMethodImplementation(NSApp.class, @selector(sendEvent:));
+    swap(NSApp.class, @selector(sendEvent:), ^(id a, NSEvent *e) {
+        NSView *hit = e.window == g_win ? [g_win.contentView hitTest:e.locationInWindow] : nil;
+        if (hit && e.type == NSEventTypeLeftMouseDown) [hit mouseDown:e];
+        else if (hit && e.type == NSEventTypeRightMouseDown) [hit rightMouseDown:e];
+        else if (hit && e.type == NSEventTypeOtherMouseDown) [hit otherMouseDown:e];
+        else send(a, @selector(sendEvent:), e);
     });
     // A menu would open in front, so print it and run the picked item.
     swap(object_getClass(NSMenu.class), @selector(popUpContextMenu:withEvent:forView:), ^(id c, NSMenu *m, id e, id v) {

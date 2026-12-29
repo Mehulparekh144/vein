@@ -6,8 +6,8 @@ namespace vein
 /// A row whose action does not exist does not show.
 priv fn menus() -> Vec<(str, str, str, str)> {
     [
-        ("Vein", "About Vein", "orderFrontStandardAboutPanel:", ""), ("Vein", "-", "", "")
-        ("Vein", "Settings…", "edit-binds", ""), ("Vein", "-", "", "")
+        ("Vein", "About Vein", "showAbout:", ""), ("Vein", "-", "", "")
+        ("Vein", "Settings…", "edit-binds", ""), ("Vein", "Set as Default Browser…", "setDefaultBrowser:", ""), ("Vein", "-", "", "")
         ("Vein", "Services", "services:", ""), ("Vein", "-", "", "")
         ("Vein", "Hide Vein", "hide:", "cmd+h"), ("Vein", "Hide Others", "hideOtherApplications:", "cmd+alt+h")
         ("Vein", "Show All", "unhideAllApplications:", ""), ("Vein", "-", "", "")
