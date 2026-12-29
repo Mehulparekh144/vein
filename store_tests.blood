@@ -48,7 +48,10 @@ test "the old lines of the default file move to their new shortcuts" {
         assert b.action(Chord.parse("cmd+alt+g") ?? return) == .Some(Action.NewGroup)
         assert b.action(Chord.parse("cmd+shift+n") ?? return) == .Some(Action.NewPrivateSpace)
         assert b.action(Chord.parse("cmd+ctrl+n") ?? return) == .Some(Action.NewSpace)
-        assert std.sys.Fs.read_text(p.binds)? == "gh https://git.corp/{}\nkey cmd+alt+g        new-group\nkey cmd+ctrl+n       new-space\nkey cmd+,            settings\nkey ctrl+tab         switch-tab\n"
+        assert std.sys.Fs.read_text(p.binds)? == "# Vein changed its old shortcuts in this file. Keep this line.\ngh https://git.corp/{}\nkey cmd+alt+g        new-group\nkey cmd+ctrl+n       new-space\nkey cmd+,            settings\nkey ctrl+tab         switch-tab\n"
+        // The user wants the old one again.
+        std.sys.write_text(p.binds, std.sys.Fs.read_text(p.binds)?.replace("switch-tab\n", "next-tab\n"))?
+        for _ in 0..2 { assert load_binds(p.binds)?.action(Chord.parse("ctrl+tab") ?? return) == .Some(Action.NextTab) }
     }
 }
 

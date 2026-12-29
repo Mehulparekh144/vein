@@ -33,7 +33,7 @@ pub fn site(url: str) -> str {
 /// `https://www.github.com/x/` -> `github.com/x`.
 pub fn short(url: str) -> str {
     let i = if site_at(url) is .Some(s) { s.0 } else { 0 }
-    url[i..(if url.ends_with("/") { url.len() - 1 } else { url.len() })].clone()
+    url[i..(if url[i..].ends_with("/") { url.len() - 1 } else { url.len() })].clone()
 }
 
 /// The site on one line of `max` points. A long name loses its start, because the owner of the site is at its end.

@@ -74,7 +74,7 @@ pub fn App.take_chrome(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs 
         pages += take_visits(mut s.past, profile, p.visits)
     }
     s.b.space = first
-    s.set = .None
+    s.open_settings(.None)
     s.sync()
     s.touch(mut c)
     s.say("square.and.arrow.down", if tabs + pages == 0 { "Nothing new in Google Chrome" } else { "Google Chrome: $tabs new tabs, $pages pages of history" }, .None, mut c)

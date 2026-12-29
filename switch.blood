@@ -31,7 +31,7 @@ pub fn App.turn_on(mut s: App, forward: bool, mut c: ui.Cmds<Msg>) needs { Web }
     s.turn = .Some(move t)
     if open { return }
     s.bar = .None
-    s.set = .None
+    if s.set is .Some(_) { s.open_settings(.None) }
     Web.switching(1)
     c.after(std.time.millis(120), .TurnShow)
 }
