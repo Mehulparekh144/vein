@@ -6,7 +6,7 @@ Package {
     ffi: Ffi {
         symbols: ["vein_*"]
         macos: Link {
-            c_sources: ["native/app.m", "native/page.m", "native/tools.m", "native/shell.m", "native/drive.m"]
+            c_sources: ["native/app.m", "native/page.m", "native/look.m", "native/tools.m", "native/shell.m", "native/drive.m"]
             include_dirs: ["vendor/cef"]
             c_flags: ["-fobjc-arc", "-DCEF_API_VERSION=15800"]
             frameworks: ["AppKit"]
@@ -14,6 +14,7 @@ Package {
     }
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "motion", source: .Blood }
         Dep { name: "ui.app", source: .Blood, allow_ffi: true }
     ]
 }

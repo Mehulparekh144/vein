@@ -1,20 +1,21 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | move X Y | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
+//   key cmd+t | text gh xyz | click X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
 // `menu` and `dock` print the menu, or do one item. `menushot` draws the last menu to a file. It is a drawing of the real NSMenu, because an open menu would be in front of the user.
 // `bar` presses cmd+t and prints the milliseconds until the command bar is on the screen.
 // It posts normal AppKit events, so a test uses the same path as a person.
-#import <AppKit/AppKit.h>
+#import "vein.h"
 #include <dlfcn.h>
 #include <objc/runtime.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
 
+void vein_appearance(uint32_t mode);
 void vein_find(uint64_t tab, const uint8_t *text, size_t n, int32_t forward, int32_t next);
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 
-static NSWindow *g_win;
+static NSWindow *g_win, *g_wall;
 static NSString *g_choice;
 static NSMenu *g_menu;
 
@@ -105,6 +106,17 @@ static void wait_bar(double from) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_MSEC / 2), dispatch_get_main_queue(), ^{ wait_bar(from); });
 }
 
+/// Moves the mouse in the page on screen, and clicks.
+static void page_mouse(NSPoint at, bool click) {
+    cef_browser_host_t *h = shown_host();
+    if (!h) return;
+    NSPoint p = [g_host convertPoint:at fromView:nil];
+    cef_mouse_event_t e = {(int)p.x, (int)(g_host.isFlipped ? p.y : g_host.bounds.size.height - p.y), 0};
+    h->send_mouse_move_event(h, &e, 0);
+    for (int up = 0; click && up < 2; up++) h->send_mouse_click_event(h, &e, MBT_LEFT, up, 1);
+    REL(h);
+}
+
 static void run(NSString *line) {
     NSArray<NSString *> *w = [line componentsSeparatedByString:@" "];
     NSString *rest = line.length > w[0].length ? [line substringFromIndex:w[0].length + 1] : @"";
@@ -126,17 +138,23 @@ static void run(NSString *line) {
         for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0);
     } else if ([w[0] isEqualToString:@"click"] || [w[0] isEqualToString:@"move"]) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
-        // A window without the keyboard uses the first click to activate. The page must get it here.
         NSView *hit = [g_win.contentView hitTest:at];
+        if ([hit isDescendantOf:g_host]) { page_mouse(at, [w[0] isEqualToString:@"click"]); printf("ok %s\n", line.UTF8String); fflush(stdout); return; }
+        // A window without the keyboard uses the first click to activate.
         if (hit) class_replaceMethod(hit.class, @selector(acceptsFirstMouse:), imp_implementationWithBlock(^BOOL(id v, id e) { return YES; }), "c@:@");
         NSEventType types[] = {NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp};
         for (int i = 0; i < ([w[0] isEqualToString:@"click"] ? 3 : 1); i++)
             [NSApp postEvent:[NSEvent mouseEventWithType:types[i] location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                 windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:i > 0 pressure:i == 1] atStart:NO];
+    } else if ([w[0] isEqualToString:@"look"]) {
+        vein_appearance(rest.intValue);
     } else if ([w[0] isEqualToString:@"shot"]) {
         // The SDK hides this function, but it needs no permission for the app's own window.
-        CGImageRef (*grab)(CGRect, uint32_t, uint32_t, uint32_t) = dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
-        CGImageRef img = grab ? grab(CGRectNull, 1u << 3, (uint32_t)g_win.windowNumber, 1u) : NULL;
+        CGImageRef (*grab)(CGRect, CFArrayRef, uint32_t) = dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
+        const void *ids[] = {(void *)g_win.windowNumber, (void *)g_wall.windowNumber};
+        CFArrayRef list = CFArrayCreate(NULL, ids, g_wall ? 2 : 1, NULL);
+        CGImageRef img = grab ? grab(CGRectNull, list, 1u) : NULL;
+        CFRelease(list);
         if (img) {
             [[[[NSBitmapImageRep alloc] initWithCGImage:img] representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:rest atomically:YES];
             CGImageRelease(img);
@@ -177,8 +195,12 @@ static void swap(Class c, SEL name, id body) { method_setImplementation(class_ge
 /// Keeps a test away from the user: no Dock icon, no activation, and each window stays behind the desktop picture.
 /// The windows still act as if they have the keyboard.
 void vein_background(void) {
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    // macOS makes a new app active during its start, and then it takes the user's keys. A prohibited app cannot become active.
+    // Chromium gives such an app no mouse events, so `page_mouse` gives them to the page itself.
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
     swap(NSApplication.class, @selector(setActivationPolicy:), ^BOOL(id a, NSInteger p) { return YES; });
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil
+        usingBlock:^(id n) { printf("ACTIVE\n"); fflush(stdout); [NSApp deactivate]; }];
     swap(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id a, BOOL force) {});
     swap(NSApplication.class, @selector(activate), ^(id a) {});
     void (^show)(NSWindow *, id) = ^(NSWindow *w, id from) {
@@ -206,8 +228,18 @@ void vein_background(void) {
     swap(NSApplication.class, @selector(keyWindow), ^NSWindow *(id a) { return g_win; });
 }
 
+/// A picture below the window, so that the glass has something to show.
+static void wall(NSString *file) {
+    NSWindow *w = g_wall = [[NSWindow alloc] initWithContentRect:NSInsetRect(g_win.frame, -40, -40) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    w.contentView = [NSImageView imageViewWithImage:[[NSImage alloc] initWithContentsOfFile:file]];
+    ((NSImageView *)w.contentView).imageScaling = NSImageScaleAxesIndependently;
+    [w orderBack:nil];
+    [w orderWindow:NSWindowBelow relativeTo:g_win.windowNumber];
+}
+
 void vein_drive(NSWindow *win, double shown) {
     g_win = win;
+    if (getenv("VEIN_WALL")) wall(@(getenv("VEIN_WALL")));
     // Milliseconds from the start of the process to the first window, then to a running Chromium.
     struct kinfo_proc me;
     size_t n = sizeof me;
