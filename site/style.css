@@ -1,0 +1,30 @@
+/* One color, one typeface for the headlines, one picture. No shadow, no gradient, no motion. */
+@font-face { font-family: "Vein Display"; src: url(fonts/display.woff2); font-display: swap; }
+@font-face { font-family: "Vein Text"; src: url(fonts/text.woff2); font-weight: 400 700; font-display: swap; }
+:root { --blood: oklch(.465 .185 24); --ink: oklch(.98 .01 24); --line: oklch(from var(--ink) l c h / .3); --edge: clamp(20px, 5vw, 80px); color-scheme: light; }
+* { box-sizing: border-box; margin: 0; }
+body { font: 450 clamp(17px, 1.3vw, 20px)/1.5 "Vein Text", system-ui, sans-serif; color: var(--ink); background: var(--blood); -webkit-font-smoothing: antialiased; }
+header, main { max-width: 1440px; margin: auto; padding: 0 var(--edge); }
+header { display: flex; justify-content: space-between; align-items: center; height: 80px; font-weight: 600; }
+header a { display: flex; align-items: center; gap: 8px; padding: 10px 0; text-decoration: none; }
+a { color: inherit; text-underline-offset: .2em; } a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; } ::selection { color: var(--blood); background: var(--ink); }
+
+h1, h2 { font-family: "Vein Display", system-ui, sans-serif; font-weight: 400; letter-spacing: -.035em; text-wrap: balance; }
+h1 { font-size: clamp(36px, 7.4vw, 104px); line-height: 1; } h2 { font-size: clamp(27px, 3.3vw, 48px); line-height: 1.08; } em { font-style: normal; text-decoration: underline; text-decoration-thickness: .07em; text-underline-offset: .14em; }
+p, dd { max-width: 46ch; text-wrap: pretty; } p + p, p + small { margin-top: 1.2em; } small { display: block; max-width: 56ch; font-size: .85em; }
+section { display: grid; grid-template-columns: 5fr 7fr; gap: 32px clamp(32px, 6vw, 96px); padding-top: clamp(96px, 13vw, 200px); } section:last-child { padding-bottom: clamp(96px, 13vw, 200px); }
+.first { display: block; padding: clamp(48px, 7vw, 104px) 0 clamp(48px, 6vw, 88px); } .first p { margin-top: 1.6em; max-width: 40ch; }
+.button { display: inline-block; padding: .75em 1.4em; border-radius: 99px; font-weight: 650; color: var(--blood); background: var(--ink); text-decoration: none; } .button:hover { text-decoration: none; background: oklch(.9 .05 24); }
+.window { display: block; width: 100%; height: auto; border-radius: 2.03% / 3.17%; }
+
+.bar { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 14px; padding: 20px 24px; border-radius: 26px; color: oklch(.2 .02 24); background: var(--ink); margin-bottom: 24px; }
+.bar:focus-within { outline: 3px solid var(--ink); outline-offset: 4px; } .bar img { border-radius: 8px; }
+input { min-width: 0; font: clamp(24px, 3vw, 42px)/1.2 "Vein Display", sans-serif; letter-spacing: -.035em; color: inherit; border: 0; padding: 0; outline: 0; background: none; } output { grid-column: 2; min-height: 1.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button { font: inherit; font-weight: 650; color: inherit; border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+
+dl { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 3vw, 44px) 32px; } dt { font-weight: 700; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 1.6em; font-variant-numeric: tabular-nums; } th, td { padding: 14px 12px 14px 0; text-align: left; border-bottom: 1px solid var(--line); font-weight: 450; } thead th { padding-top: 0; font-size: .85em; } td { white-space: nowrap; } tr > :first-child, tbody tr:first-child > * { font-weight: 700; }
+
+@media (max-width: 900px) { section { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .window { width: 190%; border-radius: 14px; } main { overflow-x: clip; } dl { grid-template-columns: 1fr; } table { font-size: clamp(13px, 3.8vw, 16px); } th, td { padding-right: 6px; } }

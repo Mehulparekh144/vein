@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- The demo pages in the pictures of the website and the README. showcase.mjs serves this file for each host. All names and numbers are not real. -->
+<html lang="en"><meta charset="utf-8"><title>Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 16px/1.55 system-ui; color: #1c2226; background: #fff; height: 100vh; overflow: hidden }
+  section { display: none; height: 100% } section.on { display: block }
+  canvas { display: block } h1, h2 { line-height: 1.08; text-wrap: balance }
+  nav { display: flex; gap: 26px; font-size: 14px; align-items: center } nav b { margin-right: auto; font-size: 17px }
+  #notes { position: relative; background: #0c2430; color: #fff } #notes canvas, #atlas canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+  #notes nav, #notes .t { position: relative; padding: 30px 48px } #notes .t { padding-top: 34px; max-width: 720px }
+  #notes h1 { font: 500 74px/1 "Iowan Old Style", serif; letter-spacing: -.02em } #notes p { font-size: 19px; margin-top: 20px; max-width: 44ch; color: #ffe9d8 }
+  #atlas { position: relative; background: #e9efdc } #atlas .c { position: absolute; left: 24px; bottom: 24px; width: 268px; padding: 20px 22px; border-radius: 16px; background: #fffffff2; box-shadow: 0 12px 32px #28402a33 }
+  #atlas h2 { font-size: 22px } #atlas dl { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 12px; font-size: 14px } #atlas dd { font-weight: 600; font-variant-numeric: tabular-nums }
+  #board { background: #f4f6f8; padding: 28px 32px } #board .g { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 26px } #board h2 { font-size: 14px; color: #56616b; margin-bottom: 12px }
+  #board article { background: #fff; border-radius: 12px; padding: 14px 15px; margin-bottom: 12px; box-shadow: 0 1px 2px #1c222614, 0 4px 14px #1c22260d; font-size: 14.5px; line-height: 1.4 }
+  #board canvas { width: 100%; height: 92px; border-radius: 8px; margin-bottom: 11px } #board small { display: flex; justify-content: space-between; color: #66717b; margin-top: 10px; font-size: 12.5px }
+  #essay { padding: 54px 64px; background: #fffdf9 } #essay h1 { font: 500 46px/1.06 "Iowan Old Style", serif; margin-bottom: 20px } #essay p { font: 18px/1.62 "Iowan Old Style", serif; margin-bottom: 16px; max-width: 60ch } #essay canvas { width: 100%; height: 220px; border-radius: 14px; margin: 6px 0 24px }
+</style>
+<section id="notes"><canvas></canvas><nav><b>Field Notes</b><span>Coast</span><span>Weather</span><span>Journeys</span><span>Archive</span></nav>
+  <div class="t"><h1>The island that moves at night</h1><p>Each winter the tide carries one sandbar forty metres to the east. Three people know where it will be tomorrow.</p></div></section>
+<section id="atlas"><canvas></canvas><div class="c"><h2>Ridge loop</h2><dl><dt>Distance</dt><dd>14.2 km</dd><dt>Climb</dt><dd>820 m</dd><dt>Time</dt><dd>5 h 10 min</dd><dt>Water</dt><dd>2 springs</dd></dl></div></section>
+<section id="board"><nav><b>Spring release</b><span>Board</span><span>Calendar</span><span>Files</span></nav><div class="g">
+  <div><h2>Next</h2><article>Write the packing list for the trip page<small><span>Copy</span><span>Tue</span></small></article><article><canvas data-p="4"></canvas>New cover for the coast guide<small><span>Design</span><span>Thu</span></small></article><article>Ask the ferry about winter times<small><span>Partners</span><span>Fri</span></small></article><article>A calm page for “no boats today”<small><span>Copy</span><span>Fri</span></small></article></div>
+  <div><h2>Now</h2><article><canvas data-p="0"></canvas>Map tiles for the north shore<small><span>Maps</span><span>Today</span></small></article><article>Shorter form for the first booking<small><span>Product</span><span>Today</span></small></article><article>Test the page with one hand<small><span>Product</span><span>Wed</span></small></article><article><canvas data-p="1"></canvas>Evening light for the cover<small><span>Design</span><span>Wed</span></small></article></div>
+  <div><h2>In review</h2><article>Price table with taxes for each country<small><span>Product</span><span>2 notes</span></small></article><article><canvas data-p="2"></canvas>Photo set: harbour at six<small><span>Design</span><span>1 note</span></small></article><article>Refund text for a storm day<small><span>Legal</span><span>1 note</span></small></article><article>Names of the 14 stops<small><span>Copy</span><span>3 notes</span></small></article></div>
+  <div><h2>Done</h2><article>Tide times in local time<small><span>Data</span><span>Mon</span></small></article><article>Print view of the route<small><span>Maps</span><span>Mon</span></small></article><article><canvas data-p="3"></canvas>Letter to the first readers<small><span>Copy</span><span>Sun</span></small></article></div></div></section>
+<section id="essay"><canvas data-p="1"></canvas><h1>Pack less, walk further</h1><p>Lay out all that you want to carry. Take away half of it. The path will not ask for the rest.</p><p>A good route has one hard hour, not five. Look for the lines that lie far from each other: there the ground is kind, and you can talk while you walk.</p><p>Fill each bottle at the second spring. The first one is warm after noon.</p></section>
+<script>
+  const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) };
+  const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), e = (t) => t * t * (3 - 2 * t), u = e(x - i), v = e(y - j), mix = (a, b, t) => a + (b - a) * t; return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v) };
+  const hills = (x, y) => noise(x, y) * .6 + noise(x * 2.1, y * 2.1) * .27 + noise(x * 4.3, y * 4.3) * .13;
+  const pen = (c, w, h) => { c.width = w * 2; c.height = h * 2; const g = c.getContext("2d"); g.scale(2, 2); return g };
+  const skies = [["#17435a", "#7fb6ad", "#f3e3b4", "#12333f"], ["#7a3b5c", "#ef8a62", "#fbd9a0", "#3a1c36"], ["#0b2a3c", "#c9584c", "#ffc98a", "#071c28"], ["#26345f", "#8f8fc4", "#f2d3d8", "#171f3f"], ["#0f5a4a", "#8fc08a", "#f7efc0", "#0b382f"]];
+  /// A coast at dusk: a sky, a sun and seven ridges that get darker.
+  function coast(c, w, h, p, sun = .72, top = .42) {
+    const g = pen(c, w, h), [a, b, d, e] = skies[p], sky = g.createLinearGradient(0, 0, 0, h * .8); sky.addColorStop(0, a); sky.addColorStop(.62, b); sky.addColorStop(1, d); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#fff1d6"; g.beginPath(); g.arc(w * sun, h * (top + .1), h * .085, 0, 7); g.fill();
+    for (let k = 0; k < 7; k++) { g.fillStyle = `color-mix(in oklab, ${d}, ${e} ${18 + k * 13.6}%)`; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 2) g.lineTo(x, h * (top + .12 + k * .075) - (hills(x / (h * .34) + k * 9.3 + p, k * 3.7) - .5) * h * (.3 - k * .026)); g.lineTo(w, h); g.fill(); }
+  }
+  /// A map: color by height, a line at each step, and a route.
+  function map(c, w, h) {
+    const g = pen(c, w, h), at = (x, y) => hills(x / 210 + 3.2, y / 210 + 7.4), img = g.createImageData(w * 2, h * 2), low = [205, 224, 190], mid = [240, 236, 206], up = [226, 196, 158];
+    for (let y = 0; y < h * 2; y++) for (let x = 0; x < w * 2; x++) {
+      const z = at(x / 2, y / 2), s = z * 26, f = s - Math.floor(s), near = Math.min(f, 1 - f) / Math.hypot(at(x / 2 + 1, y / 2) - z, at(x / 2, y / 2 + 1) - z) / 26, t = Math.min(1, Math.max(0, (z - .28) / .44)), [m, n, r] = t < .5 ? [low, mid, t * 2] : [mid, up, t * 2 - 1], o = (y * w * 2 + x) * 4;
+      const line = Math.max(0, 1 - near / (Math.round(s) % 5 ? .55 : 1)) * (Math.round(s) % 5 ? .34 : .62), water = z < .24;
+      for (let k = 0; k < 3; k++) img.data[o + k] = water ? [150, 199, 214][k] : (m[k] + (n[k] - m[k]) * r) * (1 - line) + [120, 92, 60][k] * line; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0); g.lineCap = g.lineJoin = "round";
+    for (const [s, l, d] of [["#fff", 9, []], ["#d3372f", 4, [1, 9]]]) { g.strokeStyle = s; g.lineWidth = l; g.setLineDash(d); g.beginPath(); for (let i = 0; i <= 200; i++) { const a = i / 200 * 6.2832, r = 1 + (noise(Math.cos(a) * 2 + 5, Math.sin(a) * 2 + 5) - .5) * .9; g.lineTo(w * .55 + Math.cos(a) * w * .3 * r, h * .42 + Math.sin(a) * h * .29 * r); } g.closePath(); g.stroke(); }
+  }
+  const page = location.host.split(/[.:]/)[0], el = document.getElementById(page) ?? document.getElementById("essay"), W = innerWidth, H = innerHeight;
+  el.classList.add("on");
+  document.title = { notes: "The island that moves at night", atlas: "Ridge loop: map", board: "Spring release" }[page] ?? "Pack less, walk further";
+  if (page === "notes") coast(el.querySelector("canvas"), W, H, 2, .74, .4);
+  if (page === "atlas") map(el.querySelector("canvas"), W, H);
+  for (const c of el.querySelectorAll("canvas[data-p]")) coast(c, c.clientWidth, c.clientHeight, +c.dataset.p, .7, .3);
+</script></html>
