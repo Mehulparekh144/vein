@@ -323,6 +323,43 @@ const checks = {
     await app.quit();
   },
 
+  async "many tabs"() {
+    const home = mkdtempSync(join(tmpdir(), "vein-daily-"));
+    const file = join(home, "Library/Application Support/Vein/session.json");
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, JSON.stringify({ spaces: [{ id: 901, name: "Home", active: 1 }], groups: [], space: 901, next_id: 1000, closed: [],
+      tabs: Array.from({ length: 60 }, (_, i) => ({ id: i + 1, space: 901, place: "Loose", url: `${site}/t${i + 1}`, title: `Tab ${i + 1}` })) }));
+    const app = await start(home);
+    const active = (id) => until(`tab ${id}`, () => app.state().spaces[0].active === id);
+    // The window draws only when an event comes, so these moves let the list glide to its place.
+    const settle = async () => { for (let i = 0; i < 14; i++) await app.send(`move 100 ${300 + (i % 2)}`); };
+    const shot = (name) => process.env.SHOTS && app.send(`shot ${process.env.SHOTS}-${name}.png`);
+    await app.send("key ctrl+shift+tab");
+    await active(60);
+    await settle();
+    await shot("last");
+    // The list is at its end: New Tab, tab 60, tab 59.
+    await app.send("click 100 687");
+    await active(59);
+    // The wheel moves the list and stops at its ends.
+    await app.send("swipe 100 300 0 9000");
+    await settle();
+    await app.send("click 100 141");
+    await active(1);
+    await app.send("swipe 100 300 0 -360");
+    await settle();
+    await shot("wheel");
+    await app.send("click 100 141");
+    await active(11);
+    // A new tab opens at the end.
+    await app.open("/new");
+    await settle();
+    await shot("new");
+    await app.send("click 100 687");
+    await active(60);
+    await app.quit();
+  },
+
   async "a file with a long name"() {
     const app = await start();
     for (const n of [1, 2]) {

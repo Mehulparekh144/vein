@@ -99,9 +99,9 @@ try {
   await menu(100, row(3), "Move to Space/My games");
   await until("tab moved", () => state().tabs.find((t) => t.title === "c").space === state().spaces[1].id);
   await saved("Work .d .b New .a");
-  // Two fingers on the trackpad change the space. The rest of the gesture does nothing.
+  // Two fingers on the trackpad change the space, also above a row. The rest of the gesture does nothing.
   const home2 = () => state().space === state().spaces[0].id;
-  await send(...Array(8).fill("swipe 100 300 -20"));
+  await send(...Array(8).fill(`swipe 100 ${row(0)} -20`));
   await until("swipe to the next space", () => !home2());
   await sleep(300);
   await send(...Array(8).fill("swipe 100 300 20"));

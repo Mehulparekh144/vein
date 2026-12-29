@@ -84,6 +84,7 @@ Springs with no bounce, except where a hand lets go. Every motion can be interru
 |---|---|
 | Tab switch | The page changes in the same frame. The raised surface flows to the new row: its front edge leads (150 ms), its back edge follows (220 ms). |
 | Tab opens or closes | The row fades, the rows below move with a 300 ms spring |
+| New active tab outside the visible list | The list glides to it (280 ms), with one more row above or below it. The wheel moves the list at once. |
 | Space switch | The list slides 28 pt in the direction of the space and fades. The wash blends. 280 ms |
 | Group fold | The arrow turns, the rows fade and close |
 | Command bar, settings | Complete and ready for typing in the first frame. Only the shade behind fades in. All of it fades out. The picked surface glides between rows. |
