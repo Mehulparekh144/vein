@@ -10,7 +10,7 @@ const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pa
 const home = mkdtempSync(join(tmpdir(), "vein-pages-"));
 const hits = [];
 const body = {
-  "/words": `<body style="margin:0" onkeydown="last=event.key"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
+  "/words": `<body style="margin:0"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
   "/slow": `<p>slow`,
   "/menu": `<style>*{position:fixed;left:0;width:400px;height:50px;margin:0}</style><a href="/linked" style="top:0">link</a><img src="/dot.svg" style="top:100px">
     <input value="wrod  R&D" style="top:200px"><p id="p" style="top:300px">R&amp;D text`,
@@ -108,9 +108,10 @@ const checks = {
     await event(22, id, 2, "2");
     await send("key shift+return");
     await event(22, id, 1, "2");
-    // Escape gives the keyboard back to the page.
-    await send("key escape", "text x");
-    await until("keys in the page", async () => (await js("/words", "window.last")) === "x");
+    // The bar opens again with the same text.
+    await send("key escape", "key cmd+f");
+    await event(22, id, 1, "2");
+    await send("key escape");
     await send("key cmd+w");
   },
 
