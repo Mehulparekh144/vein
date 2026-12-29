@@ -1,0 +1,31 @@
+namespace vein
+
+priv fn ev(kind: u32, tab: u64, flag: u32) -> WebEvent { WebEvent { kind, tab, flag } }
+
+test "a page reports back, forward, progress, link and zoom" {
+    let l = Live.new()
+    l.event(ev(5, 7, 3), "")
+    l.event(ev(20, 7, 40), "")
+    l.event(ev(21, 7, 0), "https://a.b/")
+    l.event(ev(23, 7, 110), "")
+    assert l.pages.len() == 1
+    assert l.pages[0].back && !l.pages[0].forward
+    assert l.pages[0].progress == 40 && l.pages[0].zoom == 110 && l.pages[0].link == "https://a.b/"
+    l.event(ev(5, 7, 4), "")
+    assert !l.pages[0].back && l.pages[0].forward
+    l.forget(7)
+    assert l.pages.is_empty()
+}
+
+test "find results belong to the tab of the find bar" {
+    let l = Live.new()
+    l.find.tab = 7
+    l.event(ev(22, 8, 1), "3")
+    assert l.find.total == 0
+    l.event(ev(22, 7, 2), "5")
+    assert l.find.active == 2 && l.find.total == 5
+    l.event(ev(5, 7, 1), "")
+    assert l.find.total == 0
+    l.forget(7)
+    assert l.find.tab == 0
+}

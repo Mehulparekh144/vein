@@ -18,7 +18,7 @@ int g_live;
 __attribute__((constructor)) static void start(void) { g_pages = [NSMutableDictionary new]; g_dying = [NSMutableDictionary new]; }
 
 // 0 = a popup window. A page that is still in `p_create` is not in `g_pages` yet.
-static uint64_t tab_of(cef_browser_t *b) {
+uint64_t tab_of(cef_browser_t *b) {
     int ident = b->get_identifier(b);
     for (NSNumber *k in g_pages) if (g_pages[k].ident == ident) return k.unsignedLongLongValue;
     return b->is_popup(b) ? 0 : g_creating;
@@ -32,12 +32,26 @@ void layout(void) {
 }
 
 static void CEF_CALLBACK on_title(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *t) {
-    push(EV_TITLE, tab_of(b), 0, str(t));
+    uint64_t tab = tab_of(b);
+    push(EV_TITLE, tab, 0, str(t));
+    if (!tab) { // A popup or DevTools: its own window shows the title.
+        cef_browser_host_t *h = b->get_host(b);
+        NSWindow *w = ((__bridge NSView *)h->get_window_handle(h)).window;
+        if (w != g_host.window) w.title = str(t);
+        REL(h);
+    }
     REL(b);
 }
 static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *u) {
     // The error page is a data: address. The tab keeps the address that failed.
-    if (f->is_main(f) && ![str(u) hasPrefix:@"data:"]) push(EV_ADDRESS, tab_of(b), 0, str(u));
+    if (f->is_main(f) && ![str(u) hasPrefix:@"data:"]) {
+        // The frame of a source view has the address of the page itself.
+        cef_browser_host_t *h = b->get_host(b);
+        cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
+        NSString *full = e ? take(e->get_display_url(e)) : @"";
+        push(EV_ADDRESS, tab_of(b), 0, [full hasPrefix:@"view-source:"] ? full : str(u));
+        REL(e); REL(h);
+    }
     REL(f); REL(b);
 }
 static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int full) {
@@ -47,9 +61,11 @@ static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int
     REL(b);
 }
 static void CEF_CALLBACK on_loading(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
-    push(EV_LOADING, tab_of(b), loading, nil);
+    push(EV_LOADING, tab_of(b), (loading ? 1 : 0) | (back ? 2 : 0) | (fwd ? 4 : 0), nil);
     REL(b);
 }
+static void CEF_CALLBACK on_progress(cef_display_handler_t *s, cef_browser_t *b, double part) { push(EV_PROGRESS, tab_of(b), (uint32_t)(part * 100), nil); REL(b); }
+static void CEF_CALLBACK on_status(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *text) { push(EV_LINK, tab_of(b), 0, str(text)); REL(b); }
 static void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code,
                                   const cef_string_t *text, const cef_string_t *url) {
     if (f->is_main(f) && code != ERR_ABORTED) {
@@ -101,7 +117,7 @@ static int CEF_CALLBACK on_download(cef_download_handler_t *s, cef_browser_t *b,
 
 // ---- Handlers
 
-static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full};
+static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full, .on_loading_progress_change = on_progress, .on_status_message = on_status};
 static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loading, .on_load_error = on_error};
 static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_before_popup = on_popup, .on_after_created = on_created, .do_close = on_do_close, .on_before_close = on_closed};
 static cef_download_handler_t g_down = {.base = BASE(cef_download_handler_t), .can_download = can_download, .on_before_download = on_download};
@@ -109,11 +125,11 @@ static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return
 static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
 static cef_download_handler_t *CEF_CALLBACK get_down(cef_client_t *s) { return &g_down; }
-static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down};
+static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find};
 
 // ---- Called from Blood
 
-static cef_browser_host_t *host_of(uint64_t tab) { cef_browser_t *b = g_pages[@(tab)].browser; return b ? b->get_host(b) : NULL; }
+cef_browser_host_t *host_of(uint64_t tab) { cef_browser_t *b = g_pages[@(tab)].browser; return b ? b->get_host(b) : NULL; }
 
 /// Gives the keyboard to the page on screen, or to the Blood UI.
 void vein_focus(int32_t page) {
@@ -181,12 +197,13 @@ void vein_drop(uint64_t tab) {
     REL(h);
 }
 
-/// 0 = back, 1 = forward, 2 = reload.
+/// 0 = back, 1 = forward, 2 = reload, 3 = reload without the cache, 4 = stop.
 void vein_nav(uint64_t tab, uint32_t what) {
     POOL;
     cef_browser_t *b = g_pages[@(tab)].browser;
     if (!b) return;
-    if (what == 0) b->go_back(b); else if (what == 1) b->go_forward(b); else b->reload(b);
+    void (CEF_CALLBACK *const f[])(cef_browser_t *) = {b->go_back, b->go_forward, b->reload, b->reload_ignore_cache, b->stop_load};
+    if (what < 5) f[what](b);
 }
 
 void drop_all(void) { for (NSNumber *k in g_pages.allKeys) vein_drop(k.unsignedLongLongValue); }

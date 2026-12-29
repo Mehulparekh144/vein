@@ -17,6 +17,11 @@ pub extern service Web {
     fn focus(page: i32) = "vein_focus";
     fn layout(left: f32) = "vein_layout";
     fn chords(list: [u8]) = "vein_chords";
+    fn find(tab: u64, text: [u8], forward: i32, next: i32) = "vein_find";
+    fn find_stop(tab: u64) = "vein_find_stop";
+    fn zoom(tab: u64, what: u32) = "vein_zoom";
+    fn print(tab: u64) = "vein_print";
+    fn devtools(tab: u64) = "vein_devtools";
     fn copy(text: [u8]) = "vein_copy";
     fn edit(path: [u8]) = "vein_edit";
     fn stop() = "vein_stop";
@@ -36,6 +41,7 @@ pub struct App {
     pub side: bool = true
     /// Tabs that load now.
     pub busy: Set<u64>
+    pub live: Live
     /// The state changed after the last save.
     pub dirty: bool = false
     /// The first save error, for the sidebar.
@@ -45,6 +51,7 @@ pub struct App {
 pub enum Msg {
     Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Fold { id: u64 }, Space { id: u64 }
     Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
+    Live { msg: LiveMsg }
 }
 
 pub const SIDE_W: f32 = 248.0
@@ -105,6 +112,7 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
         .Pick { ix } => { s.pick(ix); s.enter(mut c) }
         .Enter => s.enter(mut c)
         .Dismiss => s.dismiss()
+        .Live { msg } => s.live_msg(move msg)
     }
 }
 
@@ -173,6 +181,7 @@ priv fn App.enter(mut s: App, mut c: ui.Cmds<Msg>) needs { Web } {
 priv fn App.close(mut s: App, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {
     s.b.close(id)
     let _ = s.busy.remove(id)
+    s.live.forget(id)
     s.sync()
     Web.drop(id)
     s.touch(mut c)
@@ -195,7 +204,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
             if s.b.spaces.len() > 1 {
                 s.b.remove_space(s.b.space)
                 s.sync()
-                for t in gone { Web.drop(t) }
+                for t in gone { s.live.forget(t); Web.drop(t) }
             }
         }
         .NextTab => { s.b.step(true); s.sync() }
@@ -208,6 +217,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .Forward => Web.nav(id, 1)
         .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url) }
         .EditBinds => Web.edit(s.paths.binds)
+        _ => s.run_page(a, id, mut c)
     }
     s.touch(mut c)
 }
@@ -224,6 +234,7 @@ priv fn App.drain(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Clock } 
 
 pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Clock } {
     let at = s.b.tab_ix(ev.tab)
+    if at is .Some(_) { s.live.event(ev, text) }
     match ev.kind {
         1 => if at is .Some(i) {
             if !text.is_empty() { s.b.tabs[i].title = text.clone() }
@@ -248,9 +259,12 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.touch(mut c)
         }
         4 => if Chord.parse(text) is .Some(k) { if s.binds.action(k) is .Some(a) { s.run(a, mut c) } }
-        5 => if ev.flag == 1 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
+        5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         // The page closed itself with `window.close()`.
-        6 => if at is .Some(i) { if s.b.tabs[i].place != Place.Pinned { s.b.close(ev.tab); s.sync(); s.touch(mut c) } }
+        6 => if at is .Some(i) {
+            s.live.forget(ev.tab)
+            if s.b.tabs[i].place != Place.Pinned { s.b.close(ev.tab); s.sync(); s.touch(mut c) }
+        }
         _ => {}
     }
 }
