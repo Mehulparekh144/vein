@@ -1,5 +1,5 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
-//   key cmd+t | text gh xyz | click X Y | rclick X Y | move X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
+//   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   download ID WHAT
 // `popup` calls vein_menu; write \n and \t in ROWS. No menu opens: the driver prints it and takes the row that `choose` named.
@@ -78,7 +78,7 @@ static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
                 NSColor *ink = i.enabled ? NSColor.blackColor : [NSColor colorWithWhite:.65 alpha:1];
                 NSDictionary *a = @{NSFontAttributeName: [NSFont menuFontOfSize:13], NSForegroundColorAttributeName: ink};
                 if (i.state) [@"✓" drawAtPoint:NSMakePoint(x + 10, y + 4) withAttributes:a];
-                NSImage *pic = [i.image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:ink]];
+                NSImage *pic = !i.image.template ? i.image : [i.image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:ink]];
                 NSSize s = pic.size;
                 [pic drawInRect:NSMakeRect(x + 34 - s.width / 2, y + 12 - s.height / 2, s.width, s.height)];
                 [i.title drawAtPoint:NSMakePoint(x + (pic ? 50 : 26), y + 4) withAttributes:a];
@@ -119,6 +119,14 @@ static void page_mouse(NSPoint at, int button) {
     REL(h);
 }
 
+/// The AppKit events of a mouse command.
+static NSArray<NSNumber *> *mouse_types(NSString *command) {
+    return @{@"move": @[@(NSEventTypeMouseMoved)], @"press": @[@(NSEventTypeLeftMouseDown)], @"drag": @[@(NSEventTypeLeftMouseDragged)], @"release": @[@(NSEventTypeLeftMouseUp)],
+        @"click": @[@(NSEventTypeMouseMoved), @(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp)],
+        @"rclick": @[@(NSEventTypeMouseMoved), @(NSEventTypeRightMouseDown), @(NSEventTypeRightMouseUp)],
+        @"mclick": @[@(NSEventTypeMouseMoved), @(NSEventTypeOtherMouseDown), @(NSEventTypeOtherMouseUp)]}[command];
+}
+
 static void run(NSString *line) {
     NSArray<NSString *> *w = [line componentsSeparatedByString:@" "];
     NSString *rest = line.length > w[0].length ? [line substringFromIndex:w[0].length + 1] : @"";
@@ -138,17 +146,12 @@ static void run(NSString *line) {
         key(chars[p.lastObject] ?: p.lastObject, code.unsignedShortValue, m);
     } else if ([w[0] isEqualToString:@"text"]) {
         for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0);
-    } else if ([w[0] isEqualToString:@"click"] || [w[0] isEqualToString:@"rclick"] || [w[0] isEqualToString:@"move"]) {
+    } else if (mouse_types(w[0])) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
-        NSView *hit = [g_win.contentView hitTest:at];
-        if ([hit isDescendantOf:g_host]) { page_mouse(at, [w[0] isEqualToString:@"click"] ? MBT_LEFT : [w[0] isEqualToString:@"rclick"] ? MBT_RIGHT : -1); printf("ok %s\n", line.UTF8String); fflush(stdout); return; }
-        // A window without the keyboard uses the first click to activate.
-        if (hit) class_replaceMethod(hit.class, @selector(acceptsFirstMouse:), imp_implementationWithBlock(^BOOL(id v, id e) { return YES; }), "c@:@");
-        BOOL right = [w[0] isEqualToString:@"rclick"];
-        NSEventType types[] = {NSEventTypeMouseMoved, right ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown, right ? NSEventTypeRightMouseUp : NSEventTypeLeftMouseUp};
-        for (int i = 0; i < ([w[0] isEqualToString:@"move"] ? 1 : 3); i++)
-            [NSApp postEvent:[NSEvent mouseEventWithType:types[i] location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
-                windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:i > 0 pressure:i == 1] atStart:NO];
+        if ([[g_win.contentView hitTest:at] isDescendantOf:g_host]) page_mouse(at, [w[0] isEqualToString:@"click"] ? MBT_LEFT : [w[0] isEqualToString:@"rclick"] ? MBT_RIGHT : -1);
+        else for (NSNumber *type in mouse_types(w[0]))
+            [NSApp postEvent:[NSEvent mouseEventWithType:type.unsignedIntegerValue location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:type.intValue != NSEventTypeMouseMoved pressure:0] atStart:NO];
     } else if ([w[0] isEqualToString:@"look"]) {
         vein_appearance(rest.intValue);
     } else if ([w[0] isEqualToString:@"shot"]) {
@@ -225,6 +228,17 @@ void vein_background(void) {
     swap(NSWindow.class, @selector(orderWindow:relativeTo:), ^(NSWindow *w, NSInteger how, NSInteger to) {
         if (how != NSWindowOut) w.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
         order(w, @selector(orderWindow:relativeTo:), how, to);
+    });
+    // A made event has no button number.
+    swap(NSEvent.class, @selector(buttonNumber), ^NSInteger(NSEvent *e) { return e.type == NSEventTypeOtherMouseDown || e.type == NSEventTypeOtherMouseUp ? 2 : e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeRightMouseUp; });
+    // macOS gives a mouse press only to an app that can become active, so the view gets it here.
+    void (*send)(id, SEL, NSEvent *) = (void *)class_getMethodImplementation(NSApp.class, @selector(sendEvent:));
+    swap(NSApp.class, @selector(sendEvent:), ^(id a, NSEvent *e) {
+        NSView *hit = e.window == g_win ? [g_win.contentView hitTest:e.locationInWindow] : nil;
+        if (hit && e.type == NSEventTypeLeftMouseDown) [hit mouseDown:e];
+        else if (hit && e.type == NSEventTypeRightMouseDown) [hit rightMouseDown:e];
+        else if (hit && e.type == NSEventTypeOtherMouseDown) [hit otherMouseDown:e];
+        else send(a, @selector(sendEvent:), e);
     });
     // A menu would open in front, so print it and run the picked item.
     swap(object_getClass(NSMenu.class), @selector(popUpContextMenu:withEvent:forView:), ^(id c, NSMenu *m, id e, id v) {
