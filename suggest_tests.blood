@@ -43,8 +43,22 @@ test "history merges the same page and drops the oldest" {
     visit(mut past, "https://a", "A", 2)
     visit(mut past, "chrome://version", "v", 3)
     assert past.len() == 1 && past[0].count == 2 && past[0].title == "A"
-    for i in 0..MAX_VISITS { visit(mut past, "https://p/$i", "p", 10 + i) }
+    for i in 0..MAX_VISITS { visit(mut past, "https://p$i.b/", "p", 10 + i) }
     assert past.len() == MAX_VISITS && past[0].url != "https://a"
+}
+
+test "one site cannot remove the history of the others" {
+    let past: Vec<Visit> = []
+    visit(mut past, "https://bank.example/", "Bank", 1)
+    for i in 0..MAX_VISITS + 50 { visit(mut past, "https://flood.example/$i", "f", 10 + i) }
+    assert past.len() == MAX_VISITS && past[0].url == "https://bank.example/" && past[1].url == "https://flood.example/51"
+    visit(mut past, "https://a.example/${"x".repeat(3000)}", "", 9999)
+    assert past.any({ v => v.url == "https://a.example/" }) == false && past.len() == MAX_VISITS
+    // The text before `@` is a user name, not the site.
+    let b = Browser.new()
+    let _ = b.open("https://google.com@evil.example/", "Sign in")
+    let _ = b.open("https://x.example/", "X")
+    assert suggest(b, [], Binds.load(""), "google")[0].title == "Search for google"
 }
 
 test "a normal space does not find private tabs" {

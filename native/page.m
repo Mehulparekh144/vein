@@ -430,6 +430,9 @@ int32_t vein_close(uint64_t tab) {
     return g_pages[@(tab)] != nil;
 }
 
+/// Closes the private windows that pages opened. Their tabs are gone already.
+void vein_end_private(void) { POOL; for (Page *p in g_popups.allValues) if (is_private(p.browser)) discard(p); }
+
 void vein_drop(uint64_t tab) { POOL; discard(g_pages[@(tab)]); }
 
 /// The page of a new tab is only a file, so the tab goes away.

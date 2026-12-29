@@ -22,6 +22,8 @@ static int g_pipe[2] = {-1, -1};
 static __typeof__(&cef_initialize) p_initialize;
 static __typeof__(&cef_shutdown) p_shutdown;
 static __typeof__(&cef_do_message_loop_work) p_work;
+static __typeof__(&cef_request_context_get_global_context) p_global;
+static __typeof__(&cef_value_create) p_value;
 __typeof__(&cef_browser_host_create_browser_sync) p_create;
 __typeof__(&cef_request_context_create_context) p_context;
 __typeof__(&cef_string_userfree_utf16_free) p_free;
@@ -124,12 +126,36 @@ static int CEF_CALLBACK on_second(cef_browser_process_handler_t *s, cef_command_
     return 1;
 }
 static cef_browser_process_handler_t g_proc = {.base = BASE(cef_browser_process_handler_t), .on_schedule_message_pump_work = on_schedule, .on_already_running_app_relaunch = on_second};
+/// Services that send the names of form fields, the time or an account check to Google. Vein has no use for them.
+static NSString *const QUIET = @"AutofillServerCommunication,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,NetworkTimeServiceQuerying";
+
 static void CEF_CALLBACK on_arguments(cef_app_t *s, const cef_string_t *process, cef_command_line_t *line) {
     // Else Chromium wants to ask for passwords in a window of its own, which Vein does not have. See sheet.m.
     NSData *d = utf16(@"disable-chrome-login-prompt");
     cef_string_t name = cstr(d);
     line->append_switch(line, &name);
+    d = utf16(@"disable-features");
+    name = cstr(d);
+    // CEF turns off some features too.
+    NSString *more = take(line->get_switch_value(line, &name));
+    NSData *all = utf16(more.length ? [NSString stringWithFormat:@"%@,%@", more, QUIET] : QUIET);
+    cef_string_t value = cstr(all);
+    line->append_switch_with_value(line, &name, &value);
     REL(line);
+}
+
+/// Chromium keeps what the user types in forms, and asks Google about passwords. Vein has no window for either.
+static void quiet_forms(void) {
+    cef_request_context_t *c = p_global();
+    for (NSString *what in @[@"autofill.profile_enabled", @"autofill.credit_card_enabled", @"credentials_enable_service", @"profile.password_manager_leak_detection"]) {
+        cef_value_t *no = p_value();
+        no->set_bool(no, 0);
+        NSData *d = utf16(what);
+        cef_string_t name = cstr(d), why = {0};
+        if (!c->base.set_preference(&c->base, &name, no, &why)) fprintf(stderr, "vein: %s: %s\n", what.UTF8String, str(&why).UTF8String);
+        if (why.dtor) why.dtor(why.str);
+    }
+    REL(&c->base);
 }
 static cef_browser_process_handler_t *CEF_CALLBACK get_proc(cef_app_t *s) { return &g_proc; }
 static cef_app_t g_app = {.base = BASE(cef_app_t), .get_browser_process_handler = get_proc, .on_before_command_line_processing = on_arguments};
@@ -151,9 +177,11 @@ int32_t vein_init(void) {
     p_work = dlsym(lib, "cef_do_message_loop_work");
     p_create = dlsym(lib, "cef_browser_host_create_browser_sync");
     p_context = dlsym(lib, "cef_request_context_create_context");
+    p_global = dlsym(lib, "cef_request_context_get_global_context");
+    p_value = dlsym(lib, "cef_value_create");
     p_free = dlsym(lib, "cef_string_userfree_utf16_free");
     p_list_value = dlsym(lib, "cef_string_list_value");
-    if (!hash || !p_initialize || !p_shutdown || !p_work || !p_create || !p_context || !p_free || !p_list_value) return -1;
+    if (!hash || !p_initialize || !p_shutdown || !p_work || !p_create || !p_context || !p_global || !p_value || !p_free || !p_list_value) return -1;
     if (strcmp(hash(CEF_API_VERSION, 0), CEF_API_HASH_PLATFORM) != 0) { fprintf(stderr, "vein: wrong CEF version\n"); return -1; }
 
     [VeinApp sharedApplication];
@@ -182,6 +210,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     s.keychain_account_name = cstr(who);
     cef_main_args_t args = {*_NSGetArgc(), *_NSGetArgv()};
     if (!p_initialize(&args, &s, &g_app, NULL)) return 0;
+    quiet_forms();
 
     g_host = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
     g_host.wantsLayer = YES;
@@ -230,16 +259,33 @@ void vein_edit(const uint8_t *p, size_t n) {
                                      configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
 }
 
-/// Closes all pages, then Chromium. Cookies reach the disk only when this finishes.
-void vein_stop(void) {
+/// Asks, then quits: the files of the pages can go only when Chromium does not use them. `vein_stop` tells the answer.
+static bool g_clear;
+void vein_clear(void) {
     POOL;
-    if (!g_ready) return;
+    NSAlert *a = [NSAlert new];
+    a.messageText = @"Clear all browsing data?";
+    a.informativeText = @"Vein removes the history, cookies, saved page data and permission answers. Sites sign you out.\n\nYour tabs, spaces, Quick Words and settings stay.";
+    [a addButtonWithTitle:@"Clear and Quit"].hasDestructiveAction = YES;
+    a.buttons[0].keyEquivalent = @""; // Return must not start this.
+    [a addButtonWithTitle:@"Cancel"].keyEquivalent = @"\e";
+    [a beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) {
+        if (!(g_clear = r == NSAlertFirstButtonReturn)) return;
+        dispatch_async(dispatch_get_main_queue(), ^{ [NSApp terminate:nil]; });
+    }];
+}
+
+/// Closes all pages, then Chromium. Cookies reach the disk only when this finishes. 1 = the user wants to clear the data.
+int32_t vein_stop(void) {
+    POOL;
+    if (!g_ready) return 0;
     drop_all();
     NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:3];
     while (g_live > 0 && limit.timeIntervalSinceNow > 0) {
         @autoreleasepool { [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.005]]; pump(); }
     }
     g_quit = true;
-    if (g_live > 0) { fprintf(stderr, "vein: %d pages did not close\n", g_live); return; }
+    if (g_live > 0) { fprintf(stderr, "vein: %d pages did not close\n", g_live); return g_clear; }
     p_shutdown();
+    return g_clear;
 }

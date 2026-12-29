@@ -65,7 +65,7 @@ static void CEF_CALLBACK on_updated(cef_download_handler_t *s, cef_browser_t *b,
         REL(d.control);
         d.control = cb;
         int state = i->is_complete(i) ? 2 : i->is_canceled(i) ? 3 : i->is_interrupted(i) ? 4 : i->is_paused(i) ? 1 : 0;
-        NSString *text = [NSString stringWithFormat:@"%lld\t%lld\t%@", i->get_received_bytes(i), MAX(i->get_total_bytes(i), 0), d.path];
+        NSString *text = [NSString stringWithFormat:@"%lld\t%lld\t%@%s", i->get_received_bytes(i), MAX(i->get_total_bytes(i), 0), d.path, is_private(b) ? "\t1" : ""];
         NSString *now = [NSString stringWithFormat:@"%d%@", state, text];
         if (![now isEqualToString:d.last]) push(EV_DOWNLOAD, ident.unsignedLongLongValue, state, text);
         d.last = now;

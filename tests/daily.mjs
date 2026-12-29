@@ -1,8 +1,8 @@
 // Integration test of defects that a daily user found or would find. Each check starts the real Vein.app in the background.
 // Run: node tests/daily.mjs [part of a check name]
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -295,6 +295,39 @@ const checks = {
     await app.sheet(/^$/);
     assert.equal(app.state().tabs.at(-1).title, "T /call");
     await app.quit();
+  },
+
+  async "clear browsing data"() {
+    const app = await start();
+    const data = join(app.home, "Library/Application Support/Vein"), cache = join(app.home, "Library/Caches/Vein");
+    mkdirSync(cache, { recursive: true });
+    await app.open("/type");
+    await app.js("/type", `document.cookie = "a=1;max-age=9999", localStorage.x = "kept", 1`);
+    await app.open("/next");
+    await app.send("key cmd+w");
+    // Google gets no names of form fields.
+    assert.ok(spawnSync("ps", ["-Awwo", "args"], { encoding: "utf8" }).stdout.split("\n").some((l) => l.includes(app.home) && /--disable-features=\S*AutofillServerCommunication/.test(l)));
+    const ask = async () => { await app.send("menu Vein/Clear Browsing Data…"); await app.sheet(/Clear all browsing data\?/); };
+    await ask();
+    await app.send("key return");
+    await app.sheet(/Clear all/);
+    await app.send("key escape");
+    await app.sheet(/^$/);
+    await ask();
+    await app.send("button Clear and Quit");
+    // The app cannot end while its test driver waits for a command.
+    app.p.stdin.end();
+    assert.equal(await Promise.race([app.done, sleep(8000)]), 0);
+    for (const p of [join(data, "Chromium"), join(data, "Icons"), cache]) assert.ok(!existsSync(p), `${p} stays`);
+    assert.equal(readFileSync(join(data, "history.json"), "utf8"), "[]");
+    assert.deepEqual([app.state().tabs.map((t) => t.url), app.state().closed], [[site + "/type"], []]);
+
+    const again = await start(app.home);
+    await until("the tab is back", async () => (await again.paths()).join() === "/type");
+    await until("a page without its data", async () => (await again.js("/type", "document.cookie + localStorage.x")) === "undefined");
+    await again.quit();
+    const rules = JSON.parse(readFileSync(join(data, "Chromium/Default/Preferences"), "utf8"));
+    assert.deepEqual([rules.autofill.profile_enabled, rules.autofill.credit_card_enabled, rules.credentials_enable_service, rules.profile.password_manager_leak_detection], [false, false, false, false]);
   },
 
   async "two copies"() {

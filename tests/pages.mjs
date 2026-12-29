@@ -538,6 +538,15 @@ const checks = {
     assert.equal(spawnSync("grep", ["-rqa", "hush", home]).status, 1, "a private page left something on the disk");
   },
 
+  async "trust: the private space closes its windows"() {
+    await send("key cmd+shift+n");
+    await open("/secret");
+    await js("/secret", `window.open("/secret2", "x", "width=300,height=300"); 0`);
+    await event(1, 0, 0, "T /secret2");
+    await send("menu Spaces/Delete Space");
+    await until("closed", async () => !(await targets()).some((t) => t.url.includes("/secret")));
+  },
+
   async "mute, picture in picture, another browser"() {
     const id = await open("/video");
     await send("menu View/Mute or Unmute Tab");

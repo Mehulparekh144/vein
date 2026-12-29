@@ -28,7 +28,7 @@ pub struct Find { pub tab: u64 = 0, pub field: ui.TextField, pub active: u32 = 0
 pub enum DownloadState { Running, Paused, Done, Cancelled, Failed }
 
 /// `total` is 0 when the site does not tell it.
-pub struct Download { pub id: u64, pub name: str, pub path: str, pub got: u64 = 0, pub total: u64 = 0, pub state: DownloadState = .Running }
+pub struct Download { pub id: u64, pub name: str, pub path: str, pub got: u64 = 0, pub total: u64 = 0, pub state: DownloadState = .Running, pub private: bool = false }
 
 /// The order is the number that `Web.download` takes.
 @derive(Copy, Eq, Show)
@@ -79,13 +79,13 @@ pub fn Live.event(mut l: Live, ev: WebEvent, text: str) {
     }
 }
 
-/// Takes one download event: "received, total, path" with tab characters between them.
+/// Takes one download event: "received, total, path, private" with tab characters between them.
 pub fn Live.download(mut l: Live, ev: WebEvent, text: str) {
     let f = text.split("\t")
     if f.len() < 3 { return }
     if l.downloads.find_index({ d => d.id == ev.tab }) is .None {
         let name = f[2].split("/")
-        l.downloads.push(Download { id: ev.tab, name: name[name.len() - 1].clone(), path: f[2].clone() })
+        l.downloads.push(Download { id: ev.tab, name: name[name.len() - 1].clone(), path: f[2].clone(), private: f.len() > 3 && f[3] == "1" })
     }
     let i = l.downloads.find_index({ d => d.id == ev.tab }) ?? return
     l.downloads[i].got = std.num.parse_u64(f[0]) ?? 0
