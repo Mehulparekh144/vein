@@ -59,6 +59,7 @@ cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);
 
 // shell.m
 void menu_bar(void);
+void window_rules(NSWindow *win, NSString *file);
 
 // drive.m
 void vein_drive(NSWindow *win, double shown);
