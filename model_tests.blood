@@ -262,6 +262,38 @@ test "state stays valid" (seed: u64, mut t: std.Tape) {
     }
 }
 
+priv fn wrong_tab(mut t: std.Tape) -> Tab {
+    let id = if t.pick(9) == 0 { 0xFFFF_FFFF_FFFF_FFFF } else { t.pick(9) }
+    Tab { id, space: t.pick(3), place: if t.pick(2) == 0 { .Loose } else { .Group { id: t.pick(9) } }, url: "", title: "" }
+}
+
+/// A person can edit the file. No tab goes away, and each rule of the model is true again.
+test "a session with wrong fields works again" (seed: u64, mut t: std.Tape) {
+    let b = Browser.new()
+    b.spaces = [Space { id: t.pick(3), name: "", active: .Some(t.pick(9)) } for _ in 0..t.pick(3)]
+    b.groups = [Group { id: t.pick(9), space: t.pick(3), name: "" } for _ in 0..t.pick(3)]
+    for _ in 0..5 { b.tabs.push(wrong_tab(mut t)) }
+    for _ in 0..3 { b.closed.push(wrong_tab(mut t)) }
+    b.next_id = if t.pick(2) == 0 { 0xFFFF_FFFF_FFFF_FFFF } else { t.pick(9) }
+    b.repair()
+    assert b.tabs.len() == 5 && b.closed.len() == 3 && b.space_ix(b.space) is .Some(_)
+    let ids = Set.new<u64>()
+    let _ = ids.insert(0)
+    for s in b.spaces { assert s.id < b.next_id && ids.insert(s.id) }
+    for g in b.groups { assert g.id < b.next_id && ids.insert(g.id) && b.space_ix(g.space) is .Some(_) }
+    for x in b.closed { assert x.id < b.next_id && ids.insert(x.id) }
+    for x in b.tabs {
+        assert x.id < b.next_id && ids.insert(x.id) && b.space_ix(x.space) is .Some(_)
+        if x.place is .Group { id } { assert b.groups[b.group_ix(id) ?? 99].space == x.space }
+    }
+    for s in b.spaces { if s.active is .Some(id) { assert b.tabs[b.tab_ix(id) ?? 99].space == s.id } }
+    // A good session stays as it is.
+    let same = b.clone()
+    b.repair()
+    assert b == same
+    let _ = b.open("new", "")
+}
+
 test "the blocker can be off for one site or for all" {
     let b = Browser.new()
     b.set_block("a.com", false)

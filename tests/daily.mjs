@@ -2,7 +2,7 @@
 // Run: node tests/daily.mjs [part of a check name]
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -11,9 +11,11 @@ const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pa
 const page = {
   "/full": `<div id="d" style="position:fixed;inset:0">video</div><input id="i"><script>keys = []; onkeydown = (e) => keys.push(e.key)</script>`,
   "/type": `<input id="i" autofocus>`,
+  "/form": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
 };
 const web = createServer((q, r) => {
   const path = q.url.split("?")[0];
+  if (path === "/file") return r.writeHead(200, { "content-disposition": `attachment; filename="${"n".repeat(300)}.txt"` }).end("data");
   r.setHeader("content-type", "text/html");
   r.end(`<!doctype html><title>T ${path}</title>${page[path] ?? `<p>${path}`}`);
 }).listen(0, "127.0.0.1");
@@ -32,7 +34,7 @@ async function until(what, f, ms = 10000) {
 }
 
 const apps = [];
-async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-"))) {
+async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = true) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
   const app = {
@@ -49,7 +51,7 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-"))) {
     async open(path) {
       const from = app.out.length;
       for (const c of ["key cmd+t", `text ${site}${path}`, "key return"]) await app.send(c);
-      return (await until(`page ${path}`, () => app.out.slice(from).match(new RegExp(`^event 1 (\\d+) 0 T ${path}$`, "m"))))[1];
+      return (await until(`page ${path}`, () => app.out.slice(from).match(new RegExp(`^event 1 (\\d+) 0 T ${path.split("?")[0]}$`, "m"))))[1];
     },
     pages: async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === "page"),
     paths: async () => (await app.pages()).map((t) => t.url.replace(site, "")).sort(),
@@ -65,6 +67,9 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-"))) {
     },
     /// Where the page is in the window, as "x y w h". The window has 1280 x 820 points.
     async place() { return (await app.send("views")).match(/^views \{\{(.*?), (.*?)\}, \{(.*?), (.*?)\}\}/m).slice(1).join(" "); },
+    /// Waits until the text of the sheet on the window fits. No sheet = no text.
+    sheet: (re) => until(`sheet ${re}`, async () => re.test((await app.send("sheet")).match(/^sheet(.*)$/m)[1])),
+    state: () => JSON.parse(readFileSync(join(home, "Library/Application Support/Vein/session.json"), "utf8")),
     async quit() {
       p.stdin.write("quit\n");
       assert.equal(await Promise.race([app.done, sleep(8000)]), 0);
@@ -75,7 +80,7 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-"))) {
   p.stdout.on("data", (d) => (app.out += d));
   p.stderr.on("data", (d) => (app.err += d));
   apps.push(app);
-  await until("start", () => /^ready/m.test(app.out), 20000);
+  if (ready) await until("start", () => /^ready/m.test(app.out), 20000);
   return app;
 }
 
@@ -134,6 +139,112 @@ const checks = {
     assert.equal(await app.place(), SMALL);
     await app.send("text abc");
     await until("text in the page", async () => (await app.js("/type", "i.value")) === "abc");
+    await app.quit();
+  },
+
+  async "changes in a form"() {
+    const app = await start();
+    await app.open("/type");
+    await app.open("/form");
+    // Chromium asks only about a page that the user worked in.
+    const change = () => app.js("/form", `i.select(), document.execCommand("insertText", false, "text"), i.value`);
+    assert.equal(await change(), "text");
+    await app.send("key cmd+w");
+    await app.sheet(/Leave this page\?/);
+    await app.send("key escape");
+    await app.sheet(/^$/);
+    assert.equal(await app.js("/form", "i.value"), "text", "the user stays");
+    await app.send("key cmd+w");
+    await app.sheet(/Leave this page\?/);
+    await app.send("key return");
+    await until("form closed", async () => (await app.paths()).join() === "/type");
+    await until("form saved as closed", () => app.state().tabs.length === 1 && app.state().closed.length === 1);
+    await app.send("text abc");
+    await until("text in the next tab", async () => (await app.js("/type", "i.value")) === "abc");
+
+    // A page that hangs cannot answer.
+    await app.open("/form?2");
+    await app.js("/form?2", `i.focus(), setTimeout(() => { for (;;); }), 1`);
+    await app.send("key cmd+w");
+    await until("hung page closed", async () => (await app.paths()).join() === "/type", 5000);
+
+    // A pinned tab keeps its row, and the next tab shows.
+    await app.open("/form?3");
+    await app.js("/form?3", `i.select(), document.execCommand("insertText", false, "text")`);
+    await app.send("menu Window/Pin or Unpin Tab");
+    await app.send("key cmd+w");
+    await app.sheet(/Leave this page\?/);
+    await app.send("key return");
+    await until("pinned page closed", async () => (await app.paths()).join() === "/type");
+    await until("pinned row", () => app.state().tabs.length === 2 && app.state().tabs.find((t) => t.id === app.state().spaces[0].active).url.endsWith("/type"));
+    await app.quit();
+  },
+
+  async "quit with a popup"() {
+    const app = await start();
+    await app.open("/type");
+    await app.js("/type", `document.cookie = "who=me; max-age=9999"; window.open("/form", "x", "width=300,height=300") && 1`);
+    await until("popup", async () => (await app.paths()).includes("/form"));
+    await app.js("/form", `i.select(), document.execCommand("insertText", false, "text")`);
+    await app.quit();
+    const next = await start(app.home);
+    await next.open("/type?2");
+    assert.equal(await next.js("/type?2", "document.cookie"), "who=me", "the cookies are on the disk");
+    await next.quit();
+  },
+
+  async "quit while a page asks"() {
+    const app = await start();
+    await app.open("/type");
+    app.js("/type", `confirm("one") || confirm("two")`).catch(() => {});
+    await app.sheet(/one/);
+    await app.quit();
+    const next = await start(app.home);
+    await next.open("/form");
+    await next.js("/form", `i.select(), document.execCommand("insertText", false, "text")`);
+    await next.send("key cmd+w");
+    await next.sheet(/Leave this page\?/);
+    await next.quit();
+  },
+
+  async "two copies"() {
+    const app = await start();
+    await app.open("/type");
+    const second = await start(app.home, false);
+    assert.equal(await second.done, 1);
+    await sleep(1500);
+    assert.deepEqual((await app.send("windows")).match(/^window .*/gm).map((w) => w.replace(/.*\d /, "")), ["NSWindow Vein"]);
+    assert.deepEqual(await app.paths(), ["/type"]);
+    await app.quit();
+  },
+
+  async "a session with wrong fields"() {
+    const home = mkdtempSync(join(tmpdir(), "vein-daily-"));
+    const file = join(home, "Library/Application Support/Vein/session.json");
+    const tab = (id, space, place, path) => ({ id, space, place, url: site + path, title: path });
+    mkdirSync(join(file, ".."), { recursive: true });
+    // The active tab, a space and a group do not exist, two tabs have one id, and the next id is not free.
+    writeFileSync(file, JSON.stringify({ spaces: [{ id: 1, name: "Home", active: 77, hue: 0, icon: "house.fill" }], groups: [], space: 8, next_id: 5, closed: [],
+      tabs: [tab(5, 9, "Loose", "/type"), tab(6, 1, { Group: { id: 44 } }, "/a"), tab(6, 1, "Loose", "/b")] }));
+    const app = await start(home);
+    await app.open("/c");
+    await until("saved", () => app.state().tabs.length === 4);
+    const { spaces, tabs } = app.state();
+    assert.deepEqual(tabs.map((t) => [t.url.replace(site, ""), t.space, t.place]), ["/type", "/a", "/b", "/c"].map((u) => [u, spaces[0].id, "Loose"]));
+    assert.equal(new Set(tabs.map((t) => t.id)).size, 4);
+    assert.equal(spaces[0].active, tabs[3].id);
+    await app.quit();
+  },
+
+  async "a file with a long name"() {
+    const app = await start();
+    for (const n of [1, 2]) {
+      for (const c of ["key cmd+t", `text ${site}/file`, "key return"]) await app.send(c);
+      await until("download", () => app.out.match(/^event 25 \d+ 2 .*/gm)?.length === n);
+    }
+    const files = readdirSync(join(app.home, "Downloads"));
+    assert.equal(files.length, 2);
+    for (const f of files) assert.match(f, /^n{100,}( 2)?\.txt$/);
     await app.quit();
   },
 };
