@@ -82,18 +82,18 @@ pub fn App.take_chrome(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs 
 
 /// The file that all browsers read and write for bookmarks. A space is a folder, and a group is a folder in it. Private tabs stay out.
 pub fn Browser.bookmarks(b: Browser) -> str {
-    let b = b.saved()
+    let kept = b.saved()
     let out: Vec<str> = ["<!DOCTYPE NETSCAPE-Bookmark-file-1>", "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">", "<TITLE>Vein</TITLE>", "<H1>Vein</H1>", "<DL><p>"]
-    for s in b.spaces {
+    for s in kept.spaces {
         out.push("<DT><H3>${plain(s.name)}</H3>\n<DL><p>")
-        for t in b.tabs { if t.space == s.id && t.place is .Pinned { out.push(anchor(t)) } }
-        for g in b.groups {
+        for t in kept.tabs { if t.space == s.id && t.place is .Pinned { out.push(anchor(t)) } }
+        for g in kept.groups {
             if g.space != s.id { continue }
             out.push("<DT><H3>${plain(g.name)}</H3>\n<DL><p>")
-            for t in b.tabs { if t.place == (Place.Group { id: g.id }) { out.push(anchor(t)) } }
+            for t in kept.tabs { if t.place == (Place.Group { id: g.id }) { out.push(anchor(t)) } }
             out.push("</DL><p>")
         }
-        for t in b.tabs { if t.space == s.id && t.place is .Loose { out.push(anchor(t)) } }
+        for t in kept.tabs { if t.space == s.id && t.place is .Loose { out.push(anchor(t)) } }
         out.push("</DL><p>")
     }
     out.push("</DL><p>\n")

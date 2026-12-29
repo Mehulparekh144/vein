@@ -161,12 +161,12 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .DeleteSpace { space } => s.delete_space(space)
         .Profile { space, profile } => s.use_profile(space, profile)
         .NewProfile { space } => s.ask(.Profile { space }, "", mut c)
-        .Options { ix } => { let _ = s.b.open(s.b.extensions[ix].page(s.b.extensions[ix].options), s.b.extensions[ix].name); s.sync() }
-        .Power { ix } => {
-            s.b.extensions[ix].off = !s.b.extensions[ix].off
-            Web.extension(s.b.extensions[ix].profile, "${s.b.extensions[ix].id}\t", if s.b.extensions[ix].off { 0 } else { 1 })
+        .Options { ix: at } => { let _ = s.b.open(s.b.extensions[at].page(s.b.extensions[at].options), s.b.extensions[at].name); s.sync() }
+        .Power { ix: at } => {
+            s.b.extensions[at].off = !s.b.extensions[at].off
+            Web.extension(s.b.extensions[at].profile, "${s.b.extensions[at].id}\t", if s.b.extensions[at].off { 0 } else { 1 })
         }
-        .Uninstall { ix } => Web.extension(s.b.extensions[ix].profile, "${s.b.extensions[ix].id}\t${s.b.extensions[ix].name}", 2)
+        .Uninstall { ix: at } => Web.extension(s.b.extensions[at].profile, "${s.b.extensions[at].id}\t${s.b.extensions[at].name}", 2)
         .DeleteProfile { profile } => Web.sure(profile, "Delete the profile “${s.b.profile_name(profile)}”?\tVein removes its history, cookies and saved page data. Sites sign you out.\n\nIts spaces and tabs stay, and use the profile “Personal”.\tDelete")
     }
     s.touch(mut c)

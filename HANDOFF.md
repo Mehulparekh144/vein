@@ -4,12 +4,17 @@ Last updated: 2026-12-29
 
 ## State
 
-Vein is a finished macOS browser: Blood UI, Chromium 158 pages. All work is in the private GitHub repository `Mehulparekh144/vein`, branch `main`, as small PRs with before and after pictures.
+Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `tools/cef.pin`). All work is in the private GitHub repository `Mehulparekh144/vein`, branch `main`, as small PRs with before and after pictures.
 
 - **Sidebar:** vertical tabs, groups, pinned tiles, spaces with name, color and icon, drag, right-click menus.
 - **Command bar (`⌘T`):** tabs, history, addresses, searches, quick words (`gh xyz`), commands.
 - **Pages:** find, zoom, downloads, questions for camera and other rights, HTTP sign-in, error pages, full screen, picture in picture.
 - **Private space**, ad and tracker blocker with a counter, settings, start screen.
+- **Tabs:** switcher (`ctrl+tab`), split view (`ctrl+shift+=`, or drag a tab to a half of the page), a color for each group.
+- **Profiles:** each space can have its own cookies, sign-ins and history. Right click on a space → Profile.
+- **Extensions** of the Chrome Web Store: install, buttons, popups, menu, new versions each day.
+- **Google Chrome:** import of bookmarks and history, export of the tabs as a bookmarks file.
+- **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
 - **Mac:** icon, menus, links from other apps, disk image.
 
 `PRODUCT.md` = for whom and why. `DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique.
@@ -22,7 +27,11 @@ tools/bundle.sh             # builds build/Vein.app, downloads Chromium the firs
 open build/Vein.app
 tools/bundle.sh release     # the same, and macOS can use this copy for web links
 tools/dmg.sh                # builds the release app and build/Vein.dmg. It opens no window.
+tools/update.sh             # newest stable Chromium, build, test, install in /Applications
+tools/update.sh beta        # the same, and it takes a beta too
 ```
+
+`update.sh` also installs the code of this folder when there is no newer Chromium. The old app stays in `build/Vein.old`.
 
 Quit a running Vein before a build in the same folder.
 
@@ -42,9 +51,12 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `node tests/start.mjs` | First start and private space |
 | `node tests/shell.mjs` | Menus, window, links from other apps, About |
 | `node tests/daily.mjs` | Defects that a daily user would find: full screen, close, quit, links, many tabs |
-| `node tests/speed.mjs` | Speed and memory, about one minute. Use a release build. |
+| `node tests/crx.mjs` | Files of the Chrome Web Store: signature, unpack, manifest. No window. |
+| `node tests/update.mjs` | The update script with a false server. No window. It leaves no test copy, so run `tools/bundle.sh` after it. |
+| `node tests/speed.mjs` | Speed and memory, about one minute. |
 
-`SHOTS=prefix` takes pictures, `LOOK=1` uses the light look.
+`SHOTS=prefix` takes pictures, `LOOK=1` uses the light look. `node tests/daily.mjs "extension tabs"` runs only the checks with this text in the name.
+Only a test copy (`tools/bundle.sh` without a word after it) can run the tests. A release copy does not listen to the test driver.
 
 ## Files
 
@@ -63,6 +75,9 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `menus.blood`, `context.blood` | Menu bar, right-click menus |
 | `native/app.m`, `page.m` | Chromium through the CEF C API: start, keys, pages |
 | `native/block.m`, `ask.m`, `download.m`, `sheet.m`, `fail.m`, `tools.m` | Blocker, questions, downloads, sign-in, error pages, zoom and developer tools |
+| `chrome.blood`, `native/chrome.m` | Import from Google Chrome and export to it |
+| `extensions.blood`, `native/serve.m`, `assets/helper/` | The answers for extensions that ask for tabs, and the events |
+| `native/crx.m`, `ext.m`, `popup.m`, `assets/vein-tabs.js` | File check, install and new versions, popup, the tab functions inside each extension |
 | `native/look.m`, `shell.m`, `menu.m` | Glass and site icons, menu bar and window, right-click menus |
 | `native/drive.m` | Test driver. Active only with `VEIN_TEST=1`. |
 | `tools/` | Pinned Chromium download, app bundle, icon, disk image, block lists |
@@ -81,6 +96,25 @@ User files: `~/.config/vein/binds` and `~/Library/Application Support/Vein/`.
 - The blocker is on for all sites. One click on the counter lets ads load on a site.
 - Vein does not change its user agent and does not go around checks of sites.
 - One name for each command, in the menus, the settings and the command bar. A test compares them.
+- A profile is a folder of Chromium (`Chromium/Vein-<id>`). Spaces of the same profile share cookies. The first profile, "Personal", has the data from before.
+- A tab of Vein is not a tab for Chromium's extension functions, because it is not in a window of Chrome. So Vein puts `vein-tabs.js` in front of the code of each extension, and a small helper extension brings the questions to Blood. A space = a window.
+- Extensions are folders in `Extensions/<id>`. Vein checks the signature of the store itself and shows what the extension can do. A new version that can do more asks again.
+- Chromium removes an extension without a hidden question only when the extension removes itself. See `vein_extension`.
+- Passwords and cookies of Google Chrome stay there. Vein does not read them.
+
+## Security: accepted limits
+
+A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These points stay open on purpose:
+
+- A program of the same user can change `/Applications/Vein.app`. Only a signature of an Apple developer stops that.
+- CEF does not sign its builds. The hash comes from the same server as the build. After the first check, the build trusts `vendor/cef`.
+- cmd+click sends cookies with `SameSite=Strict`, because CEF opens the page as if the user typed the address.
+- The notice "fills the screen" of a popup window shows in the main window.
+- A second bad session file replaces the first `.bad` file.
+- An exception of the blocker for `site:port` works for all ports of the site.
+- After a step back to an older Chromium, cookies can be lost.
+- A private download that still runs stays in the list after the private space closes.
+- An extension with `activeTab` gets all sites. Chrome gives it one site at the moment of a click. The question before the install says that.
 
 ## Bugs fixed. Do not bring them back.
 
@@ -97,7 +131,10 @@ User files: `~/.config/vein/binds` and `~/Library/Application Support/Vein/`.
 
 - **No H.264 and no AAC.** The free CEF build has only VP9, AV1 and Opus. Some videos, for example on X and nytimes.com, do not play. YouTube plays. A CEF build with codecs needs Xcode, about 100 GB and many hours.
 - **No Widevine.** Netflix and similar sites do not play.
-- No extensions, no password manager, no passkeys, no sync.
+- No password manager, no passkeys, no sync. An extension of a password manager can fill passwords, but none was tested.
+- **Extensions:** only Manifest V3. No numbers on the button (badge), no lines in the page menu, no shortcuts of an extension, no moving or grouping of tabs, no pictures of a tab. A tab that did not load yet is unknown to extensions.
+- No real extension of the store was installed in a test. The test has its own store with files that it signs.
+- The import from Google Chrome was tested with a folder that the test makes, not with the data of a real user.
 - Reddit refused a new, empty test profile ("blocked by network security").
 - The blocker stops only whole hosts. Requests of service workers and WebSockets pass.
 - There is no page to take back a "yes" for camera, location and similar rights.
@@ -107,8 +144,8 @@ User files: `~/.config/vein/binds` and `~/Library/Application Support/Vein/`.
 - A reopened tab has no back history. CEF has no function for it.
 - F keys, keypad Enter and `+` cannot be recorded as shortcuts. The text file can have them.
 - The first start after a build takes about 2 s. Later starts take about 0.25 s.
-- The app has an ad hoc signature and is not notarized. Another Mac blocks the first start until the user allows it. After a rebuild, macOS can ask for Keychain access.
-- Chromium needs a new CEF version often, for security. Change the version and the SHA-1 in `tools/fetch-cef.sh`.
+- The app has an ad hoc signature and is not notarized. Another Mac blocks the first start until the user allows it. After each update, macOS asks one time for Keychain access, because the signature is new. "Always Allow" ends it until the next update.
+- Chromium needs a new CEF version often, for security. Vein shows when there is one. `tools/update.sh` does all steps. Stable builds of CEF have only even numbers, so they can be weeks behind Chrome.
 - Blood is pre-alpha. Its version is pinned to 0.0.25 in `package.blood`.
 
 Not tested, because it needs a person at the Mac: motion on a real screen, sign-in with a Google account, calls with a real camera, non-US keyboards, the macOS question for the default browser, the window of the disk image in Finder.
@@ -118,4 +155,5 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 1. Use the app for a day. Write down what is missing.
 2. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
 3. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
-4. For other people: an Apple Developer signature, notarization and an update method.
+4. Extensions: install the ones that you use, and write down what does not work. The badge and the lines in the page menu are the next parts.
+5. For other people: an Apple Developer signature, notarization and an update method.

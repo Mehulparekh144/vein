@@ -191,9 +191,9 @@ const checks = {
     await event(22, id, 2, "2");
     await send("key shift+return");
     await event(22, id, 1, "2");
-    // The bar opens again with the same text.
+    // The bar opens again with the same text. Chromium 158 starts at the first result, and 160 after the selected one.
     await send("key escape", "key cmd+f");
-    await event(22, id, 1, "2");
+    await event(22, id, "[12]", "2");
     await send("key escape");
     await send("key cmd+w");
   },

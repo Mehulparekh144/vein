@@ -8,7 +8,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 
 | Topic | Decision | Why |
 |---|---|---|
-| Engine | CEF 158 (Chromium 158.0.8127.108), minimal build | A full Chromium build needs Xcode and about 100 GB of disk |
+| Engine | CEF, minimal build. The version is in `tools/cef.pin` | A full Chromium build needs Xcode and about 100 GB of disk |
 | Language | Blood 0.0.25, with Objective-C in `native/` | User request. CEF has a C API and AppKit needs Objective-C. |
 | UI | Blood `pkg/ui` (GPU). No HTML in the browser UI | No extra process for the sidebar |
 
@@ -37,6 +37,15 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 19 | Full screen | A page can fill the screen. Escape, a tab switch and a closed tab all end it. |
 | 20 | No lost data | A page with changes asks before its tab closes. Quit saves the session, also while a page asks a question or shows a popup. |
 | 21 | Links | `cmd`+click and middle click open a tab in the background. A script can use the tab that it opens. A mail or call link asks before another app opens. |
+| 22 | Tab switcher | `ctrl+tab` goes through the tabs in the order of their last use. A panel shows them while the keys are down. |
+| 23 | Split view | Two tabs side by side, with a line that moves. From the command bar, the menu of a tab, or a drag to a half of the page. |
+| 24 | Group colors | A new group gets a color that no other group of the space has. |
+| 25 | Quick word look | The command bar takes the icon and the colors of the site when the user types a quick word. |
+| 26 | Profiles | A space can have its own cookies, sign-ins, site data and history. |
+| 27 | Google Chrome | Import of bookmarks and history. Export of the tabs as a bookmarks file. Vein changes nothing in the data of Chrome. |
+| 28 | Extensions | Install from the Chrome Web Store after a question that says what it can do. A button, a popup and a menu for each one. The usual functions and events for tabs. New versions each day. |
+| 29 | Update | A line in the sidebar when a newer Chromium is ready. One command gets it, tests it and installs it. |
+| 30 | Clear data | One command removes history, cookies, page data, permission answers and extensions. |
 
 ## 3. Binds file
 
@@ -59,20 +68,20 @@ key cmd+t command-bar
 2. The sidebar and the command bar are native. They use no renderer process.
 3. An animation never delays typing or a tab switch.
 
-Measured on 2026-12-29 with `node tests/speed.mjs`: M4, 16 GB, release build, 100 tabs in the sidebar, 5000 history rows, local pages.
+Measured on 2026-12-29 with `node tests/speed.mjs`: M4, 16 GB, 100 tabs in the sidebar, 5000 history rows, local pages.
 
 | Metric | Target | Median (worst) |
 |---|---|---|
-| Start to window | < 300 ms | 196 (206) ms, 10 starts |
-| Start to running Chromium | < 500 ms | 247 (257) ms |
-| Start to first paint of the page | none | 329 (344) ms |
+| Start to window | < 300 ms | 196 (220) ms, 10 starts |
+| Start to running Chromium | < 500 ms | 252 (282) ms |
+| Start to first paint of the page | none | 363 (391) ms |
 | First start after a build | < 500 ms | about 2 s on 2026-12-28. **Misses the target.** |
-| `cmd+t` to the bar | < 16 ms | 15 (21) ms. **The worst case misses the target.** About 4 ms with one tab. |
-| Switch to a loaded tab, to its first frame | none | 14 (27) ms |
-| Switch to a different space, to the first frame | none | 13 (24) ms |
+| `cmd+t` to the bar | < 16 ms | 15 (17) ms. **The worst case misses the target.** About 4 ms with one tab. |
+| Switch to a loaded tab, to its first frame | none | 10 (18) ms |
+| Switch to a different space, to the first frame | none | 10 (18) ms |
 | Suggestions for one key press, 200 tabs, 5000 history rows | < 2 ms | 0.3 to 0.8 ms mean, 1.98 ms worst, on 2026-12-28 |
-| Memory with 1, 10, 20 loaded tabs | none | 377, 783, 1117 MB |
-| CPU at rest with 10 loaded tabs | none | 2.0 % of one core |
+| Memory with 1, 10, 20 loaded tabs | none | 376, 780, 1123 MB |
+| CPU at rest with 10 loaded tabs | none | 2.8 % of one core |
 
 The test window is behind the desktop picture. The speed of the motion on a real screen is not measured.
 
@@ -80,4 +89,4 @@ The test window is behind the desktop picture. The speed of the motion on a real
 
 - **No H.264 or AAC.** The free CEF build has only VP9, AV1 and Opus. Sites that send only MP4 video do not play. YouTube plays. A custom CEF build would fix this.
 - **No Widevine.** Netflix and similar sites do not play.
-- No Chrome extensions, no passkeys, no sync. The app has no Apple Developer signature, so macOS shows a warning on a different Mac.
+- No passkeys, no sync. Extensions have limits, see "Known issues" in `HANDOFF.md`. The app has no Apple Developer signature, so macOS shows a warning on a different Mac.

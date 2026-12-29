@@ -6,7 +6,7 @@ namespace vein
 priv struct Wish { what: str, tab: u64 = 0, url: str = "", back: bool = false }
 
 /// A space is a window for an extension.
-@derive(std.Json)
+@derive(std.Json, Copy)
 pub struct ShownTab { pub tab: u64, pub window: u64, pub index: u64, pub active: bool, pub pinned: bool }
 
 /// `now` = the space that the profile used last. `made` = the new tab, 0 = none.
