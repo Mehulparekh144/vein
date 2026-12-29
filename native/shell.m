@@ -1,5 +1,6 @@
-// The parts of a Mac app around the window: context menus, the menu bar and the Dock menu.
+// The parts of a Mac app around the window: context menus, the menu bar, the Dock menu, links from other apps and the place of the window.
 #import "vein.h"
+#include <objc/runtime.h>
 
 @interface MenuPick : NSObject
 @end
@@ -9,7 +10,7 @@
 
 /// Shows a menu. One line for each row: title, SF Symbol name and flags, with a tab character between them.
 /// Line `-` = separator. A line that starts with `>` goes in the submenu of the row above it.
-/// Flags: d = disabled, c = checked. x and y are points from the top left of the window. x below 0 = at the mouse.
+/// Flags: d = disabled, c = checked. A fourth field is the color of the symbol as a decimal number. x and y are points from the top left of the window. x below 0 = at the mouse.
 /// Sends EV_PICK with `id` and the index of the chosen line, or UINT32_MAX when the user chose nothing.
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y) {
     POOL;
@@ -34,6 +35,12 @@ void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y) {
         item.tag = ix;
         item.representedObject = @(id);
         if (f.count > 1 && f[1].length) item.image = [NSImage imageWithSystemSymbolName:f[1] accessibilityDescription:nil];
+        if (f.count > 3) {
+            int rgb = f[3].intValue;
+            NSColor *color = [NSColor colorWithSRGBRed:(rgb >> 16 & 255) / 255.0 green:(rgb >> 8 & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
+            item.image = [item.image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[color]]];
+            item.image.template = NO;
+        }
         if (f.count > 2) { item.enabled = ![f[2] containsString:@"d"]; item.state = [f[2] containsString:@"c"]; }
     }
     // A run loop block, not the main queue: Chromium works on the main queue and must go on while the menu is open.
@@ -41,6 +48,9 @@ void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y) {
         NSView *v = x < 0 ? nil : g_host.window.contentView;
         NSPoint at = v ? NSMakePoint(x, v.bounds.size.height - y) : NSEvent.mouseLocation;
         if (![menu popUpMenuPositioningItem:nil atLocation:at inView:v]) push(EV_PICK, id, UINT32_MAX, nil);
+        // The menu took the release of the right button, and the Blood UI still waits for it.
+        [NSApp postEvent:[NSEvent mouseEventWithType:NSEventTypeRightMouseUp location:g_host.window.mouseLocationOutsideOfEventStream modifierFlags:0
+            timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:g_host.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0] atStart:NO];
     }];
 }
 
@@ -59,13 +69,35 @@ static NSMenu *g_dock;
 
 - (BOOL)in_popup { return NSApp.keyWindow && NSApp.keyWindow != g_host.window; }
 // A sign-in popup or the developer tools have the keyboard: only Close Tab works, and it closes that window.
-- (BOOL)validateMenuItem:(NSMenuItem *)item { return item.action != @selector(run:) || !self.in_popup || [item.representedObject isEqual:@"close-tab"]; }
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    if (item.action == @selector(setDefaultBrowser:)) {
+        // Only a release build asks macOS for web links. See tools/bundle.sh.
+        NSURL *now = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:[NSURL URLWithString:@"https://example.com"]];
+        return NSBundle.mainBundle.infoDictionary[@"CFBundleURLTypes"] && ![now.path isEqual:NSBundle.mainBundle.bundlePath];
+    }
+    return item.action != @selector(run:) || !self.in_popup || [item.representedObject isEqual:@"close-tab"];
+}
 - (void)run:(NSMenuItem *)item {
     if (self.in_popup) { [NSApp.keyWindow performClose:nil]; return; }
     // The Dock menu does not activate the app.
     [NSApp activate];
     [g_host.window makeKeyAndOrderFront:nil];
     push(EV_ACTION, 0, 0, item.representedObject);
+}
+
+/// macOS asks the user, and changes the setting only after a yes.
+- (void)setDefaultBrowser:(id)sender {
+    NSURL *me = NSBundle.mainBundle.bundleURL;
+    [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:me toOpenURLsWithScheme:@"http" completionHandler:^(NSError *no) {
+        if (!no) [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:me toOpenURLsWithScheme:@"https" completionHandler:nil];
+    }];
+}
+
+/// Links and files from other apps. They can arrive before Chromium runs: the event queue keeps them.
+- (void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls {
+    // Any app can send any address, for example javascript:.
+    for (NSURL *u in urls) if ([@[@"http", @"https", @"file"] containsObject:u.scheme.lowercaseString]) push(EV_URL, 0, 0, u.absoluteString);
+    if (g_host && !g_host.window.visible) [g_host.window makeKeyAndOrderFront:nil];
 }
 @end
 
@@ -121,4 +153,42 @@ void vein_menubar(const uint8_t *p, size_t n) {
     g_rows = rows;
     // The Blood UI makes its own menu bar with the first window, so `vein_start` calls this again.
     if (g_ready) menu_bar();
+}
+
+// ---- The window
+
+static void save_frame(NSWindow *win, NSString *file) {
+    if (win.styleMask & NSWindowStyleMaskFullScreen) return;
+    NSRect r = win.frame;
+    [[NSString stringWithFormat:@"{\"x\":%.0f,\"y\":%.0f,\"w\":%.0f,\"h\":%.0f}", r.origin.x, r.origin.y, r.size.width, r.size.height]
+        writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
+
+/// Saves the place of the window. A closed window is only hidden: its pages go on, and a click on the Dock icon shows it again.
+void window_rules(NSWindow *win, NSString *file) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (NSString *name in @[NSWindowDidResignKeyNotification, NSWindowWillCloseNotification])
+        [center addObserverForName:name object:win queue:nil usingBlock:^(NSNotification *n) { save_frame(win, file); }];
+
+    // A window without its space would leave an empty full screen space.
+    __block bool leave;
+    [center addObserverForName:NSWindowDidExitFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) {
+        if (leave) [win orderOut:nil];
+        leave = false;
+    }];
+    // The Blood UI reads a close request as the end of the app. That is right for Quit only.
+    class_replaceMethod(object_getClass(win.delegate), @selector(windowShouldClose:), imp_implementationWithBlock(^BOOL(id me, NSWindow *w) {
+        leave = (win.styleMask & NSWindowStyleMaskFullScreen) != 0;
+        if (leave) [win toggleFullScreen:nil]; else [win orderOut:nil];
+        return NO;
+    }), "c@:@");
+    class_replaceMethod(object_getClass(NSApp.delegate), @selector(applicationShouldHandleReopen:hasVisibleWindows:), imp_implementationWithBlock(^BOOL(id me, NSApplication *a, BOOL any) {
+        if (!win.visible && !win.miniaturized) [win makeKeyAndOrderFront:nil];
+        return YES;
+    }), "c@:@c");
+
+    // The place can come from a larger screen.
+    NSRect room = win.screen.visibleFrame, r = win.frame;
+    if (win.screen && (r.size.width > room.size.width || r.size.height > room.size.height))
+        [win setFrame:(NSRect){room.origin, {MIN(r.size.width, room.size.width), MIN(r.size.height, room.size.height)}} display:YES];
 }

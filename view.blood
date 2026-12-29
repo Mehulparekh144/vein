@@ -48,6 +48,8 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
                 v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v => if s.b.active() is .None { empty(l, mut v) } }
             }
         }
+        held(s, l, mut v)
+        over_page(s, l, mut v)
         if s.bar is .Some(bar) { command_bar(s, bar, l, mut v) }
     }
 }

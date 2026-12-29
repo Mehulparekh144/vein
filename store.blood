@@ -3,6 +3,10 @@ namespace vein
 
 pub struct Paths { pub session: str, pub history: str, pub binds: str }
 
+/// The place of the window on the screen, from the bottom left. `native/shell.m` writes it.
+@derive(Copy, std.Json)
+pub struct Frame { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+
 pub fn Paths.of_home(home: str) -> Paths {
     let data = "$home/Library/Application Support/Vein"
     Paths { session: "$data/session.json", history: "$data/history.json", binds: "$home/.config/vein/binds" }
