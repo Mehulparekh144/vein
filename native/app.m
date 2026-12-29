@@ -114,7 +114,14 @@ static void CEF_CALLBACK on_schedule(cef_browser_process_handler_t *s, int64_t m
         if (turn == g_turn) on_schedule(NULL, 33);
     });
 }
-static cef_browser_process_handler_t g_proc = {.base = BASE(cef_browser_process_handler_t), .on_schedule_message_pump_work = on_schedule};
+/// A second copy of Vein with the same profile stops at its start. Without this, Chromium opens a window of its own here.
+static int CEF_CALLBACK on_second(cef_browser_process_handler_t *s, cef_command_line_t *line, const cef_string_t *dir) {
+    REL(line);
+    [NSApp activate];
+    [g_host.window makeKeyAndOrderFront:nil];
+    return 1;
+}
+static cef_browser_process_handler_t g_proc = {.base = BASE(cef_browser_process_handler_t), .on_schedule_message_pump_work = on_schedule, .on_already_running_app_relaunch = on_second};
 static void CEF_CALLBACK on_arguments(cef_app_t *s, const cef_string_t *process, cef_command_line_t *line) {
     // Else Chromium wants to ask for passwords in a window of its own, which Vein does not have. See sheet.m.
     NSData *d = utf16(@"disable-chrome-login-prompt");

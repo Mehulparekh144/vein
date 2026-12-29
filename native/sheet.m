@@ -20,6 +20,8 @@ static void show(cef_browser_t *b, NSAlert *a, NSView *first, void (^done)(bool 
     REL(h);
     if (!w) { done(false); return; }
     if (a.buttons.count > 1) a.buttons[1].keyEquivalent = @"\e";
+    // A page that asks again and again must not keep the user from "Quit".
+    a.window.preventsApplicationTerminationWhenModal = NO;
     [a layout];
     if (first) a.window.initialFirstResponder = first;
     g_sheets[@(page)] = a;
@@ -85,12 +87,9 @@ int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const ce
 
 // ---- Dialogs of JavaScript
 
-/// The tab is closed, and its page only waits for a download.
-static bool gone(cef_browser_t *b) { return !tab_of(b) && !b->is_popup(b); }
-
 static int CEF_CALLBACK on_dialog(cef_jsdialog_handler_t *s, cef_browser_t *b, const cef_string_t *origin, cef_jsdialog_type_t type,
                                   const cef_string_t *text, const cef_string_t *preset, cef_jsdialog_callback_t *cb, int *quiet) {
-    if ((*quiet = gone(b))) { REL(cb); REL(b); return 0; }
+    if ((*quiet = is_gone(b))) { REL(cb); REL(b); return 0; }
     NSAlert *a = [NSAlert new];
     a.messageText = [([NSURL URLWithString:str(origin)].host ?: @"This page") stringByAppendingString:@" says"];
     a.informativeText = cut(str(text), 1000);
@@ -111,11 +110,16 @@ static int CEF_CALLBACK on_dialog(cef_jsdialog_handler_t *s, cef_browser_t *b, c
 
 static int CEF_CALLBACK on_leave(cef_jsdialog_handler_t *s, cef_browser_t *b, const cef_string_t *text, int reload, cef_jsdialog_callback_t *cb) {
     void (^done)(bool) = ^(bool ok) { cb->cont(cb, ok, NULL); REL(cb); };
-    if (gone(b)) done(true);
+    if (is_gone(b)) done(true);
     else {
         NSAlert *a = [NSAlert new];
         a.messageText = reload ? @"Reload this page?" : @"Leave this page?";
-        a.informativeText = @"Vein cannot save the changes that you made on it.";
+        // The page can be in a tab that is not on the screen.
+        cef_browser_host_t *h = b->get_host(b);
+        cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
+        NSString *title = e ? take(e->get_title(e)) : @"";
+        a.informativeText = [NSString stringWithFormat:@"Vein cannot save the changes that you made on %@.", title.length ? [NSString stringWithFormat:@"“%@”", cut(title, 80)] : @"it"];
+        REL(e); REL(h);
         [a addButtonWithTitle:reload ? @"Reload" : @"Leave"];
         [a addButtonWithTitle:@"Stay"];
         show(b, a, nil, done);

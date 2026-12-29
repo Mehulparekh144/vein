@@ -17,6 +17,8 @@ bool downloads_run(int page) {
     return false;
 }
 
+static NSUInteger bytes(NSString *s) { return [s lengthOfBytesUsingEncoding:NSUTF8StringEncoding]; }
+
 static NSString *free_path(NSString *name) {
     const char *home = getenv("VEIN_HOME");
     NSString *dir = home ? [@(home) stringByAppendingPathComponent:@"Downloads"]
@@ -26,10 +28,13 @@ static NSString *free_path(NSString *name) {
     // The site chooses the name. It must stay in the folder.
     name = [name.lastPathComponent stringByReplacingOccurrencesOfString:@"/" withString:@""];
     if (!name.length || [name isEqualToString:@".."] || [name isEqualToString:@"."]) name = @"download";
-    NSString *base = name.stringByDeletingPathExtension, *end = name.pathExtension.length ? [@"." stringByAppendingString:name.pathExtension] : @"";
+    NSString *end = name.pathExtension.length && bytes(name.pathExtension) < 20 ? [@"." stringByAppendingString:name.pathExtension] : @"";
+    NSString *base = [name substringToIndex:name.length - end.length];
+    // The disk takes 255 bytes, and Chromium adds ".crdownload" while the file is not complete.
+    while (bytes(base) > 200) base = [base substringToIndex:[base rangeOfComposedCharacterSequenceAtIndex:base.length - 1].location];
     NSMutableSet *taken = [NSMutableSet new];
     for (Download *d in g_downloads.allValues) if (!d.over) [taken addObject:d.path];
-    NSString *path = [dir stringByAppendingPathComponent:name];
+    NSString *path = [dir stringByAppendingPathComponent:[base stringByAppendingString:end]];
     for (int n = 2; [files fileExistsAtPath:path] || [taken containsObject:path]; n++)
         path = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %d%@", base, n, end]];
     return path;

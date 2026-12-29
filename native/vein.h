@@ -63,6 +63,7 @@ void slide(float seconds); // `layout` with motion
 void drop_all(void);
 uint64_t tab_of(cef_browser_t *b);
 bool is_private(cef_browser_t *b); // true for its popups too
+bool is_gone(cef_browser_t *b);    // The tab is closed. Its page can still wait for a download, and nobody answers its questions.
 void vein_drop(uint64_t tab);
 void load_page(cef_browser_t *b, NSString *url);
 void page_done(int ident); // closes a page that waited for its downloads
