@@ -174,8 +174,11 @@ static void swap(Class c, SEL name, id body) { method_setImplementation(class_ge
 /// Keeps a test away from the user: no Dock icon, no activation, and each window stays behind the desktop picture.
 /// The windows still act as if they have the keyboard.
 void vein_background(void) {
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    // macOS makes an app active during its start, sometimes after its last window call. A prohibited app cannot become active.
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
     swap(NSApplication.class, @selector(setActivationPolicy:), ^BOOL(id a, NSInteger p) { return YES; });
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil
+        usingBlock:^(id n) { printf("ACTIVE\n"); fflush(stdout); [NSApp deactivate]; }];
     swap(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id a, BOOL force) {});
     swap(NSApplication.class, @selector(activate), ^(id a) {});
     void (^show)(NSWindow *, id) = ^(NSWindow *w, id from) {

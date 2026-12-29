@@ -39,7 +39,7 @@ function start(...args) {
       await sleep(60);
       return out.slice(from);
     },
-    async quit() { p.stdin.write("quit\n"); assert.equal(await Promise.race([done, sleep(8000)]), 0); assert.doesNotMatch(err, /did not close|vein helper/); },
+    async quit() { p.stdin.write("quit\n"); assert.equal(await Promise.race([done, sleep(8000)]), 0); assert.doesNotMatch(err, /did not close|vein helper/); assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus"); },
   };
   return app;
 }
