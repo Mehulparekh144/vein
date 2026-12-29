@@ -76,13 +76,17 @@ priv fn read_json<T: std.Json>(path: str) -> Option<T> needs { std.sys.Fs } fail
     }
 }
 
-/// Loads the icon files that the app asked for. A host without a file keeps its letter.
-pub fn load_icons(mut s: App, mut w: ui.Window, data: str) needs { std.sys.Fs, ui.WindowHost } {
+/// Loads the icon files that the app asked for. The app has the icons of the default quick words. A host without a file keeps its letter.
+pub fn load_icons(mut s: App, mut w: ui.Window, data: str) needs { Web, std.sys.Fs, ui.WindowHost } {
     for host in std.mem.take(mut s.want) {
         // The host comes from a page. It must stay a plain file name.
         if host.is_empty() || host.contains("/") || host.starts_with(".") || s.icons.contains(host) { continue }
         let px = try { std.sys.Fs.read("$data/Icons/$host")? } catch { std.sys.IoError { .. } => [] }
-        s.icons.insert(host.clone(), if px.len() == 64 * 64 * 4 { Icon { id: w.upload_image(px, 64, 64), tone: tone(px) } } else { Icon { id: ui.ImageId.none() } })
+        if px.is_empty() {
+            px = Vec.filled<u8>(64 * 64 * 4, 0)
+            if Web.picture("icons/$host", mut px) == 0 { px = [] }
+        }
+        s.icons.insert(host.clone(), if px.len() == 64 * 64 * 4 { Icon { id: w.upload_image(px, 64, 64), tone: tone(px), colors: colors(px) } } else { Icon { id: ui.ImageId.none() } })
     }
 }
 
@@ -96,4 +100,31 @@ pub fn tone(px: [u8]) -> f32 {
         all += a
     }
     if all == 0 { 0.5 } else { sum.to_f32() / (all.to_f32() * 2550.0) }
+}
+
+/// The strongest colors of an RGBA picture, at most four, in the order of the rainbow from blue to red. Fewer colors repeat.
+pub fn colors(px: [u8]) -> [u32; 4] {
+    // One box for each 30 degrees of the color circle: red, green, blue and the number of points.
+    let boxes = Vec.filled<[u64; 4]>(12, [0, 0, 0, 0])
+    let (all, seen) = (0u64, 0u64)
+    for i in 0..px.len() / 4 {
+        if px[i * 4 + 3] < 128 { continue }
+        seen += 1
+        let (r, g, b) = (px[i * 4].to_f32(), px[i * 4 + 1].to_f32(), px[i * 4 + 2].to_f32())
+        let (top, low) = (std.num.max(r, std.num.max(g, b)), std.num.min(r, std.num.min(g, b)))
+        if top < 60.0 || top - low < top * 0.4 { continue }
+        all += 1
+        let turn = if top == r { (g - b) / (top - low) + 6.0 } else if top == g { (b - r) / (top - low) + 2.0 } else { (r - g) / (top - low) + 4.0 }
+        let k = (turn * 2.0 + 0.5).to_u64() % 12
+        for c in 0..3 { boxes[k][c] += px[i * 4 + c].to_u64() }
+        boxes[k][3] += 1
+    }
+    let out = [0u32, 0, 0, 0]
+    if all * 10 < seen || all == 0 { return out }
+    let ranks = [b[3] for b in boxes]
+    ranks.sort()
+    let least = std.num.max(ranks[8], all / 12)
+    let best = [(b[0] / b[3] << 16 | b[1] / b[3] << 8 | b[2] / b[3]).to_u32() for b in boxes if b[3] > 0 && b[3] >= least]
+    for i in 0..4 { out[i] = best[best.len() - 1 - i * best.len() / 4] }
+    out
 }

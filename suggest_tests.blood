@@ -58,7 +58,7 @@ test "one site cannot remove the history of the others" {
     let b = Browser.new()
     let _ = b.open("https://google.com@evil.example/", "Sign in")
     let _ = b.open("https://x.example/", "X")
-    assert suggest(b, [], Binds.load(""), "google")[0].title == "Search for google"
+    assert suggest(b, [], Binds.load(""), "googl")[0].title == "Search for googl"
 }
 
 test "a normal space does not find private tabs" {

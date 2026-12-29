@@ -16,6 +16,7 @@ w    https://en.wikipedia.org/w/index.php?search={q}
 npm  https://www.npmjs.com/package/{}
 r    https://www.reddit.com/r/{}
 maps https://www.google.com/maps/search/{q}
+google https://www.google.com/search?q={q}
 
 # key  shortcut  action
 key cmd+t            command-bar
@@ -303,6 +304,15 @@ pub fn Binds.expand(b: Binds, input: str) -> Option<str> {
         .Err(_) => (text.clone(), "")
     }
     for w in b.words { if w.word == word { return fill(w.url, rest) } }
+    .None
+}
+
+/// The address of the quick word at the start of the input. One or two letters need the space after them, because they start many other words.
+pub fn Binds.word(b: Binds, input: str) -> Option<str> {
+    let text = input.trim_start()
+    let end = text.find(" ") ?? text.len()
+    if end == text.len() && end < 3 { return .None }
+    for w in b.words { if w.word == text[0..end] && w.word != "?" { return .Some(w.url.clone()) } }
     .None
 }
 

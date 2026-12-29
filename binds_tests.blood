@@ -3,7 +3,7 @@ namespace vein
 test "the default file has no errors" {
     let b = Binds.load("")
     assert b.errors.is_empty()
-    assert b.words.len() == 8 && b.keys.len() == 33
+    assert b.words.len() == 9 && b.keys.len() == 33
 }
 
 test "gh opens GitHub" {
@@ -131,4 +131,12 @@ test "random changes give the right words and shortcuts, and keep all other line
             assert rest(text) == rest(first)
         }
     }
+}
+
+test "a quick word lights the bar as soon as it cannot be another word" {
+    let b = Binds.load("cal https://calendar.example/")
+    assert b.word("google") == .Some("https://www.google.com/search?q={q}") && b.word("google cats") == b.word("google")
+    assert b.word("cal") == .Some("https://calendar.example/")
+    assert b.word("gh") is .None && b.word("gh ") == .Some("https://github.com/{}") && b.word("gh a/b") == b.word("gh ")
+    assert b.word("googled") is .None && b.word("cats google") is .None && b.word("? a") is .None && b.word("") is .None
 }
