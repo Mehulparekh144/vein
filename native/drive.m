@@ -1,7 +1,7 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
-//   download ID WHAT | permit ID ALLOW | sheet
+//   download ID WHAT | permit ID ALLOW | sheet | show TAB PRIVATE URL | drop TAB
 //   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png
 // `panel` prints the text of the last window that is not the main window, and makes a picture of it.
 // VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
@@ -19,6 +19,7 @@ void vein_appearance(uint32_t mode);
 void vein_find(uint64_t tab, const uint8_t *text, size_t n, int32_t forward, int32_t next);
 void vein_download(uint64_t ident, uint32_t what);
 void vein_permit(uint32_t ident, int32_t allow);
+void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private);
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 
 static NSWindow *g_win, *g_wall;
@@ -228,6 +229,10 @@ static void run(NSString *line) {
         vein_download(w[1].longLongValue, w[2].intValue);
     } else if ([w[0] isEqualToString:@"permit"]) {
         vein_permit(w[1].intValue, w[2].intValue);
+    } else if ([w[0] isEqualToString:@"show"]) {
+        vein_show(w[1].longLongValue, (const uint8_t *)w[3].UTF8String, strlen(w[3].UTF8String), w[2].intValue);
+    } else if ([w[0] isEqualToString:@"drop"]) {
+        vein_drop(w[1].longLongValue);
     } else if ([w[0] isEqualToString:@"sheet"]) {
         printf("sheet");
         if (g_win.attachedSheet) print_labels(g_win.attachedSheet.contentView);
@@ -295,6 +300,9 @@ void vein_background(void) {
         usingBlock:^(id n) { printf("ACTIVE\n"); fflush(stdout); [NSApp deactivate]; }];
     swap(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id a, BOOL force) {});
     swap(NSApplication.class, @selector(activate), ^(id a) {});
+    // Picture in picture asks for a level above all windows.
+    void (*level)(id, SEL, NSInteger) = (void *)class_getMethodImplementation(NSWindow.class, @selector(setLevel:));
+    swap(NSWindow.class, @selector(setLevel:), ^(NSWindow *w, NSInteger to) { level(w, @selector(setLevel:), CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1); });
     [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(id n) {
         const char *url = getenv("VEIN_TEST_URL");
         if (url) { printf("early %d\n", !g_ready); open_url(@(url)); }
@@ -338,6 +346,8 @@ void vein_background(void) {
     });
     // No other application opens.
     swap(NSWorkspace.class, @selector(openURL:), ^BOOL(id c, NSURL *u) { printf("open %s\n", u.absoluteString.UTF8String); fflush(stdout); return YES; });
+    swap(NSWorkspace.class, @selector(openURLs:withApplicationAtURL:configuration:completionHandler:), ^(id c, NSArray<NSURL *> *u, NSURL *app, id how, id end) {
+        printf("open %s with %s\n", u[0].absoluteString.UTF8String, app.lastPathComponent.UTF8String); fflush(stdout); });
     swap(NSWorkspace.class, @selector(activateFileViewerSelectingURLs:), ^(id c, NSArray<NSURL *> *u) { printf("show %s\n", u[0].absoluteString.UTF8String); fflush(stdout); });
     // The user's clipboard stays as it is.
     NSPasteboard *own = [NSPasteboard pasteboardWithUniqueName];

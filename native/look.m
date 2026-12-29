@@ -120,6 +120,7 @@ void icon_dir(NSString *dir) { g_icons = dir; }
 /// Chromium found the icon addresses of a page.
 void CEF_CALLBACK on_icons(cef_display_handler_t *s, cef_browser_t *b, cef_string_list_t list) {
     POOL;
+    if (is_private(b)) { REL(b); return; } // An icon file would tell that the site was open.
     cef_frame_t *f = b->get_main_frame(b);
     NSURL *page = [NSURL URLWithString:f ? take(f->get_url(f)) : @""];
     REL(f);

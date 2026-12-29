@@ -10,7 +10,7 @@ pub extern service Web {
     fn start(dir: [u8], left: f32) -> i32 = "vein_start";
     fn turn() = "vein_turn";
     fn poll(mut ev: WebEvent, mut buf: [u8]) -> i32 = "vein_poll";
-    fn show(tab: u64, url: [u8]) = "vein_show";
+    fn show(tab: u64, url: [u8], private: i32) = "vein_show";
     fn go(tab: u64, url: [u8]) = "vein_go";
     fn drop(tab: u64) = "vein_drop";
     fn nav(tab: u64, what: u32) = "vein_nav";
@@ -27,6 +27,9 @@ pub extern service Web {
     fn devtools(tab: u64) = "vein_devtools";
     fn download(id: u64, what: u32) = "vein_download";
     fn permit(id: u32, allow: i32) = "vein_permit";
+    fn mute(tab: u64) = "vein_mute";
+    fn pip(tab: u64) = "vein_pip";
+    fn elsewhere(url: [u8]) = "vein_elsewhere";
     fn copy(text: [u8]) = "vein_copy";
     fn edit(path: [u8]) = "vein_edit";
     fn look() -> u32 = "vein_look";
@@ -107,8 +110,8 @@ pub fn field_id() -> ui.Id { ui.key("app").child("bar").child("mid").child("pane
 /// Tells Chromium which tab to show.
 pub fn App.sync(s: App) needs { Web } {
     match s.b.active() {
-        .Some(id) => Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url)
-        .None => Web.show(0, "")
+        .Some(id) => Web.show(id, s.b.tabs[s.b.tab_ix(id) ?? 0].url, 0)
+        .None => Web.show(0, "", 0)
     }
 }
 

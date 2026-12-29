@@ -60,6 +60,7 @@ pub fn Action.icon(a: Action) -> str {
         .CopyAddress => "link", .EditBinds => "keyboard", .Find => "text.magnifyingglass", .FindNext => "chevron.down", .FindPrevious => "chevron.up"
         .ZoomIn => "plus.magnifyingglass", .ZoomOut => "minus.magnifyingglass", .ZoomReset => "1.magnifyingglass", .Print => "printer"
         .HardReload => "arrow.clockwise.circle", .Stop => "xmark", .ViewSource => "chevron.left.forwardslash.chevron.right", .DevTools => "hammer"
+        .MuteTab => "speaker.slash", .PictureInPicture => "pip.enter", .OpenElsewhere => "arrow.up.right.square"
     }
 }
 

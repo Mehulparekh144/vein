@@ -45,6 +45,7 @@ extern NSView *g_host;   // holds the pages
 extern CGFloat g_left;   // width of the sidebar
 extern bool g_ready;     // Chromium runs
 extern __typeof__(&cef_browser_host_create_browser_sync) p_create;
+extern __typeof__(&cef_request_context_create_context) p_context;
 extern __typeof__(&cef_string_list_value) p_list_value;
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text);
 void copy_text(NSString *text);
@@ -60,6 +61,7 @@ void layout(void);
 void slide(float seconds); // `layout` with motion
 void drop_all(void);
 uint64_t tab_of(cef_browser_t *b);
+bool is_private(cef_browser_t *b); // true for its popups too
 void vein_drop(uint64_t tab);
 void load_page(cef_browser_t *b, NSString *url);
 void page_done(int ident); // closes a page that waited for its downloads
@@ -67,6 +69,7 @@ cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The
 cef_browser_host_t *shown_host(void);      // The page on screen, same rules.
 
 // tools.m
+enum { EV_MUTE = 28 }; // 1 = the page has no sound
 cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);
 void inspect(cef_browser_host_t *h, const cef_point_t *at); // opens DevTools, `at` can be NULL
 

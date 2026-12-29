@@ -14,6 +14,7 @@ static NSMutableDictionary<NSNumber *, Page *> *g_pages; // by tab
 static NSMutableDictionary<NSNumber *, Page *> *g_dying; // by CEF identifier, after `vein_drop`
 static uint64_t g_shown, g_creating;
 static bool g_full;
+static cef_request_context_t *g_private; // The private pages share it. It has no folder, so nothing goes to the disk.
 int g_live;
 
 __attribute__((constructor)) static void start(void) { g_pages = [NSMutableDictionary new]; g_dying = [NSMutableDictionary new]; }
@@ -23,6 +24,22 @@ uint64_t tab_of(cef_browser_t *b) {
     int ident = b->get_identifier(b);
     for (NSNumber *k in g_pages) if (g_pages[k].ident == ident) return k.unsignedLongLongValue;
     return b->is_popup(b) ? 0 : g_creating;
+}
+
+bool is_private(cef_browser_t *b) {
+    cef_browser_host_t *h = b->get_host(b);
+    cef_request_context_t *x = h->get_request_context(h);
+    bool yes = !x->is_global(x);
+    REL(&x->base); REL(h);
+    return yes;
+}
+
+/// Forgets the cookies and the rest of the private pages when the last one is gone.
+static void end_private(void) {
+    for (Page *p in g_pages.allValues) if (is_private(p.browser)) return;
+    for (Page *p in g_dying.allValues) if (is_private(p.browser)) return;
+    REL(&g_private->base);
+    g_private = NULL;
 }
 
 /// Gives the page on screen the size of its container.
@@ -128,6 +145,7 @@ static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b)
     if (!g_dying[ident] && p) { [g_pages removeObjectForKey:tab]; push(EV_GONE, tab.unsignedLongLongValue, 0, nil); }
     [g_dying removeObjectForKey:ident];
     if (p) REL(p.browser);
+    if (g_private) end_private();
     g_live--;
     REL(b);
 }
@@ -159,8 +177,8 @@ void vein_focus(int32_t page) {
     if (h) { h->set_focus(h, page); REL(h); }
 }
 
-/// Shows a tab and opens its page on first use. Tab 0 shows no page.
-void vein_show(uint64_t tab, const uint8_t *url, size_t n) {
+/// Shows a tab and opens its page on first use. Tab 0 shows no page. A private page keeps nothing on the disk.
+void vein_show(uint64_t tab, const uint8_t *url, size_t n, int32_t private) {
     POOL;
     if (!g_ready) return;
     if (tab && !g_pages[@(tab)]) {
@@ -169,8 +187,12 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n) {
         cef_window_info_t wi = {.size = sizeof wi, .parent_view = (__bridge void *)g_host, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
         wi.bounds = (cef_rect_t){0, 0, g_host.bounds.size.width, g_host.bounds.size.height};
         cef_browser_settings_t bs = {.size = sizeof bs};
+        cef_request_context_settings_t cs = {.size = sizeof cs};
+        if (private && !g_private && !(g_private = p_context(&cs, NULL))) return;
+        // CEF takes one reference.
+        if (private) g_private->base.base.add_ref(&g_private->base.base);
         g_creating = tab;
-        cef_browser_t *b = p_create(&wi, &g_client, &cu, &bs, NULL, NULL);
+        cef_browser_t *b = p_create(&wi, &g_client, &cu, &bs, NULL, private ? g_private : NULL);
         g_creating = 0;
         if (!b) return;
         Page *p = [Page new];
