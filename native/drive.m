@@ -402,6 +402,10 @@ void vein_background(void) {
     swap(NSWorkspace.class, @selector(openURL:), ^BOOL(id c, NSURL *u) { printf("open %s\n", u.absoluteString.UTF8String); fflush(stdout); return YES; });
     swap(NSWorkspace.class, @selector(openURLs:withApplicationAtURL:configuration:completionHandler:), ^(id c, NSArray<NSURL *> *u, NSURL *app, id how, id end) {
         printf("open %s with %s\n", u[0].absoluteString.UTF8String, app.lastPathComponent.UTF8String); fflush(stdout); });
+    swap(NSWorkspace.class, @selector(setDefaultApplicationAtURL:toOpenURLsWithScheme:completionHandler:), ^(id c, NSURL *app, NSString *scheme, void (^end)(NSError *)) {
+        printf("default %s\n", scheme.UTF8String);
+        if (end) end(nil);
+    });
     swap(NSWorkspace.class, @selector(activateFileViewerSelectingURLs:), ^(id c, NSArray<NSURL *> *u) { printf("show %s\n", u[0].absoluteString.UTF8String); fflush(stdout); });
     // The user's clipboard stays as it is.
     NSPasteboard *own = [NSPasteboard pasteboardWithUniqueName];

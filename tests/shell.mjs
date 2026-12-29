@@ -195,8 +195,8 @@ try {
   out = await app.send(`panel ${join(pics ?? home, "about.png")}`);
   assert.match(out, /text Version 1\.0\.0$/m);
   assert.match(out, /text Chromium 158\.\d+\.\d+\.\d+$/m);
-  // A test copy never asks to be the default browser.
-  assert.match(await app.send("menu Vein/Set as Default Browser…"), /^not enabled$/m);
+  // Only a release build can become the default browser. The driver keeps the question away from macOS.
+  assert.match(await app.send("menu Vein/Set as Default Browser…"), readFileSync(join(res, "Info.plist"), "utf8").includes("CFBundleURLTypes") ? /^default http\ndefault https\ndone$/m : /^not enabled$/m);
   await app.quit();
   console.log("shell: ok");
 } catch (e) {
