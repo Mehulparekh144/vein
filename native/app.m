@@ -107,10 +107,11 @@ static bool recorded(NSEvent *e, NSString *chord) {
     if (take && (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && ++g_keys == 12) push(0, 0, 0, nil);
     NSEventModifierFlags held = NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption;
     if (take && g_switching && e.type == NSEventTypeFlagsChanged && !(e.modifierFlags & held)) { g_switching = false; push(EV_SWITCH, 0, 0, nil); }
+    bool ended = take && popup_ends(e);
     if (!take || e.type != NSEventTypeKeyDown) return e;
     NSString *chord = chord_of(e);
     if (g_switching && e.keyCode == 53) push(EV_SWITCH, 0, 1, nil);
-    else if (!recorded(e, chord)) {
+    else if (!ended && !recorded(e, chord)) {
         if (e.window != g_host.window || !chord || ![g_chords containsObject:chord]) return e;
         push(EV_KEY, 0, e.isARepeat, chord);
     }

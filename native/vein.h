@@ -91,6 +91,7 @@ cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The
 
 bool context_of(uint64_t home, cef_request_context_t **out); // the place for the data of a page: NULL = the first profile. False = not ready.
 uint64_t home_of(cef_browser_t *b);
+cef_browser_t *popup_page(NSView *in, NSString *url, uint64_t home); // a page without a tab. NULL = its profile is not ready.
 
 // crx.m
 NSData *crx_archive(NSData *file, NSString *ident, NSData **key);
@@ -102,6 +103,12 @@ NSArray<NSString *> *ext_powers(NSDictionary *m);
 void ext_hook(cef_browser_t *b);
 void ext_end(void);
 int CEF_CALLBACK on_console(cef_display_handler_t *s, cef_browser_t *b, cef_log_severity_t level, const cef_string_t *text, const cef_string_t *source, int line);
+
+// popup.m
+int CEF_CALLBACK on_size(cef_display_handler_t *s, cef_browser_t *b, const cef_size_t *to);
+void popup_gone(int ident);
+void popup_drop(void);
+bool popup_ends(NSEvent *e);
 
 // tools.m
 enum { EV_MUTE = 28 }; // 1 = the page has no sound
