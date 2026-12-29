@@ -456,12 +456,24 @@ pub fn Browser.remove_profile(mut b: Browser, id: u64) {
     b.gone.push(id)
 }
 
-/// Adds an extension, or takes its new version. `text` = "id, name, popup page, options page" with tab characters between them.
-pub fn Browser.add_extension(mut b: Browser, profile: u64, text: str) {
+/// Adds an extension, or takes its new version, and gives its number. `text` = "id, name, popup page, options page" with tab characters between them.
+pub fn Browser.add_extension(mut b: Browser, profile: u64, text: str) -> Option<u64> {
     let f = text.split("\t")
-    if f.len() < 4 { return }
-    b.extensions.retain { e => e.id != f[0] || e.profile != profile }
-    b.extensions.push(Extension { id: f[0].clone(), profile, name: f[1].clone(), popup: f[2].clone(), options: f[3].clone() })
+    if f.len() < 4 { return .None }
+    let e = Extension { id: f[0].clone(), profile, name: f[1].clone(), popup: f[2].clone(), options: f[3].clone() }
+    if b.extensions.find_index({ x => x.id == e.id && x.profile == profile }) is .Some(i) { b.extensions[i] = move e; return .Some(i) }
+    b.extensions.push(move e)
+    .Some(b.extensions.len() - 1)
+}
+
+/// The extensions that are on: "id, profile, profile…" with tab characters, one line each. All profiles use the same files.
+pub fn Browser.extension_lines(b: Browser) -> str {
+    let out: Vec<str> = []
+    for i in 0..b.extensions.len() {
+        let homes = [x.profile for x in b.extensions if x.id == b.extensions[i].id && !x.off]
+        if !homes.is_empty() && homes[0] == b.extensions[i].profile { out.push("${b.extensions[i].id}\t${std.text.join(["$h" for h in homes], "\t")}") }
+    }
+    std.text.join(out, "\n")
 }
 
 /// The address of a page of the extension.
