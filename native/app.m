@@ -5,6 +5,8 @@
 #include <stdatomic.h>
 #include <unistd.h>
 #include "include/capi/cef_app_capi.h"
+#include "include/capi/views/cef_browser_view_capi.h"
+#include "include/capi/views/cef_window_capi.h"
 #include "include/cef_api_hash.h"
 #include "include/cef_application_mac.h"
 
@@ -36,6 +38,11 @@ __typeof__(&cef_browser_host_create_browser_sync) p_create;
 __typeof__(&cef_request_context_create_context) p_context;
 __typeof__(&cef_string_userfree_utf16_free) p_free;
 __typeof__(&cef_string_list_value) p_list_value;
+__typeof__(&cef_string_list_alloc) p_list_new;
+__typeof__(&cef_string_list_append) p_list_add;
+__typeof__(&cef_string_list_free) p_list_free;
+__typeof__(&cef_browser_view_create) p_view;
+__typeof__(&cef_window_create_top_level) p_window;
 
 /// The tests drive Vein through its input. Only a test copy can do that: another program must not drive the browser of the user.
 bool testing(void) {
@@ -195,7 +202,12 @@ int32_t vein_init(void) {
     p_value = dlsym(lib, "cef_value_create");
     p_free = dlsym(lib, "cef_string_userfree_utf16_free");
     p_list_value = dlsym(lib, "cef_string_list_value");
-    if (!hash || !p_initialize || !p_shutdown || !p_work || !p_create || !p_context || !p_global || !p_value || !p_free || !p_list_value) return -1;
+    p_list_new = dlsym(lib, "cef_string_list_alloc");
+    p_list_add = dlsym(lib, "cef_string_list_append");
+    p_list_free = dlsym(lib, "cef_string_list_free");
+    p_view = dlsym(lib, "cef_browser_view_create");
+    p_window = dlsym(lib, "cef_window_create_top_level");
+    if (!hash || !p_initialize || !p_shutdown || !p_work || !p_create || !p_context || !p_global || !p_value || !p_free || !p_list_value || !p_list_new || !p_list_add || !p_list_free || !p_view || !p_window) return -1;
     if (strcmp(hash(CEF_API_VERSION, 0), CEF_API_HASH_PLATFORM) != 0) { fprintf(stderr, "vein: wrong CEF version\n"); return -1; }
 
     [VeinApp sharedApplication];

@@ -1,0 +1,216 @@
+// Extensions: gets one from the Chrome Web Store, asks the user, and lets Chromium's own page for extensions install it.
+#import "vein.h"
+#include "include/capi/cef_dialog_handler_capi.h"
+#include "include/capi/views/cef_browser_view_capi.h"
+#include "include/capi/views/cef_window_capi.h"
+#include "include/cef_version.h"
+
+extern __typeof__(&cef_browser_view_create) p_view;
+extern __typeof__(&cef_window_create_top_level) p_window;
+
+static NSString *ext_dir(NSString *ident) { return [[g_root stringByDeletingLastPathComponent] stringByAppendingPathComponent:[@"Extensions" stringByAppendingPathComponent:ident]]; }
+
+// ---- Chromium's page for extensions. Only a window of Chrome has it, so this window never shows. One job at a time.
+
+@interface Job : NSObject
+@property uint64_t home;
+@property NSString *js, *folder; // `folder` = the answer when the page asks for one
+@property (copy) void (^done)(NSString *);
+@end
+@implementation Job
+@end
+static NSMutableArray<Job *> *g_jobs;
+static cef_browser_t *g_manager;
+static cef_browser_view_t *g_view;
+static void next_job(void), close_window(void);
+
+static void CEF_CALLBACK on_result(cef_dev_tools_message_observer_t *s, cef_browser_t *b, int ident, int ok, const void *p, size_t n) {
+    NSData *d = [NSData dataWithBytes:p length:n];
+    REL(b);
+    if (ident != 7 || !g_jobs.count) return;
+    NSDictionary *r = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
+    NSString *bad = r[@"exceptionDetails"] ? [r[@"result"][@"description"] description] ?: @"error" : [r[@"result"][@"value"] description] ?: @"";
+    void (^done)(NSString *) = g_jobs[0].done;
+    dispatch_async(dispatch_get_main_queue(), ^{ done(bad); close_window(); });
+}
+static cef_dev_tools_message_observer_t g_observer = {.base = BASE(cef_dev_tools_message_observer_t), .on_dev_tools_method_result = on_result};
+static void CEF_CALLBACK on_loaded(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
+    if (!loading && g_jobs.count) {
+        NSDictionary *m = @{@"id": @7, @"method": @"Runtime.evaluate", @"params": @{@"expression": g_jobs[0].js, @"awaitPromise": @YES, @"returnByValue": @YES, @"userGesture": @YES}};
+        NSData *d = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
+        cef_browser_host_t *h = b->get_host(b);
+        h->send_dev_tools_message(h, d.bytes, d.length);
+        REL(h);
+    }
+    REL(b);
+}
+static int CEF_CALLBACK on_folder(cef_dialog_handler_t *s, cef_browser_t *b, cef_file_dialog_mode_t mode, const cef_string_t *title, const cef_string_t *path,
+                                  cef_string_list_t kinds, cef_string_list_t ends, cef_string_list_t names, cef_file_dialog_callback_t *cb) {
+    NSData *d = utf16(g_jobs.firstObject.folder ?: @"");
+    cef_string_t dir = cstr(d);
+    cef_string_list_t list = p_list_new();
+    p_list_add(list, &dir);
+    cb->cont(cb, list);
+    p_list_free(list);
+    REL(cb); REL(b);
+    return 1;
+}
+static cef_registration_t *g_seen;
+static void CEF_CALLBACK on_made(cef_life_span_handler_t *s, cef_browser_t *b) {
+    g_live++;
+    g_manager = b;
+    cef_browser_host_t *h = b->get_host(b);
+    g_seen = h->add_dev_tools_message_observer(h, &g_observer);
+    REL(h);
+}
+static void CEF_CALLBACK on_end(cef_life_span_handler_t *s, cef_browser_t *b) {
+    REL(g_seen); REL(g_manager); REL(b);
+    g_seen = NULL;
+    g_manager = NULL;
+    g_live--;
+    if (g_jobs.count) [g_jobs removeObjectAtIndex:0];
+    dispatch_async(dispatch_get_main_queue(), ^{ next_job(); });
+}
+static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loaded};
+static cef_dialog_handler_t g_dialog = {.base = BASE(cef_dialog_handler_t), .on_file_dialog = on_folder};
+static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_after_created = on_made, .on_before_close = on_end};
+static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
+static cef_dialog_handler_t *CEF_CALLBACK get_folder(cef_client_t *s) { return &g_dialog; }
+static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
+static cef_client_t g_client = {.base = BASE(cef_client_t), .get_load_handler = get_load, .get_life_span_handler = get_life, .get_dialog_handler = get_folder};
+
+static cef_runtime_style_t CEF_CALLBACK page_style(cef_browser_view_delegate_t *s) { return CEF_RUNTIME_STYLE_CHROME; }
+static cef_runtime_style_t CEF_CALLBACK window_style(cef_window_delegate_t *s) { return CEF_RUNTIME_STYLE_CHROME; }
+static void CEF_CALLBACK on_window(cef_window_delegate_t *s, cef_window_t *w) { w->base.add_child_view(&w->base, &g_view->base); REL(&w->base.base); }
+// Without this answer the window stays when its page closes, and then Chromium crashes at its end.
+static int CEF_CALLBACK may_close(cef_window_delegate_t *s, cef_window_t *w) { REL(&w->base.base); return 1; }
+static cef_browser_view_delegate_t g_page_rules = {.base = {.base = BASE(cef_browser_view_delegate_t)}, .get_browser_runtime_style = page_style};
+static cef_window_delegate_t g_window_rules = {.base = {.base = {.base = BASE(cef_window_delegate_t)}}, .on_window_created = on_window, .can_close = may_close, .get_window_runtime_style = window_style};
+
+static bool g_ended;
+static void next_job(void) {
+    if (!g_jobs.count || g_manager || g_ended) return;
+    NSData *u = utf16(@"chrome://extensions/");
+    cef_string_t url = cstr(u);
+    cef_browser_settings_t bs = {.size = sizeof bs};
+    cef_request_context_t *context;
+    if (!context_of(g_jobs[0].home, &context)) { Job *j = g_jobs[0]; [g_jobs removeObjectAtIndex:0]; j.done(@"The profile is not ready"); next_job(); return; }
+    if (context) ADD(&context->base);
+    g_view = p_view(&g_client, &url, &bs, NULL, context, &g_page_rules);
+    cef_window_t *w = p_window(&g_window_rules);
+    if (w) REL(&w->base.base);
+}
+
+/// Closes the window of the job.
+static void close_window(void) {
+    if (!g_manager) return;
+    cef_browser_host_t *h = g_manager->get_host(g_manager);
+    h->close_browser(h, 1);
+    REL(h);
+}
+
+/// Vein quits. A job that did not start yet never starts.
+void ext_end(void) { g_ended = true; close_window(); }
+
+/// Runs JavaScript in the page. `done` gets its text: "" = all is well.
+static void manage(uint64_t home, NSString *js, NSString *folder, void (^done)(NSString *)) {
+    Job *j = [Job new];
+    j.home = home; j.js = js; j.folder = folder; j.done = done;
+    [g_jobs = g_jobs ?: [NSMutableArray new] addObject:j];
+    if (g_jobs.count == 1) next_job();
+}
+
+// ---- The store
+
+static NSString *store(void) { return testing() && getenv("VEIN_TEST_STORE") ? @(getenv("VEIN_TEST_STORE")) : @"https://chromewebstore.google.com/"; }
+static bool in_store(cef_browser_t *b) {
+    cef_frame_t *f = b->get_main_frame(b);
+    bool yes = f && [take(f->get_url(f)) hasPrefix:store()] && !is_private(b);
+    REL(f);
+    return yes;
+}
+
+static void run_js(uint64_t tab, NSString *js) {
+    cef_browser_host_t *h = host_of(tab);
+    if (!h) return;
+    cef_browser_t *b = h->get_browser(h);
+    cef_frame_t *f = b->get_main_frame(b);
+    NSData *d = utf16(js);
+    cef_string_t code = cstr(d), none = {0};
+    if (f && in_store(b)) f->execute_java_script(f, &code, &none, 0);
+    REL(f); REL(b); REL(h);
+}
+
+/// The button "Add to Chrome" of the store asks Vein. Chromium's own answer needs a window of Chrome.
+void ext_hook(cef_browser_t *b) {
+    if (!in_store(b)) return;
+    run_js(tab_of(b), @"(() => { const w = globalThis.chrome?.webstorePrivate; if (!w || w.vein) return; let end; w.vein = (x) => end?.(x);"
+        "w.beginInstallWithManifest3 = (d, cb) => new Promise((r) => { end = (x) => { cb?.(x); r(x); }; console.debug('vein-install ' + d.id); });"
+        "w.completeInstall = async (id, cb) => { cb?.(); }; })()");
+}
+
+static NSString *part(NSDictionary *m, NSString *group, NSString *name) { NSDictionary *d = m[group]; NSString *s = [d isKindOfClass:NSDictionary.class] ? d[name] : nil; return [s isKindOfClass:NSString.class] ? s : @""; }
+
+static NSData *icon(NSString *dir, NSDictionary *m) {
+    NSDictionary *all = [m[@"icons"] isKindOfClass:NSDictionary.class] ? m[@"icons"] : @{};
+    NSString *big = [all.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)].lastObject;
+    return big ? [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:[all[big] description]]] : nil;
+}
+
+/// Gets the extension, checks it, asks the user, and installs it in the profile. The answer goes to the store page: "" = done.
+static void install(uint64_t tab, uint64_t home, NSString *ident) {
+    static bool busy;
+    if (busy) return;
+    busy = true;
+    void (^tell)(NSString *, NSString *) = ^(NSString *answer, NSString *problem) {
+        busy = false;
+        if (problem) push(EV_EXT, 0, 0, problem);
+        run_js(tab, [NSString stringWithFormat:@"chrome.webstorePrivate.vein('%@')", answer]);
+    };
+    NSString *from = testing() && getenv("VEIN_TEST_STORE") ? [store() stringByAppendingString:@"crx"] : @"https://clients2.google.com/service/update2/crx";
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@?response=redirect&acceptformat=crx3&prodversion=%d.%d.%d.%d&x=id%%3D%@%%26uc", from, CHROME_VERSION_MAJOR, CHROME_VERSION_MINOR, CHROME_VERSION_BUILD, CHROME_VERSION_PATCH, ident]];
+    NSString *dir = ext_dir([@"new-" stringByAppendingString:ident]);
+    NSURLSession *web = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
+    [[web dataTaskWithURL:url completionHandler:^(NSData *file, NSURLResponse *r, NSError *no) {
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSData *key, *zip = file ? crx_archive(file, ident, &key) : nil;
+        [fm removeItemAtPath:dir error:nil];
+        NSDictionary *m = zip ? ext_unpack(zip, key, dir) : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!m) { [fm removeItemAtPath:dir error:nil]; tell(@"install_error", no ? no.localizedDescription : zip ? @"This extension is too old for Vein" : @"The store did not send a signed file"); return; }
+            NSString *name = ext_text(dir, m, @"name");
+            NSArray *can = ext_powers(m);
+            NSAlert *a = [NSAlert new];
+            a.messageText = [NSString stringWithFormat:@"Add “%@” to Vein?", name];
+            a.informativeText = can.count ? [@"It can:\n• " stringByAppendingString:[can componentsJoinedByString:@"\n• "]] : @"It needs no special permission.";
+            a.icon = [[NSImage alloc] initWithData:icon(dir, m) ?: NSData.data];
+            [a addButtonWithTitle:@"Add Extension"].keyEquivalent = @""; // Return must not start this.
+            [a addButtonWithTitle:@"Cancel"].keyEquivalent = @"\e";
+            [a beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) {
+                if (r != NSAlertFirstButtonReturn) { [fm removeItemAtPath:dir error:nil]; tell(@"user_cancelled", nil); return; }
+                [fm removeItemAtPath:ext_dir(ident) error:nil];
+                [fm moveItemAtPath:dir toPath:ext_dir(ident) error:nil];
+                // Chromium keeps an extension from a folder only in its developer mode.
+                NSString *js = @"(async () => { const d = chrome.developerPrivate; await d.updateProfileConfiguration({inDeveloperMode: true});"
+                    "return (await d.loadUnpacked({failQuietly: true, populateError: true}))?.error ?? ''; })()";
+                manage(home, js, ext_dir(ident), ^(NSString *bad) {
+                    if (bad.length) { tell(@"install_error", bad); return; }
+                    NSString *options = part(m, @"options_ui", @"page");
+                    if (!options.length && [m[@"options_page"] isKindOfClass:NSString.class]) options = m[@"options_page"];
+                    push(EV_EXT, home, 1, [@[ident, name, part(m, @"action", @"default_popup"), options] componentsJoinedByString:@"\t"]);
+                    tell(@"", nil);
+                });
+            }];
+        });
+    }] resume];
+}
+
+/// The page tells its wish here. A script can tell it too, so the user must agree.
+int CEF_CALLBACK on_console(cef_display_handler_t *s, cef_browser_t *b, cef_log_severity_t level, const cef_string_t *text, const cef_string_t *source, int line) {
+    NSString *t = str(text);
+    bool ours = [t hasPrefix:@"vein-install "] && in_store(b);
+    NSString *ident = ours ? [t substringFromIndex:13] : nil;
+    if (ours && [ident rangeOfString:@"^[a-p]{32}$" options:NSRegularExpressionSearch].length) install(tab_of(b), home_of(b), ident);
+    REL(b);
+    return ours;
+}

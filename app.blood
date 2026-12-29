@@ -510,6 +510,11 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.touch(mut c)
         }
         50 => s.take_chrome(mut c)
+        51 => if ev.flag == 0 { s.say("puzzlepiece.extension", text, .None, mut c) } else {
+            s.b.add_extension(ev.tab, text)
+            s.say("puzzlepiece.extension", "${s.b.extensions[s.b.extensions.len() - 1].name} is ready", .None, mut c)
+            s.touch(mut c)
+        }
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }
