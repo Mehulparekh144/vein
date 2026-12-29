@@ -304,6 +304,12 @@ test "the blocker can be off for one site or for all" {
     assert b.blocks("aa.com") && !b.blocks("a.com")
     b.set_block("news.a.com", true)
     assert b.blocks("a.com") && b.unblocked.is_empty()
+    // The exceptions of the private space go away with it.
+    let hide = b.add_private()
+    b.set_block("a.com", false)
+    assert !b.blocks("a.com")
+    b.remove_space(hide)
+    assert b.blocks("a.com")
 }
 
 test "one swipe changes one space" {

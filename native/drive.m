@@ -1,7 +1,7 @@
 // Test driver. It runs only with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX [DY] | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
-//   download ID WHAT | permit ID ALLOW | sheet | show TAB PRIVATE URL | drop TAB
+//   download ID WHAT | permit ID ALLOW | sheet | button TITLE | show TAB PRIVATE URL | drop TAB
 //   close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png | record ON | views | fullscreen | dropfile X Y FILE
 // `click X Y cmd` holds the command key. `views` prints the size of the page container, its number of pages and who has the keyboard.
 // `dropfile` lets go of a file above the page. No open panel comes: `choose FILE` picks the file for the next one.
@@ -129,7 +129,7 @@ static void page_mouse(NSPoint at, int button, uint32_t held) {
 }
 
 static void press(NSView *v, NSString *key) {
-    if ([v isKindOfClass:NSButton.class] && [((NSButton *)v).keyEquivalent isEqualToString:key]) [(NSButton *)v performClick:nil];
+    if ([v isKindOfClass:NSButton.class] && [@[((NSButton *)v).keyEquivalent, ((NSButton *)v).title] containsObject:key]) [(NSButton *)v performClick:nil];
     for (NSView *x in v.subviews) press(x, key);
 }
 
@@ -277,6 +277,8 @@ static void run(NSString *line) {
         printf("sheet");
         if (g_win.attachedSheet) print_labels(g_win.attachedSheet.contentView);
         printf("\n");
+    } else if ([w[0] isEqualToString:@"button"]) {
+        press(g_win.attachedSheet.contentView, rest);
     } else if ([w[0] isEqualToString:@"clip"]) {
         NSString *types = [NSPasteboard.generalPasteboard.types componentsJoinedByString:@" "];
         printf("clip %s %s\n", types.UTF8String ?: "", [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].UTF8String ?: "");

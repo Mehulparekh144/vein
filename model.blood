@@ -380,6 +380,7 @@ pub fn Browser.remove_space(mut b: Browser, id: u64) {
     if b.space == id { b.step_space(false) }
     b.spaces.retain { s => s.id != id }
     b.groups.retain { g => g.space != id }
+    if private { b.unblocked_private = [] }
     let kept: Vec<Tab> = []
     for t in move std.mem.take(mut b.tabs) { if t.space != id { kept.push(move t) } else if !private { b.closed.push(move t) } }
     b.tabs = move kept

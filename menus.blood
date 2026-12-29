@@ -7,7 +7,7 @@ namespace vein
 priv fn menus() -> Vec<(str, str, str, str)> {
     [
         ("Vein", "About Vein", "showAbout:", ""), ("Vein", "Update Vein…", "update", ""), ("Vein", "-", "", "")
-        ("Vein", "Settings…", "settings", ""), ("Vein", "Set as Default Browser…", "setDefaultBrowser:", ""), ("Vein", "-", "", "")
+        ("Vein", "Settings…", "settings", ""), ("Vein", "Clear Browsing Data…", "clear-data", ""), ("Vein", "Set as Default Browser…", "setDefaultBrowser:", ""), ("Vein", "-", "", "")
         ("Vein", "Services", "services:", ""), ("Vein", "-", "", "")
         ("Vein", "Hide Vein", "hide:", "cmd+h"), ("Vein", "Hide Others", "hideOtherApplications:", "cmd+alt+h")
         ("Vein", "Show All", "unhideAllApplications:", ""), ("Vein", "-", "", "")

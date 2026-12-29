@@ -53,7 +53,11 @@ pub extern service Web {
     fn menubar(rows: [u8]) = "vein_menubar";
     /// 1 = the Terminal runs the update.
     fn update() -> i32 = "vein_update";
-    fn stop() = "vein_stop";
+    /// Asks the user. The answer comes from `stop`.
+    fn clear() = "vein_clear";
+    fn end_private() = "vein_end_private";
+    /// 1 = the user wants to clear the browsing data.
+    fn stop() -> i32 = "vein_stop";
 }
 
 @derive(Copy, Eq)
@@ -314,9 +318,17 @@ priv fn App.gone(mut s: App, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {
 pub fn App.delete_space(mut s: App, id: u64) needs { Web } {
     if !s.b.can_remove(id) { return }
     let gone = [t.id for t in s.b.tabs if t.space == id]
+    let private = s.b.is_private(id)
     s.b.remove_space(id)
     s.sync()
     for t in gone { s.live.forget(t); Web.drop(t) }
+    if private {
+        Web.end_private()
+        s.block()
+        s.live.find.field.set("")
+        s.live.downloads.retain { d => !d.private || d.state == DownloadState.Running || d.state == DownloadState.Paused }
+        if s.live.downloads.is_empty() { s.shelf = false }
+    }
 }
 
 pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
@@ -351,6 +363,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
         .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
+        .ClearData => Web.clear()
         .Update => {
             let on = Web.update() != 0
             s.say("arrow.down.circle", if on { "The update runs in the Terminal" } else { "Run tools/update.sh in the Vein folder" }, .None, mut c)
@@ -394,7 +407,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
                 s.b.tabs[i].url = text.clone()
             }
             // Flag 1 = the site did not open.
-            if ev.flag & 1 == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.now()) }
+            if ev.flag & 1 == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.wall().ns.to_u64()) }
             s.touch(mut c)
         }
         // From flag 4 on, the page is there already. Its script can also close it at once.

@@ -48,7 +48,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
             }
         }
         s.save()
-        Web.stop()
+        if Web.stop() != 0 { s.wipe(data, "$home/Library/Caches/Vein") }
     }
     0
 }

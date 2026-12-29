@@ -121,6 +121,10 @@ priv fn general(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
             heading(mut v, l, "h", "Block ads and trackers", "Known ad and tracking sites cannot load. Pages open faster.")
             toggle(mut v, l, "on", "Block ads and trackers", s.b.blocks("*"), .Do { action: .ToggleAllBlocking })
         }
+        v.row("data", ui.Box { w: .Fill, h: .Hug, gap: 20.0, align: .Center }) { mut v =>
+            heading(mut v, l, "h", "Browsing data", "History, cookies and the data that sites keep on this Mac.")
+            text_button(mut v, l, "clear", "Clear…", false, SMALL, .Do { action: .ClearData })
+        }
     }
 }
 

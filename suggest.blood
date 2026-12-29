@@ -86,8 +86,7 @@ priv fn score(url: str, title: str, terms: Vec<str>) -> u64 {
 
 /// Where the site name starts, after the scheme and `www.`.
 priv fn host_at(url: str) -> u64 {
-    let i = try { url.find("://")? + 3 } catch { std.NotFound {} => 0 }
-    if has_at(url, i, "www.") { i + 4 } else { i }
+    if site_at(url) is .Some(s) { s.0 } else { try { url.find("://")? + 3 } catch { std.NotFound {} => 0 } }
 }
 
 /// `low` must be lower case. Only ASCII letters ignore case.
@@ -140,11 +139,13 @@ priv fn is_ipv4(s: str) -> bool {
     p.len() == 4 && p.all { x => x.len() <= 3 && all_digits(x) }
 }
 
-/// Records a page view. Keeps the newest `MAX_VISITS` pages.
+/// Records a page view. Keeps the newest `MAX_VISITS` pages. A site with more than `MAX_SITE` pages loses its own oldest page, not one of another site.
 pub const MAX_VISITS: u64 = 5000
+pub const MAX_SITE: u64 = 500
 
 pub fn visit(mut past: Vec<Visit>, url: str, title: str, now: u64) {
-    if !(url.starts_with("http://") || url.starts_with("https://")) { return }
+    // A page can make addresses without end.
+    if site_at(url) is .None || url.len() > 2048 { return }
     if past.find_index({ v => v.url == url }) is .Some(i) {
         past[i].count += 1
         past[i].last = now
@@ -153,8 +154,11 @@ pub fn visit(mut past: Vec<Visit>, url: str, title: str, now: u64) {
     }
     past.push(Visit { url: url.clone(), title: if title.is_empty() { url.clone() } else { title.clone() }, count: 1, last: now })
     if past.len() > MAX_VISITS {
-        let old = 0u64
-        for i in 1..past.len() { if past[i].last < past[old].last { old = i } }
+        let from = site(url)
+        let rows = [i for i in 0..past.len() if site(past[i].url) == from]
+        if rows.len() <= MAX_SITE { rows = [i for i in 0..past.len()] }
+        let old = rows[0]
+        for i in rows { if past[i].last < past[old].last { old = i } }
         let _ = past.remove(old) ?? return
     }
 }
