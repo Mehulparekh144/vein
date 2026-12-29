@@ -45,10 +45,10 @@ pub fn command_bar(s: App, bar: Bar, l: Look, mut v: ui.View<Msg>) {
 }
 
 priv fn Ask.prompt(a: Ask) -> str {
-    match a { .Open => "Search or enter an address", .Edit => "Edit the address", .Group => "Name of the group", .Space => "Name of the space" }
+    match a { .Open => "Search or enter an address", .Edit => "Edit the address", .Group { .. } => "Name of the group", .Space => "Name of the space", .Rename { .. } => "New name", .In { .. } => "Open in the group" }
 }
 priv fn Ask.icon(a: Ask) -> str {
-    match a { .Open => "magnifyingglass", .Edit => "pencil", .Group => "folder.badge.plus", .Space => "square.stack.3d.up.fill" }
+    match a { .Open => "magnifyingglass", .Edit => "pencil", .Group { .. } => "folder.badge.plus", .Space => "square.stack.3d.up.fill", .Rename { .. } => "pencil", .In { .. } => "folder" }
 }
 
 pub fn Action.icon(a: Action) -> str {
@@ -90,6 +90,7 @@ priv fn hit_row(s: App, bar: Bar, l: Look, i: u64, w: f32, mut v: ui.View<Msg>) 
             .Join { .. } => ("folder", "", "Move")
             .NewGroup { .. } => ("folder.badge.plus", "", "Create")
             .NewSpace { .. } => ("plus", "", "Create")
+            .Rename { .. } => ("pencil", "", "Rename")
             .Nothing => ("text.cursor", "", "")
         }
         if icon.is_empty() { site_icon(s, l, mut v, url, false, 18.0, 1.0) } else { symbol(mut v, "i", icon, 18.0, 13.5, l.ink(BODY)) }

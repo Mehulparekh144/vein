@@ -96,13 +96,95 @@ test "step wraps in both directions" {
     assert b.active() == .Some(ids[2])
 }
 
+/// Names of the rows below the pinned tabs. A tab in a group has a point before its name.
+priv fn names(b: Browser) -> str {
+    let out: Vec<str> = []
+    for r in b.list() {
+        match r {
+            .Group { id } => out.push(b.groups[b.group_ix(id) ?? 0].name.clone())
+            .Tab { id } => out.push("${if b.place(id) == Place.Loose { "" } else { "." }}${b.tabs[b.tab_ix(id) ?? 0].title}")
+        }
+    }
+    std.text.join(out, " ")
+}
+
+test "a drag moves a tab in the list and between groups" {
+    let b = Browser.new()
+    let ids = [b.open("u", n) for n in ["a", "b", "c", "d"]]
+    let g = b.add_group("G")
+    b.put(ids[0], .Group { id: g })
+    b.put(ids[1], .Group { id: g })
+    assert names(b) == "G .a .b c d"
+    b.drop(ids[3], 3)
+    assert names(b) == "G .a .b d c"
+    b.drop(ids[3], 2)
+    assert names(b) == "G .a .d .b c"
+    b.drop(ids[3], 1)
+    assert names(b) == "G .d .a .b c"
+    // A tab of the group stays in it at the end, and leaves it below the next tab.
+    b.drop(ids[3], 3)
+    assert names(b) == "G .a .b .d c"
+    b.drop(ids[3], 4)
+    assert names(b) == "G .a .b c d"
+    // Nothing goes above the first group.
+    b.drop(ids[3], 0)
+    assert names(b) == "G .a .b c d"
+    b.drop(ids[2], 1)
+    b.drop(ids[3], 1)
+    assert names(b) == "G .d .c .a .b"
+    b.drop(ids[3], 5)
+    assert names(b) == "G .c .a .b d"
+}
+
+test "a drag moves a group with its tabs" {
+    let b = Browser.new()
+    let ids = [b.open("u", n) for n in ["a", "b", "c"]]
+    let g = b.add_group("G")
+    let h = b.add_group("H")
+    b.put(ids[0], .Group { id: g })
+    b.put(ids[1], .Group { id: g })
+    b.put(ids[2], .Group { id: h })
+    b.drop_group(h, 2)
+    assert names(b) == "G .a .b H .c"
+    b.drop_group(h, 1)
+    assert names(b) == "H .c G .a .b"
+    b.drop_group(h, 3)
+    assert names(b) == "G .a .b H .c"
+}
+
+test "a drag moves a pinned tab" {
+    let b = three()
+    let ids = b.visible()
+    for i in ids { b.put(i, .Pinned) }
+    b.drop_pin(ids[2], 0)
+    assert b.pins() == [ids[2], ids[0], ids[1]]
+    b.drop_pin(ids[2], 9)
+    assert b.pins() == ids
+}
+
+test "a tab moves to a different space" {
+    let b = three()
+    let ids = b.visible()
+    let home = b.space
+    let g = b.add_group("g")
+    b.put(ids[2], .Group { id: g })
+    b.activate(ids[2])
+    let work = b.add_space("Work")
+    assert b.spaces[1].icon == "briefcase.fill" && b.spaces[1].hue != b.spaces[0].hue
+    b.space = home
+    b.send(ids[2], work)
+    assert b.visible() == [ids[0], ids[1]] && b.active() is .Some(_) && b.active() != .Some(ids[2])
+    b.space = work
+    assert b.visible() == [ids[2]] && b.active() == .Some(ids[2]) && b.place(ids[2]) == Place.Loose
+}
+
 /// Random operations must never lose a tab or select a tab that does not exist.
 test "state stays valid" (seed: u64, mut t: std.Tape) {
     let b = Browser.new()
     for _ in 0..40 {
         let any = if b.tabs.is_empty() { 0 } else { b.tabs[t.pick(b.tabs.len())].id }
         let grp = if b.groups.is_empty() { 0 } else { b.groups[t.pick(b.groups.len())].id }
-        match t.pick(11) {
+        match t.pick(14) {
             0 | 1 | 2 => { let _ = b.open("u", "u") }
             3 => b.close(any)
             4 => b.put(any, .Pinned)
@@ -111,6 +193,9 @@ test "state stays valid" (seed: u64, mut t: std.Tape) {
             7 => b.ungroup(grp)
             8 => { let _ = b.add_space("s") }
             9 => b.remove_space(b.space)
+            10 => { let n = b.tabs.len(); b.drop(any, t.pick(12)); b.drop_pin(any, t.pick(5)); b.drop(any, t.pick(12)); assert b.tabs.len() == n }
+            12 => b.send(any, b.spaces[t.pick(b.spaces.len())].id)
+            11 => { let n = b.groups.len(); b.drop_group(grp, t.pick(12)); assert b.groups.len() == n }
             _ => { let _ = b.reopen() }
         }
         assert b.space_ix(b.space) is .Some(_)
