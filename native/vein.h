@@ -65,6 +65,7 @@ uint64_t tab_of(cef_browser_t *b);
 void vein_drop(uint64_t tab);
 void page_done(int ident); // closes a page that waited for its downloads
 cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The caller releases it.
+cef_browser_host_t *shown_host(void);      // The page on screen, same rules.
 
 // tools.m
 cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);
