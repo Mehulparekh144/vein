@@ -95,7 +95,8 @@ void sheet_drop(int page);
 
 // block.m
 enum { EV_BLOCKED = 29 }; // how many requests of the page Vein stopped
-void page_blocked(int ident); // in page.m
+enum { STOPPED, PAGE_ASKED, PAGE_HERE };
+void page_blocked(int ident, int what); // in page.m
 struct _cef_resource_request_handler_t *CEF_CALLBACK on_request(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_request_t *r,
         int navigation, int download, const cef_string_t *from, int *stop);
 
