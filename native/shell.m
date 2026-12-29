@@ -1,6 +1,7 @@
 // The parts of a Mac app around the window: context menus, the menu bar, the Dock menu, links from other apps and the place of the window.
 #import "vein.h"
 #include <objc/runtime.h>
+#include "include/cef_version.h"
 
 @interface MenuPick : NSObject
 @end
@@ -83,6 +84,18 @@ static NSMenu *g_dock;
     [NSApp activate];
     [g_host.window makeKeyAndOrderFront:nil];
     push(EV_ACTION, 0, 0, item.representedObject);
+}
+
+- (void)showAbout:(id)sender {
+    NSMutableParagraphStyle *middle = [NSMutableParagraphStyle new];
+    middle.alignment = NSTextAlignmentCenter;
+    NSMutableDictionary *look = [@{NSFontAttributeName: [NSFont systemFontOfSize:11], NSForegroundColorAttributeName: NSColor.secondaryLabelColor, NSParagraphStyleAttributeName: middle} mutableCopy];
+    NSString *text = [NSString stringWithFormat:@"Chromium %d.%d.%d.%d\n\nThe interface is written in Blood.\nThe pages are Chromium, through CEF.\n\n",
+        CHROME_VERSION_MAJOR, CHROME_VERSION_MINOR, CHROME_VERSION_BUILD, CHROME_VERSION_PATCH];
+    NSMutableAttributedString *credits = [[NSMutableAttributedString alloc] initWithString:text attributes:look];
+    look[NSLinkAttributeName] = [NSBundle.mainBundle URLForResource:@"Licenses" withExtension:@"html"];
+    [credits appendAttributedString:[[NSAttributedString alloc] initWithString:@"Open-Source Licenses" attributes:look]];
+    [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionCredits: credits, NSAboutPanelOptionVersion: @""}];
 }
 
 /// macOS asks the user, and changes the setting only after a yes.

@@ -8,10 +8,13 @@ export PATH="$HOME/.blood/bin:$PATH"
 tools/fetch-cef.sh
 APP=build/Vein.app; C=$APP/Contents; F=$C/Frameworks
 FW='Chromium Embedded Framework.framework'
+VERSION=$(sed -n 's/^ *version: "\(.*\)"$/\1/p' package.blood)
 rm -rf "$APP" && mkdir -p "$C/MacOS" "$F" "$C/Resources"
 blood build --release vein.main -o ./build/vein-bin
 mv build/vein-bin "$C/MacOS/Vein"
 cp assets/Vein.icns assets/mark.png assets/mark.rgba "$C/Resources/"
+cp vendor/cef/CREDITS.html "$C/Resources/Licenses.html"
+cp vendor/cef/LICENSE.txt "$C/Resources/CEF-license.txt"
 cp -Rc "vendor/cef/Release/$FW" "$F/"
 clang -O2 -DCEF_API_VERSION=15800 -Ivendor/cef native/helper.c -o build/helper
 
@@ -24,8 +27,8 @@ plist() { # path, name, identifier, extra keys
 <key>CFBundleName</key><string>$2</string>
 <key>CFBundleIdentifier</key><string>$3</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>0.1.0</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>$VERSION</string>
+<key>CFBundleShortVersionString</key><string>$VERSION</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>LSEnvironment</key><dict><key>MallocNanoZone</key><string>0</string></dict>
@@ -38,7 +41,11 @@ links=
 <key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array></dict></array>
 <key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Web page</string><key>CFBundleTypeRole</key><string>Viewer</string>
 <key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>public.html</string><string>public.xhtml</string></array></dict></array>'
-plist "$C/Info.plist" Vein dev.vein.browser "<key>NSPrincipalClass</key><string>VeinApp</string><key>CFBundleIconFile</key><string>Vein</string>$links"
+plist "$C/Info.plist" Vein dev.vein.browser "<key>NSPrincipalClass</key><string>VeinApp</string><key>CFBundleIconFile</key><string>Vein</string>
+<key>CFBundleDisplayName</key><string>Vein</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+<key>NSHumanReadableCopyright</key><string>© 2026 Mehul Parekh</string>
+<key>NSSupportsAutomaticGraphicsSwitching</key><true/>$links"
 for kind in '' ' (GPU)' ' (Renderer)' ' (Plugin)' ' (Alerts)'; do
     H="$F/Vein Helper$kind.app/Contents"
     id=dev.vein.browser.helper$(printf %s "$kind" | tr -d ' ()' | tr A-Z a-z | sed 's/^./.&/')
