@@ -17,6 +17,7 @@ const page = {
   "/mail": `<a href="mailto:a@b.c" style="position:fixed;inset:0">mail</a>`,
   "/call": `<a href="facetime://a@b.c" style="position:fixed;inset:0">call</a>`,
   "/store/item": `<script>globalThis.chrome ??= {}; chrome.webstorePrivate = {}; add = (id) => chrome.webstorePrivate.beginInstallWithManifest3({ id }).then((x) => (answer = "answer:" + x))</script>`,
+  "/tone": `<script>start = () => { c = new AudioContext(); const o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.001; o.connect(g).connect(c.destination); o.start(); return c.resume(); }</script>`,
   "/form": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
 };
 /// An extension that uses most parts of Chromium that an extension can use.
@@ -650,6 +651,24 @@ const checks = {
     assert.deepEqual(readdirSync(files), [good.id]);
     await app.quit();
     assert.deepEqual(readdirSync(files), []);
+  },
+
+  async "sound of a tab"() {
+    const app = await start(), a = await app.open("/tone"), b = await app.open("/tone?b"), said = (tab, on) => until(`sound ${tab} ${on}`, () => new RegExp(`^event 30 ${tab} ${on} $`, "m").test(app.out));
+    // Not louder than a thousandth, so nobody hears it.
+    await app.js("/tone", "start()"); await said(a, 1);
+    await app.js("/tone?b", "start()"); await said(b, 1);
+    await sleep(2500);
+    if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-sound.png`);
+    // The end of one page is not the end of the other.
+    await app.js("/tone", "c.suspend()"); await said(a, 0);
+    assert.doesNotMatch(app.out, new RegExp(`^event 30 ${b} 0`, "m"));
+    // A click on the sign turns the sound off, and the next one on.
+    for (const muted of [1, 0]) { await app.send("click 52 183"); await until(`mute ${muted}`, () => new RegExp(`^event 28 ${b} ${muted} $`, "m").test(app.out)); }
+    // Later it plays again.
+    app.out = ""; await app.js("/tone", "c.resume()"); await said(a, 1);
+    await app.send("key cmd+w"); await app.js("/tone", "c.close()"); await said(a, 0);
+    await app.quit();
   },
 
   async "extension of a profile that shows no tab"() {

@@ -13,9 +13,11 @@ test "a page reports back, forward, progress, link and zoom" {
     assert l.pages[0].progress == 40 && l.pages[0].zoom == 110 && l.pages[0].link == "https://a.b/"
     l.event(ev(28, 7, 1), "")
     l.event(ev(29, 7, 3), "")
-    assert l.pages[0].muted && l.pages[0].blocked == 3
+    l.event(ev(30, 7, 1), "")
+    assert l.pages[0].playing && l.pages[0].muted && l.pages[0].blocked == 3
     l.event(ev(28, 7, 0), "")
-    assert !l.pages[0].muted
+    l.event(ev(30, 7, 0), "")
+    assert !l.pages[0].muted && !l.pages[0].playing
     l.event(ev(5, 7, 4), "")
     assert !l.pages[0].back && l.pages[0].forward
     l.forget(7)

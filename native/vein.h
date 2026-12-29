@@ -128,6 +128,10 @@ enum { EV_MUTE = 28 }; // 1 = the page has no sound
 cef_find_handler_t *CEF_CALLBACK get_find(cef_client_t *s);
 void inspect(cef_browser_host_t *h, const cef_point_t *at); // opens DevTools, `at` can be NULL
 
+// sound.m
+enum { EV_SOUND = 30 }; // 1 = the page plays sound, 0 = it stopped
+cef_audio_handler_t *CEF_CALLBACK get_sound(cef_client_t *s);
+
 // download.m
 // The id of the download in place of the tab. 0 = runs, 1 = paused, 2 = done, 3 = cancelled, 4 = failed. "received\ttotal\tpath", and "\t1" for a private page.
 enum { EV_DOWNLOAD = 25 };
