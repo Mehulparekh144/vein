@@ -180,6 +180,10 @@ pub fn App.run_page(mut s: App, a: Action, id: u64, mut c: ui.Cmds<Msg>) needs {
             let on = !s.b.blocks(host)
             s.live_msg(.Block { host: move host, on }, mut c)
         }
+        .InstallApp => if s.b.tab_ix(id) is .Some(i) {
+            let why = if s.b.is_private(s.b.tabs[i].space) { "A private page cannot be an app" } else if !s.b.tabs[i].url.starts_with("http") { "Only a website can be an app" } else { "" }
+            if why.is_empty() { Web.install(id) } else { s.say("macwindow.badge.plus", why, .None, mut c) }
+        }
         .OpenElsewhere => if s.b.tab_ix(id) is .Some(i) { Web.elsewhere(s.b.tabs[i].url) }
         .ViewSource => if s.b.tab_ix(id) is .Some(i) {
             let url = "view-source:${s.b.tabs[i].url}"

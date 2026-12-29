@@ -114,6 +114,9 @@ void webapps_go(void);
 bool webapp_open(NSURL *bundle);
 bool webapp_run(NSWindow *w, NSString *action, bool only_ask);
 
+// install.m
+void install_forget(int ident);
+
 // ext.m
 void ext_hook(cef_browser_t *b);
 void ext_end(void);
