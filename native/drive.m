@@ -321,8 +321,8 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"fullscreen"]) {
         [g_win toggleFullScreen:nil];
     } else if ([w[0] isEqualToString:@"views"]) {
-        printf("views %s of %s hidden %d pages %lu keyboard %s\n", NSStringFromRect(g_host.frame).UTF8String, NSStringFromSize(g_host.superview.bounds.size).UTF8String, g_host.hidden,
-            g_host.subviews.count, g_win.firstResponder.className.UTF8String);
+        printf("views %s of %s hidden %d pages %lu corner %.0f in %.0f keyboard %s\n", NSStringFromRect(g_host.frame).UTF8String, NSStringFromSize(g_host.superview.bounds.size).UTF8String, g_host.hidden,
+            g_host.subviews.count, g_host.layer.cornerRadius, [[g_win valueForKey:@"cornerRadius"] doubleValue], g_win.firstResponder.className.UTF8String);
     } else if ([w[0] isEqualToString:@"record"]) {
         vein_record(rest.intValue);
     } else if ([w[0] isEqualToString:@"openurl"]) {
