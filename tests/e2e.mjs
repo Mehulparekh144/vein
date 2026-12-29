@@ -1,0 +1,127 @@
+// Integration test: drives the real Vein.app against a local web server, in the background. Run: node tests/e2e.mjs
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+
+const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
+const home = mkdtempSync(join(tmpdir(), "vein-e2e-"));
+const hits = [];
+const web = createServer((q, r) => {
+  hits.push(q.url);
+  r.setHeader("content-type", "text/html");
+  if (q.url === "/cookie") r.setHeader("set-cookie", "who=me; Max-Age=9999");
+  const link = q.url === "/link" ? `<a href="/from-link" target="_blank" style="position:fixed;inset:0">open</a>` : "";
+  r.end(`<title>T ${q.url} ${q.headers.cookie ?? ""}</title>${link}<p>${q.url}`);
+}).listen(0, "127.0.0.1");
+await new Promise((r) => web.once("listening", r));
+const site = `127.0.0.1:${web.address().port}`;
+mkdirSync(join(home, ".config/vein"), { recursive: true });
+writeFileSync(join(home, ".config/vein/binds"), `loc http://${site}/{}\nkey cmd+shift+d pin-tab\nbroken\n`);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(what, f) {
+  const end = Date.now() + 8000;
+  for (;;) {
+    let v;
+    try { v = await f(); } catch { v = false; }
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timeout: ${what}\n${JSON.stringify(state(), null, 1)}`);
+    await sleep(30);
+  }
+}
+const state = () => JSON.parse(readFileSync(join(home, "Library/Application Support/Vein/session.json"), "utf8"));
+const tab = (path) => state().tabs.find((t) => t.url.endsWith(path));
+
+function start() {
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
+  let out = "", err = "";
+  p.stdout.on("data", (d) => (out += d));
+  p.stderr.on("data", (d) => (err += d));
+  const done = new Promise((r) => p.on("exit", r));
+  const app = {
+    p, done, err: () => err,
+    line: (re) => until(re, () => out.match(re)),
+    async send(...cmds) { for (const c of cmds) { p.stdin.write(c + "\n"); await sleep(60); } },
+    async open(text) { await app.send("key cmd+t", `text ${text}`, "key return"); },
+    pages: async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === "page"),
+    async quit() { await app.send("quit"); assert.equal(await Promise.race([done, sleep(8000)]), 0); assert.doesNotMatch(err, /did not close|vein helper/); },
+  };
+  return app;
+}
+
+let app = start();
+try {
+  await app.line(/ready/);
+
+  // A word bind from the user's file, then a typed address.
+  await app.open("loc a/b");
+  await until("bind page", () => tab("/a/b")?.title.startsWith("T /a/b"));
+  await app.open(`${site}/cookie`);
+  await until("typed page", () => tab("/cookie")?.title.startsWith("T /cookie"));
+
+  // Shortcuts work while the page has the keyboard. The user's shortcut pins the tab.
+  await app.send("key cmd+shift+d");
+  await until("pin", () => tab("/cookie").place === "Pinned");
+
+  // Group: ctrl+tab moves to the other tab, cmd+g names a group for it.
+  await app.send("key ctrl+tab", "key cmd+g", "text work", "key return");
+  await until("group", () => state().groups[0]?.name === "work" && tab("/a/b").place.Group?.id === state().groups[0].id);
+
+  // A link with a new-tab target opens in the same group.
+  await app.open("loc link");
+  await until("link page", () => tab("/link")?.title.startsWith("T /link"));
+  await app.send("key cmd+g", "key return");
+  await until("join group", () => tab("/link").place.Group);
+  await app.send("click 700 400");
+  await until("click on link", () => tab("/from-link"));
+  assert.deepEqual(tab("/from-link").place, tab("/a/b").place);
+  await until("link target loads", () => hits.includes("/from-link"));
+
+  // Close stops the page itself, not only the row. Reopen brings it back.
+  const before = (await app.pages()).length;
+  await app.send("key cmd+w");
+  await until("close", async () => !tab("/from-link") && (await app.pages()).length === before - 1);
+  await app.send("key cmd+shift+t");
+  await until("reopen", async () => tab("/from-link") && (await app.pages()).length === before);
+
+  // A space has its own tabs.
+  await app.send("key cmd+shift+n", "text Play", "key return");
+  await until("space", () => state().spaces.length === 2 && state().space === state().spaces[1].id);
+  await app.open("loc play");
+  await until("tab in space", () => tab("/play")?.space === state().spaces[1].id);
+  await app.send("key cmd+alt+left");
+  await until("space switch", () => state().space === state().spaces[0].id);
+
+  // A page that fails keeps its address.
+  await app.open("127.0.0.1:1/no");
+  await until("error page", () => tab(":1/no")?.title === "Page did not open");
+  await app.send("key cmd+w");
+  await until("error closed", () => !tab(":1/no"));
+  const saved = state();
+  await app.quit();
+
+  // Restart: same tabs, and only the tab on the screen loads. Cookies are still there.
+  hits.length = 0;
+  app = start();
+  await app.line(/ready/);
+  await until("restore", async () => (await app.pages()).length === 1);
+  await sleep(500);
+  assert.equal(new Set(hits.filter((u) => u !== "/favicon.ico")).size, 1);
+  assert.deepEqual(state().tabs.map((t) => t.url), saved.tabs.map((t) => t.url));
+  await app.open("loc after");
+  await until("cookie", () => tab("/after")?.title === "T /after who=me");
+  await app.quit();
+  console.log("e2e: ok");
+} catch (e) {
+  console.error(app.err());
+  throw e;
+} finally {
+  app.p.kill("SIGKILL");
+  web.close();
+  web.closeAllConnections();
+  rmSync(home, { recursive: true, force: true });
+}

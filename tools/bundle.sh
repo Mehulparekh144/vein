@@ -1,0 +1,45 @@
+#!/bin/sh
+# Builds build/Vein.app: the Blood program, the CEF framework and the five helper apps.
+set -eu
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.blood/bin:$PATH"
+tools/fetch-cef.sh
+APP=build/Vein.app; C=$APP/Contents; F=$C/Frameworks
+FW='Chromium Embedded Framework.framework'
+rm -rf "$APP" && mkdir -p "$C/MacOS" "$F" "$C/Resources"
+blood build --release vein.main -o ./build/vein-bin
+mv build/vein-bin "$C/MacOS/Vein"
+cp -Rc "vendor/cef/Release/$FW" "$F/"
+clang -O2 -DCEF_API_VERSION=15800 -Ivendor/cef native/helper.c -o build/helper
+
+plist() { # path, name, identifier, extra keys
+    cat > "$1" <<P
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>$2</string>
+<key>CFBundleName</key><string>$2</string>
+<key>CFBundleIdentifier</key><string>$3</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>LSEnvironment</key><dict><key>MallocNanoZone</key><string>0</string></dict>
+$4
+</dict></plist>
+P
+}
+plist "$C/Info.plist" Vein dev.vein.browser '<key>NSPrincipalClass</key><string>VeinApp</string>'
+for kind in '' ' (GPU)' ' (Renderer)' ' (Plugin)' ' (Alerts)'; do
+    H="$F/Vein Helper$kind.app/Contents"
+    id=dev.vein.browser.helper$(printf %s "$kind" | tr -d ' ()' | tr A-Z a-z | sed 's/^./.&/')
+    mkdir -p "$H/MacOS"
+    cp build/helper "$H/MacOS/Vein Helper$kind"
+    plist "$H/Info.plist" "Vein Helper$kind" "$id" '<key>LSUIElement</key><true/>'
+    codesign --force -s - "$F/Vein Helper$kind.app" 2>/dev/null
+done
+codesign --force -s - "$F/$FW" 2>/dev/null
+codesign --force -s - "$APP" 2>/dev/null
+codesign --verify --deep "$APP"
+echo "built $APP"
