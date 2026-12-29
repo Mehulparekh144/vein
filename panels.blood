@@ -100,7 +100,7 @@ priv fn question(q: Question, l: Look, mut v: ui.View<Msg>) {
 priv fn notice(n: Note, l: Look, mut v: ui.View<Msg>) {
     let st = v.style(ui.Style { radius: 18.0, ..l.card_style(8.0) })
     v.row("n${n.n}", ui.Box { w: .Hug, h: .Fixed { pt: 38.0 }, gap: 8.0, align: .Center, style: st, pad: ui.Insets { left: 14.0, top: 0.0, right: if n.file is .Some(_) { 5.0 } else { 16.0 }, bottom: 0.0 } }) { mut v =>
-        symbol(mut v, "i", n.icon, 16.0, 13.0, l.accent)
+        symbol(mut v, "i", n.icon, 16.0, 13.0, if n.icon.starts_with("exclamationmark") { l.warn() } else { l.ink(BODY) })
         let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(MAIN)) })
         v.text("t", fit(mut v, n.text, font(13.0), 340.0), t)
         v.describe_live_polite()
@@ -192,7 +192,7 @@ priv fn file_row(d: Download, l: Look, mut v: ui.View<Msg>) {
     v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: FILE }, gap: 10.0, align: .Center, style: st, pad: ui.Insets { left: 10.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
         if done { v.on_click(.Live { msg: .Download { id, act: .Open } }) }
         symbol(mut v, "i", file_icon(d.name), 24.0, 18.0, l.ink(if done { BODY } else { DIM }))
-        let room = SHELF_W - 60.0 - (if live { 60.0 } else if done { 30.0 } else { 0.0 })
+        let room = SHELF_W - 60.0 - (if live { 76.0 } else if done { 38.0 } else { 0.0 })
         v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 3.0 }) { mut v =>
             let a = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if done || live { MAIN } else { DIM })) })
             v.text("name", fit(mut v, d.name, font(13.0), room), a)

@@ -32,8 +32,8 @@ pub fn start(s: App, l: Look, mut v: ui.View<Msg>) {
             v.spacer("c", .Hug, .Fixed { pt: 26.0 })
             row(mut v, l, "open", "magnifyingglass", ("Search or open a page", if fresh { "An address, a search, an open tab or a command" } else { "" }), s.binds.keys_of(.CommandBar), .Do { action: .CommandBar })
             if private { row(mut v, l, "leave", "trash", ("Delete this space and its tabs", ""), s.binds.keys_of(.DeleteSpace), .Do { action: .DeleteSpace }) } else {
-                row(mut v, l, "words", "text.word.spacing", ("Quick words", if fresh { "gh torvalds/linux opens that page on GitHub" } else { "" }), "", .Set { pane: .Some(.Words) })
-                row(mut v, l, "space", "square.stack.3d.up.fill", ("New space", if fresh { "Work and home get their own tabs and color" } else { "" }), s.binds.keys_of(.NewSpace), .Do { action: .NewSpace })
+                row(mut v, l, "words", "text.word.spacing", ("Quick Words", if fresh { "gh torvalds/linux opens that page on GitHub" } else { "" }), "", .Set { pane: .Some(.Words) })
+                row(mut v, l, "space", "square.stack.3d.up.fill", ("New Space", if fresh { "Work and home get their own tabs and color" } else { "" }), s.binds.keys_of(.NewSpace), .Do { action: .NewSpace })
             }
         }
     }

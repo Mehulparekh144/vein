@@ -134,7 +134,7 @@ pub fn App.sync(s: App) needs { Web } {
 }
 
 pub fn App.use_binds(mut s: App) needs { Web, std.sys.Fs } {
-    try { s.binds = load_binds(s.paths.binds)? } catch { std.sys.IoError { kind, .. } => s.problem = "Binds file: ${kind.message()}" }
+    try { s.binds = load_binds(s.paths.binds)? } catch { std.sys.IoError { kind, .. } => s.problem = "Quick Words file: ${kind.message()}" }
     Web.chords(std.text.join([k.chord.name() for k in s.binds.keys], "\n"))
     Web.menubar(menu_text(s.binds))
 }
@@ -147,8 +147,8 @@ pub fn App.edit_binds(mut s: App, change: str -> str) needs { Web, std.sys.Fs } 
         s.problem = ""
         s.use_binds()
     } catch {
-        std.sys.IoError { kind, .. } => s.problem = "Binds are not saved: ${kind.message()}"
-        std.Malformed { .. } => s.problem = "Binds are not saved: the file is not UTF-8 text"
+        std.sys.IoError { kind, .. } => s.problem = "Quick Words are not saved: ${kind.message()}"
+        std.Malformed { .. } => s.problem = "Quick Words are not saved: the file is not UTF-8 text"
     }
 }
 

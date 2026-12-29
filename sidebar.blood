@@ -29,12 +29,15 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
             navigation(s, l, mut v)
             address(s, l, mut v)
             space(s, l, mut v)
-            let first = if !s.problem.is_empty() { s.problem.clone() } else if s.binds.errors.is_empty() { "" } else { "Binds, ${s.binds.errors[0]}" }
+            let line = s.problem.is_empty() && !s.binds.errors.is_empty()
+            let first = if line { "Quick Words file, ${s.binds.errors[0]}" } else { s.problem.clone() }
             if !first.is_empty() {
                 let st = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(BODY)) })
-                v.row("problem", ui.Box { w: .Fill, h: .Fixed { pt: 30.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
-                    symbol(mut v, "i", "exclamationmark.triangle.fill", 14.0, 11.0, ui.Color.from_rgb(if l.dark { 0xFFB340 } else { 0xB25000 }, 1.0))
-                    v.text("t", fit(mut v, first, font(11.0), IN - 40.0), st)
+                let box = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if line { 0.07 } else { 0.0 })), radius: 9.0, squircle: true })
+                v.row("problem", ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, gap: 9.0, align: .Center, style: box, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                    if line { v.on_click(.Do { action: .EditBinds }) }
+                    symbol(mut v, "i", "exclamationmark.triangle.fill", 16.0, 12.0, l.warn())
+                    v.text_box("t", fit(mut v, first, font(11.0), (IN - 45.0) * 1.8), .Fill, .Hug, st)
                 }
             }
             footer(s, l, mut v)
@@ -82,8 +85,8 @@ priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {
     v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 7.0, align: .Center, style: st, pad: ui.Insets { left: 11.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Do { action: .EditAddress })
         let icon = if url.is_empty() { "magnifyingglass" } else if url.starts_with("https://") { "lock.fill" } else { "globe" }
-        symbol(mut v, "lock", icon, 14.0, if url.is_empty() { 12.0 } else { 10.0 }, l.ink(DIM))
-        let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if url.is_empty() { DIM } else { MAIN })) })
+        symbol(mut v, "lock", icon, 14.0, if url.is_empty() { 12.0 } else { 10.0 }, l.ink(BODY))
+        let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if url.is_empty() { BODY } else { MAIN })) })
         v.text_box("t", fit(mut v, if url.is_empty() { "Search or enter address" } else { site(url) }, font(13.0), IN - 74.0 - (if off || n > 0 { 40.0 } else { 0.0 })), .Fill, .Hug, text)
         if over && !url.is_empty() { icon_button(mut v, l, "copy", "link", "Copy the address", true, .Do { action: .CopyAddress }) }
         // Last, so it stays in its place below the mouse.
@@ -97,9 +100,9 @@ priv fn shield(mut v: ui.View<Msg>, l: Look, off: bool, n: u32) {
     v.row("shield", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 3.0, align: .Center, style: st, pad: ui.Insets.xy(6.0, 0.0) }) { mut v =>
         v.on_click(.Do { action: .ToggleBlocker })
         v.describe_click_label(if off { "Block ads on this site" } else { "$n ads and trackers blocked. Allow them on this site" })
-        symbol(mut v, "i", if off { "shield.slash" } else { "shield.fill" }, 14.0, 10.5, l.ink(DIM))
+        symbol(mut v, "i", if off { "shield.slash" } else { "shield.fill" }, 14.0, 10.5, l.ink(BODY))
         if !off {
-            let t = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)) })
+            let t = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(BODY)) })
             v.text("n", if n > 99 { "99+" } else { "$n" }, t)
         }
     }

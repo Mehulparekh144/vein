@@ -58,17 +58,22 @@ pub enum Action {
     MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking
 }
 
-/// The names in the binds file. The command bar finds the same names.
-pub fn actions() -> Vec<(str, Action)> {
+/// The name in the binds file, the action, and the title for people. The menus use the same titles.
+pub fn actions() -> Vec<(str, Action, str)> {
     [
-        ("command-bar", .CommandBar), ("edit-address", .EditAddress), ("close-tab", .CloseTab), ("reopen-tab", .ReopenTab)
-        ("pin-tab", .PinTab), ("new-group", .NewGroup), ("ungroup", .Ungroup), ("new-space", .NewSpace), ("new-private-space", .NewPrivateSpace)
-        ("delete-space", .DeleteSpace), ("next-tab", .NextTab), ("previous-tab", .PreviousTab), ("next-space", .NextSpace)
-        ("previous-space", .PreviousSpace), ("toggle-sidebar", .ToggleSidebar), ("reload", .Reload), ("back", .Back)
-        ("forward", .Forward), ("copy-address", .CopyAddress), ("edit-binds", .EditBinds), ("settings", .Settings)
-        ("find", .Find), ("find-next", .FindNext), ("find-previous", .FindPrevious), ("zoom-in", .ZoomIn), ("zoom-out", .ZoomOut)
-        ("zoom-reset", .ZoomReset), ("print", .Print), ("hard-reload", .HardReload), ("stop", .Stop), ("view-source", .ViewSource)
-        ("devtools", .DevTools), ("mute-tab", .MuteTab), ("picture-in-picture", .PictureInPicture), ("open-elsewhere", .OpenElsewhere), ("toggle-blocker", .ToggleBlocker), ("toggle-all-blocking", .ToggleAllBlocking)
+        ("command-bar", .CommandBar, "New Tab"), ("edit-address", .EditAddress, "Open Address"), ("close-tab", .CloseTab, "Close Tab")
+        ("reopen-tab", .ReopenTab, "Reopen Closed Tab"), ("pin-tab", .PinTab, "Pin or Unpin Tab"), ("new-group", .NewGroup, "New Tab Group")
+        ("ungroup", .Ungroup, "Ungroup Tabs"), ("new-space", .NewSpace, "New Space"), ("new-private-space", .NewPrivateSpace, "New Private Space")
+        ("delete-space", .DeleteSpace, "Delete Space"), ("next-tab", .NextTab, "Next Tab"), ("previous-tab", .PreviousTab, "Previous Tab")
+        ("next-space", .NextSpace, "Next Space"), ("previous-space", .PreviousSpace, "Previous Space"), ("toggle-sidebar", .ToggleSidebar, "Toggle Sidebar")
+        ("reload", .Reload, "Reload Page"), ("back", .Back, "Back"), ("forward", .Forward, "Forward")
+        ("copy-address", .CopyAddress, "Copy Page Address"), ("edit-binds", .EditBinds, "Edit Quick Words and Shortcuts as Text"), ("settings", .Settings, "Settings")
+        ("find", .Find, "Find"), ("find-next", .FindNext, "Find Next"), ("find-previous", .FindPrevious, "Find Previous")
+        ("zoom-in", .ZoomIn, "Zoom In"), ("zoom-out", .ZoomOut, "Zoom Out"), ("zoom-reset", .ZoomReset, "Actual Size")
+        ("print", .Print, "Print"), ("hard-reload", .HardReload, "Reload Page Without Cache"), ("stop", .Stop, "Stop")
+        ("view-source", .ViewSource, "View Source"), ("devtools", .DevTools, "Developer Tools"), ("mute-tab", .MuteTab, "Mute or Unmute Tab")
+        ("picture-in-picture", .PictureInPicture, "Picture in Picture"), ("open-elsewhere", .OpenElsewhere, "Open in Another Browser"), ("toggle-blocker", .ToggleBlocker, "Block or Allow Ads on This Site")
+        ("toggle-all-blocking", .ToggleAllBlocking, "Block or Allow Ads on All Sites")
     ]
 }
 
@@ -77,8 +82,10 @@ pub fn Action.from_name(s: str) -> Option<Action> {
     .None
 }
 
-/// The name for people: `Copy Address`.
-pub fn Action.title(a: Action) -> str { title_case(a.name().replace("-", " ")) }
+pub fn Action.title(a: Action) -> str {
+    for x in actions() { if x.1 == a { return x.2.clone() } }
+    ""
+}
 
 pub fn Action.name(a: Action) -> str {
     for x in actions() { if x.1 == a { return x.0.clone() } }
