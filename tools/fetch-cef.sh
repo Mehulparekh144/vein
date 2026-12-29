@@ -1,13 +1,16 @@
 #!/bin/sh
-# Downloads the pinned CEF build to vendor/cef and checks its SHA-1.
+# Downloads the CEF build of tools/cef.pin to vendor/cef and checks its SHA-256.
 set -eu
 cd "$(dirname "$0")/.."
-NAME='cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosarm64_minimal'
-SHA=065a3f6ef3b792f634a000043e66904435a40b9f
+read -r NAME SHA < tools/cef.pin
 [ -f vendor/cef/.sha ] && [ "$(cat vendor/cef/.sha)" = "$SHA" ] && exit 0
-rm -rf vendor/cef && mkdir -p vendor/cef
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-curl -fsSL -o "$T/cef.tar.bz2" "https://cef-builds.spotifycdn.com/$(printf %s "$NAME" | sed 's/+/%2B/g').tar.bz2"
-echo "$SHA  $T/cef.tar.bz2" | shasum -a 1 -c - >/dev/null
-tar -xjf "$T/cef.tar.bz2" -C vendor/cef --strip-components 1
-echo "$SHA" > vendor/cef/.sha
+mkdir -p vendor
+T=$(mktemp -d vendor/new.XXXXXX); trap 'rm -rf "$T"' EXIT
+echo "Downloading $NAME"
+curl -fsSL -o "$T/cef.tar" "${CEF_HOST:-https://cef-builds.spotifycdn.com}/$(printf %s "$NAME" | sed 's/+/%2B/g')"
+echo "$SHA  $T/cef.tar" | shasum -a 256 -c - >/dev/null
+mkdir "$T/cef"
+tar -xf "$T/cef.tar" -C "$T/cef" --strip-components 1
+echo "$SHA" > "$T/cef/.sha"
+rm -rf vendor/cef
+mv "$T/cef" vendor/cef
