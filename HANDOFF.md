@@ -41,7 +41,7 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `node tests/settings.mjs` | All parts of the settings |
 | `node tests/start.mjs` | First start and private space |
 | `node tests/shell.mjs` | Menus, window, links from other apps, About |
-| `node tests/daily.mjs` | Defects that a daily user would find: full screen, close, quit |
+| `node tests/daily.mjs` | Defects that a daily user would find: full screen, close, quit, links, many tabs |
 | `node tests/speed.mjs` | Speed and memory, about one minute. Use a release build. |
 
 `SHOTS=prefix` takes pictures, `LOOK=1` uses the light look.
@@ -89,6 +89,8 @@ User files: `~/.config/vein/binds` and `~/Library/Application Support/Vein/`.
 - **Lost letters in fast text (text expanders).** The Blood UI takes 64 events in one turn and loses text after that. `g_keys` limits the keys in one turn.
 - **Closed pages stayed alive.** Blood calls native functions without an autorelease pool. Each `vein_*` function that uses Objective-C objects needs `POOL;`.
 - **A picture that never shows.** The Blood UI shows an uploaded picture in the next frame, and it draws no frame without an event. Call `r.invalidate` after an upload.
+- **A row takes the wheel.** In the Blood UI only the element below the mouse gets the wheel. Each `on_input` in the sidebar must end with `wheel(e)`.
+- **A test must not ask macOS for the default browser.** The driver replaces that call. A test of a release build once opened the macOS question.
 - **Rows that stay on the page.** A row in a panel with `fade_exit` also fades when it goes away. The list of the command bar has `transition: .Snap` for that.
 
 ## Known issues
@@ -100,6 +102,9 @@ User files: `~/.config/vein/binds` and `~/Library/Application Support/Vein/`.
 - The blocker stops only whole hosts. Requests of service workers and WebSockets pass.
 - There is no page to take back a "yes" for camera, location and similar rights.
 - The list of tabs does not scroll while you drag near its edge.
+- `cmd+q` does not ask about changes in a form. `cmd+w` asks.
+- The tab list does not stretch at its ends, because Vein keeps the scroll position itself. See `Scroll` in `sidebar.blood`.
+- A reopened tab has no back history. CEF has no function for it.
 - F keys, keypad Enter and `+` cannot be recorded as shortcuts. The text file can have them.
 - The first start after a build takes about 2 s. Later starts take about 0.25 s.
 - The app has an ad hoc signature and is not notarized. Another Mac blocks the first start until the user allows it. After a rebuild, macOS can ask for Keychain access.
@@ -111,5 +116,6 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 ## Next steps
 
 1. Use the app for a day. Write down what is missing.
-2. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
-3. For other people: an Apple Developer signature, notarization and an update method.
+2. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
+3. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
+4. For other people: an Apple Developer signature, notarization and an update method.

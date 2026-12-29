@@ -16,7 +16,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 
 | # | Feature | Behavior |
 |---|---|---|
-| 1 | Vertical tabs, groups, pins, spaces | From version 1. Pins are icon tiles. The raised surface flows to the active row. |
+| 1 | Vertical tabs, groups, pins, spaces | From version 1. Pins are icon tiles. The raised surface flows to the active row. The list scrolls to a new active tab. |
 | 2 | Look | Glass window in the color of the space. Light and dark follow macOS. Reduce Motion and Reduce Transparency work. |
 | 3 | Site icons | Real icons, kept on disk. A site without an icon shows its first letter. |
 | 4 | Command bar | Finds tabs, history, addresses, word binds and actions. Shows the shortcut of an action. Fast typing loses no letter. |
@@ -36,6 +36,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 18 | First start | A short welcome with the three shortcuts that matter. |
 | 19 | Full screen | A page can fill the screen. Escape, a tab switch and a closed tab all end it. |
 | 20 | No lost data | A page with changes asks before its tab closes. Quit saves the session, also while a page asks a question or shows a popup. |
+| 21 | Links | `cmd`+click and middle click open a tab in the background. A script can use the tab that it opens. A mail or call link asks before another app opens. |
 
 ## 3. Binds file
 
@@ -62,16 +63,16 @@ Measured on 2026-12-29 with `node tests/speed.mjs`: M4, 16 GB, release build, 10
 
 | Metric | Target | Median (worst) |
 |---|---|---|
-| Start to window | < 300 ms | 196 (215) ms, 10 starts |
-| Start to running Chromium | < 500 ms | 254 (295) ms |
-| Start to first paint of the page | none | 338 (382) ms |
+| Start to window | < 300 ms | 196 (206) ms, 10 starts |
+| Start to running Chromium | < 500 ms | 247 (257) ms |
+| Start to first paint of the page | none | 329 (344) ms |
 | First start after a build | < 500 ms | about 2 s on 2026-12-28. **Misses the target.** |
-| `cmd+t` to the bar | < 16 ms | 13 (19) ms. **The worst case misses the target.** About 4 ms with one tab. |
-| Switch to a loaded tab, to its first frame | none | 12 (24) ms |
-| Switch to a different space, to the first frame | none | 12 (19) ms |
+| `cmd+t` to the bar | < 16 ms | 15 (21) ms. **The worst case misses the target.** About 4 ms with one tab. |
+| Switch to a loaded tab, to its first frame | none | 14 (27) ms |
+| Switch to a different space, to the first frame | none | 13 (24) ms |
 | Suggestions for one key press, 200 tabs, 5000 history rows | < 2 ms | 0.3 to 0.8 ms mean, 1.98 ms worst, on 2026-12-28 |
-| Memory with 1, 10, 20 loaded tabs | none | 381, 775, 1134 MB |
-| CPU at rest with 10 loaded tabs | none | 2.3 % of one core |
+| Memory with 1, 10, 20 loaded tabs | none | 377, 783, 1117 MB |
+| CPU at rest with 10 loaded tabs | none | 2.0 % of one core |
 
 The test window is behind the desktop picture. The speed of the motion on a real screen is not measured.
 
