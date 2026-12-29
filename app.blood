@@ -161,7 +161,7 @@ pub struct App {
 }
 
 pub enum Msg {
-    Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Fold { id: u64 }, Space { id: u64 }
+    Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Mute { id: u64 }, Fold { id: u64 }, Space { id: u64 }
     Drag { row: Row, ev: ui.DragEvent }, Menu { of: Of }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
     Peek { on: bool }, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
@@ -240,6 +240,7 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Window { focused } => if focused { s.use_binds() } else { s.end_turn() }
         .Show { id } => { s.end_turn(); s.b.activate(id); s.sync(); s.touch(mut c) }
         .Close { id } => s.close(id, mut c)
+        .Mute { id } => Web.mute(id)
         .Fold { id } => { s.b.toggle_group(id); s.touch(mut c) }
         .Space { id } => { s.b.space = id; s.sync(); s.touch(mut c) }
         .Drag { row, ev } => s.drag(row, ev, mut c)

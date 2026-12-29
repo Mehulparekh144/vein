@@ -17,6 +17,8 @@ pub struct Page {
     pub zoom: u32 = 100
     /// The page has no sound.
     pub muted: bool = false
+    /// The page plays sound.
+    pub playing: bool = false
     /// How many requests to ad and tracker hosts Vein stopped.
     pub blocked: u32 = 0
 }
@@ -75,6 +77,7 @@ pub fn Live.event(mut l: Live, ev: WebEvent, text: str) {
         27 => l.questions.retain { q => q.id != ev.flag }
         28 => l.pages[i].muted = ev.flag == 1
         29 => l.pages[i].blocked = ev.flag
+        30 => l.pages[i].playing = ev.flag == 1
         _ => {}
     }
 }

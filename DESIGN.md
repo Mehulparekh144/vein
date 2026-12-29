@@ -61,8 +61,8 @@ Continuous corners in the window. Floating panels have round corners, because th
 
 | Component | States |
 |---|---|
-| Tab row | rest, hover (close button fades in), active (raised), loading (ring replaces the icon), asleep (icon at 55%), dragged (lifts) |
-| Pinned tile | rest, hover, active, loading, asleep |
+| Tab row | rest, hover (close button fades in), active (raised), loading (ring replaces the icon), asleep (icon at 55%), dragged (lifts), playing (three bars after the site icon), muted (a crossed-out speaker in the same place). A click on the sign turns the sound off or on |
+| Pinned tile | rest, hover, active, loading, asleep, playing and muted (the same sign beside the icon) |
 | Icon button | 28 pt; rest 78% ink, hover fill, pressed fill, disabled 34% |
 | Text button | 28 pt, radius 8; 32 pt, radius 9 next to a field; round in a notice |
 | Address | rest shows the site only, in full when it fits; hover shows the copy button; click opens the full address in the command bar |
@@ -95,6 +95,7 @@ Springs with no bounce, except where a hand lets go. Every motion can be interru
 | Command bar, settings | Complete and ready for typing in the first frame. Only the shade behind fades in. All of it fades out. The picked surface glides between rows. |
 | Quick word | The search icon turns into the icon of the site (0.3 s), a thin line in its colors runs under the field (0.4 s), and the whole bar takes a little of the color. It all runs back when the word goes. |
 | Extension popup | Fades in after its page has a size (120 ms). It goes at once. |
+| Tab with sound | Three bars move, each at its own speed (0.7 to 1.1 s), until the sound ends. Below the mouse they turn into a speaker. |
 | Load line | Follows the real progress, then fades |
 | Sidebar | Slides in 280 ms, out in 230 ms. The page moves with it. A site lays out one time only: before the page grows, or after it became smaller. |
 | Hidden sidebar | Slides above the page while the mouse is at the left window edge. The window buttons come and go with it. |

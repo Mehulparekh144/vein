@@ -408,7 +408,7 @@ static cef_focus_handler_t g_focus = {.base = BASE(cef_focus_handler_t), .on_set
 static cef_focus_handler_t *CEF_CALLBACK get_focus(cef_client_t *s) { return &g_focus; }
 static cef_input_handler_t g_input = {.base = BASE(cef_input_handler_t), .on_pre_keyboard_event = on_key};
 static cef_input_handler_t *CEF_CALLBACK get_input(cef_client_t *s) { return &g_input; }
-static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask, .get_request_handler = get_request, .get_jsdialog_handler = get_dialog, .get_input_handler = get_input, .get_focus_handler = get_focus};
+static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask, .get_request_handler = get_request, .get_jsdialog_handler = get_dialog, .get_input_handler = get_input, .get_focus_handler = get_focus, .get_audio_handler = get_sound};
 
 // ---- Called from Blood
 

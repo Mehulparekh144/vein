@@ -29,7 +29,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 11 | Permissions | Camera, microphone, location, notifications: one question for each site, the answer stays. |
 | 12 | Sign-in and errors | A panel for HTTP sign-in. An error page with a clear reason and "Try again". |
 | 13 | Private space | No history, no files on disk, separate cookies. |
-| 14 | Sound | A speaker icon on the tab. One click mutes it. |
+| 14 | Sound | Moving bars on each tab that plays. One click mutes it, and a crossed-out speaker shows that. |
 | 15 | Settings | Appearance, search engine, word binds and shortcuts, blocker. All in one panel, also as text files. |
 | 16 | System | App icon, links from other apps, default browser question, "Open in another browser", DMG. |
 | 17 | Blocker | Blocks known ad and tracker hosts. One click turns it off for a site. |
