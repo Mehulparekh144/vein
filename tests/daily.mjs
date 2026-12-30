@@ -964,6 +964,10 @@ const checks = {
     await app.js("/tone?b", "start()"); await said(b, 1);
     await sleep(2500);
     if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-sound.png`);
+    // The bars move in each picture, not only when something else happens.
+    const bars = [];
+    for (let i = 0; i < 9; i++) { const f = join(app.home, "bars.png"); await app.send(`shot ${f}`); bars.push(readFileSync(f)); }
+    assert.ok(bars.slice(1).filter((x, i) => !x.equals(bars[i])).length >= 7, "the bars stand still");
     // The end of one page is not the end of the other.
     await app.js("/tone", "c.suspend()"); await said(a, 0);
     assert.doesNotMatch(app.out, new RegExp(`^event 30 ${b} 0`, "m"));

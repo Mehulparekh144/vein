@@ -30,6 +30,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
             sh.on_change({ i => .Window { focused: i.focused } })
             sh.fd(wake, .Web)
             sh.every("rest", std.time.seconds(60), .Rest)
+            if s.beats() { sh.every("beat", std.time.millis(BEAT_MS), .Beat) }
         }, { _w, s, mut v => draw(s, mut v) }, { mut s, move m, mut c => update(mut s, move m, mut c); s.follow() }) {
             Web.turn()
             let relit = lit != s.bits

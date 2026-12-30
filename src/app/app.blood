@@ -139,6 +139,8 @@ pub struct App {
     pub hops: u64 = 0
     pub swipe: Swipe = Swipe {}
     pub list: Scroll = Scroll {}
+    /// Counts the heights of the bars of a tab with sound.
+    pub beat: u64 = 0
     pub note: Option<Note> = .None
     pub notes: u64 = 0
     pub question: Seen = Seen {}
@@ -187,7 +189,7 @@ pub enum Msg {
     Peek { on: bool }, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
     Live { msg: LiveMsg }
-    TurnShow, TurnEnd, Part { x: f32 }, Rest, Awake
+    TurnShow, TurnEnd, Part { x: f32 }, Rest, Beat, Awake
     /// Does what a menu line does.
     Choose { choice: Choice }
     Press { ix: u64, id: str, value: Option<f32>, end: bool }
@@ -264,6 +266,7 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Web => s.drain(mut c)
         .Save => s.save()
         .Rest => s.rest(REST)
+        .Beat => s.beat += 1
         .Awake => { s.b.awake = !s.b.awake; s.touch(mut c) }
         .Window { focused } => if focused { s.use_binds() } else { s.end_turn() }
         .Show { id } => { s.end_turn(); s.b.activate(id); s.sync(); s.touch(mut c) }
