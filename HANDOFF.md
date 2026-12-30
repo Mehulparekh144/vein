@@ -89,11 +89,11 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 
 ## Next steps
 
-0. The security audit before 1.1.0 is done: 0 critical, 0 high, and all 12 medium findings are fixed. 22 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-2/FINAL-REPORT.md`. The next audit reads only what changed: give it `run-2/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
+0. The security audit before 1.1.0 is done: 0 critical, 0 high, and all 12 medium findings are fixed. 22 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-2/FINAL-REPORT.md`. The own colors (pull requests 105 to 108) came after the audit and had only a reading by hand. The next audit reads what changed, with them: give it `run-2/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
 1. Less work for the processor: change 4 in `docs/PERFORMANCE.md` (a slower main loop at rest, frozen pages).
 2. Use the app for a day. Write down what is missing.
 3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
 4. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
 5. Extensions: install the ones that you use, and write down what does not work. The badge and the lines in the page menu are the next parts.
 6. For other people: a place for the website, an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. When the website has a place, give `og:image` its whole address.
-7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name. Before it: run the incremental security audit, set the version in `package.blood`, run `STARTS=20 node bench/compare.mjs`, and put the new numbers in `README.md` and `site/index.html`.
+7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name. When the sidebar changed, take new pictures with `tools/showcase.mjs`. Before it: run the incremental security audit, set the version in `package.blood`, run `STARTS=20 node bench/compare.mjs`, and put the new numbers in `README.md` and `site/index.html`.
