@@ -129,8 +129,8 @@ Vein is the smallest. It had the fastest start in each of four measurements, but
 
 [Blood](https://blood-lang.org) is a young programming language. It compiles to native code and has no garbage collector. Its authors call it "early pre-alpha".
 
-- About 4,400 lines of Blood are the sidebar, the command bar, the settings and the menus. The `ui` package of Blood draws them on the GPU.
-- About 4,200 lines of Objective-C connect Blood with macOS and with Chromium.
+- About 5,000 lines of Blood are the sidebar, the command bar, the settings and the menus. The `ui` package of Blood draws them on the GPU.
+- About 4,400 lines of Objective-C connect Blood with macOS and with Chromium.
 - There is no HTML in the browser itself. So the window needs no web process of its own.
 
 This sorts the tab switcher. It is all of the code for it:
