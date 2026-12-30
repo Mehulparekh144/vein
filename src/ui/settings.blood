@@ -7,7 +7,7 @@ priv fn panes() -> Vec<(Pane, str, str)> { [(.General, "General", "gearshape"), 
 
 /// Where the settings are, for the native glass below them.
 pub fn settings_panel(size: ui.Size) -> Panel {
-    let (w, h) = (std.num.min(720.0, size.w - 48.0), std.num.min(520.0, size.h - 64.0))
+    let (w, h) = (std.num.min(720.0, size.w - 48.0), std.num.min(582.0, size.h - 64.0))
     Panel { x: (size.w - w) / 2.0, y: (size.h - h) / 2.0, w, h }
 }
 
@@ -120,6 +120,10 @@ priv fn general(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
         v.row("ads", ui.Box { w: .Fill, h: .Hug, gap: 20.0, align: .Center }) { mut v =>
             heading(mut v, l, "h", "Block ads and trackers", "Known ad and tracking sites cannot load. Pages open faster.")
             toggle(mut v, l, "on", "Block ads and trackers", s.b.blocks("*"), .Do { action: .ToggleAllBlocking })
+        }
+        v.row("sleep", ui.Box { w: .Fill, h: .Hug, gap: 20.0, align: .Center }) { mut v =>
+            heading(mut v, l, "h", "Sleeping tabs", "A tab without use for 4 hours gives its memory back.")
+            toggle(mut v, l, "on", "Put unused tabs to sleep", !s.b.awake, .Awake)
         }
         v.row("data", ui.Box { w: .Fill, h: .Hug, gap: 20.0, align: .Center }) { mut v =>
             heading(mut v, l, "h", "Browsing data", "History, cookies and the data that sites keep on this Mac.")

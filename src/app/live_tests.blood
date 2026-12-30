@@ -90,6 +90,9 @@ test "a tab without use goes to sleep, but not one that the user would miss" {
     assert l.tired(b, 200, 100) == [ids[5], ids[0]]
     assert l.tired(b, 195, 100) == [ids[5]]
     assert l.tired(b, 190, 100).is_empty()
+    b.awake = true
+    assert l.tired(b, 200, 100).is_empty()
+    b.awake = false
     let p = b.add_private()
     let secret = b.open("https://s.dev/", "s")
     l.pages.push(Page { tab: secret, seen: 1 })

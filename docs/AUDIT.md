@@ -11,7 +11,6 @@ How sure: **test** = a test in a test copy showed it. **read** = seen in the cod
 | 10 | Should | A page that breaks off is replaced by the error page | `native/pages/fail.m:41-63` | Run the script only when `location.protocol === "chrome-error:"` | test |
 | 11 | Should | "Delete Space" and a quit with a running download do not ask | `src/app/app.blood:400-414`, `src/app/main.blood:58` | `Web.sure(…)`, and `applicationShouldTerminate:` with `downloads_run(0)` | read |
 | 12 | Should | `cmd+W` leaves the window in full screen; the full screen notice is cut | `native/pages/page.m:382`, `src/app/app.blood:563`, `src/ui/panels.blood:145` | Toggle `g_wide` back; shorten the site name at its start | test, read |
-| 13 | Should | An opened tab stays in memory until the user closes it | `native/pages/page.m` | `Web.drop` for the least used tabs above a number | test |
 | 14 | Should | The sidebar builds all rows in each frame | `src/ui/sidebar.blood:105, 247-280` | Build only the rows in view | test |
 | 15 | Should | A half unpacked update replaces a good extension | `native/extensions/crx.m:141`, `native/extensions/ext.m:208` | Stop when `unzip` ends with an error | read |
 | 16 | Should | "Ads are blocked" is false when the blocker is off for all sites | `src/app/live.blood:122-129, 175-179` | Make the text after `set_block`, from `s.b.blocks(host)` | read |

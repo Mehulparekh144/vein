@@ -1,24 +1,24 @@
 # Less memory, less disk, more speed
 
-Research from 2026-12-29. Nothing here is built yet. All numbers are from one Mac (M4, 16 GB, macOS 26) with the Chromium of Vein 1.0.0.
+Research from 2026-12-29. All numbers are from one Mac (M4, 16 GB, macOS 26) with the Chromium of Vein 1.0.0. Changes 1, 2 and 3 are built and are not in the release 1.0.0. Changes 4 and 5 are proposals.
 
 ## Result
 
 The disk space is almost only Chromium. The memory is Chromium too as soon as you have some tabs. So the large gains come from what Vein lets Chromium keep: files, pages and requests.
 
-| # | Change | Gain (measured) | Cost for the user | Size of the work |
+| # | Change | State | Gain (measured) | Cost for the user |
 |---|---|---|---|---|
-| 1 | Leave out files that Vein does not use, and compress the installed app | App on the disk: **350 → 148 MB**. Download: **157 → 105 MB** | none found | about 20 lines |
-| 2 | Put tabs to sleep that you do not use | 8 heavy tabs: **1,020 → 308 MB** | the page loads again when you come back | about 120 lines |
-| 3 | Limit the cache of each profile | after 400 MB of files: **402 → 95 MB** | a few more downloads | about 5 lines |
-| 4 | Let the main loop rest, and freeze hidden pages | processor at rest: **about −33 %** (loop, 10 light pages), **−80 %** (8 heavy pages, frozen) | a hidden page stops its timers | about 60 lines |
-| 5 | Build only the sidebar rows that you see | not measured, helps with hundreds of tabs | none | about 40 lines |
+| 1 | Leave out files that Vein does not use, and compress the installed app | built | App on the disk: **350 → 148 MB**. Download: **157 → 107 MB** | none found |
+| 2 | Put tabs to sleep that you do not use | built | 8 heavy tabs: **1,020 → 308 MB** | the page loads again when you come back |
+| 3 | Limit the cache of each profile to 250 MB | built | after 400 MB of files: **402 → 232 MB** | a few more downloads |
+| 4 | Let the main loop rest, and freeze hidden pages | proposal, about 60 lines | processor at rest: **about −33 %** (loop, 10 light pages), **−80 %** (8 heavy pages, frozen) | a hidden page stops its timers |
+| 5 | Build only the sidebar rows that you see | proposal, about 40 lines | not measured, helps with hundreds of tabs | none |
 
 The blocker of Vein is already the largest saving: see "The blocker" below.
 
-**Recommendation:** build 1 and 3 first, because nobody sees them. Then 2, which gives the most memory. Then 4.
+**Recommendation:** build 4 next.
 
-## Where it goes today
+## Where it goes in Vein 1.0.0
 
 ### Disk: 350 MB
 
@@ -54,7 +54,7 @@ A window of 1280 × 820 points has 2560 × 1640 pixels, so one full picture is 1
 
 Each hidden page also keeps its last picture: with ten pages, the graphics process grows from 55 to 180 MB. Sleeping tabs give this back too.
 
-A tab that you did not open since the start has no page, so it costs almost nothing. But a tab that you open stays in memory until you close it (defect 13 in [AUDIT.md](AUDIT.md)).
+A tab that you did not open since the start has no page, so it costs almost nothing. In 1.0.0, a tab that you open stays in memory until you close it. Change 2 ends that.
 
 ### Speed
 
@@ -66,9 +66,9 @@ The window shows after 196 ms, and the first text of the page after 363 ms. A di
 
 | Version | On the disk | Download |
 |---|---|---|
-| Today | 350 MB | 157 MB |
+| 1.0.0 | 350 MB | 157 MB |
 | Without 219 languages and SwiftShader | 282 MB | 135 MB |
-| … and LZMA for the disk image (`ULMO`) | 282 MB | **105 MB** |
+| … and LZMA for the disk image (`ULMO`) | 282 MB | **107 MB** |
 | … and `ditto --hfsCompression` at the install | **148 MB** | |
 
 - With the small version, pages, 3D pages, form texts, dates and `navigator.language` gave the same results. A Mac set to French also gets English texts from Vein today.
@@ -79,25 +79,25 @@ The window shows after 196 ms, and the first text of the page after 363 ms. A di
 
 ### 2. Sleeping tabs
 
-Chrome does this as [Memory Saver](https://developer.chrome.com/blog/memory-and-energy-saver-mode). Vein has the difficult half already: after a start, all tabs sleep, and `vein_drop` closes a page while its tab stays.
+Chrome does this as [Memory Saver](https://developer.chrome.com/blog/memory-and-energy-saver-mode). In Vein, `Live.tired` picks the tabs, and `vein_rest` closes a page while its tab stays.
 
-| Rule | Proposal |
+| Rule | Vein |
 |---|---|
-| When | not used for 4 hours, or when macOS reports that memory is short. Then the oldest first. |
-| Never | the active tab and its split, a page with sound, a call, a download, a dialog or text in a form, pinned tabs |
+| When | not used for 4 hours. When macOS reports that memory is short: not used for 30 minutes. |
+| Never | the active tab and its split, pinned tabs, private tabs, a page with sound, a call, picture in picture, a download, a dialog, typed text or developer tools, and a site that can send notifications |
 | What you see | the icon in the sidebar gets lighter. A click loads the page. |
-| Setting | on, off, and sites that never sleep |
+| Setting | on or off. Pin a tab that must never sleep. |
 
 [Chrome has almost the same exceptions](https://support.google.com/chrome/answer/12929150).
-The price: the scroll position, the back history and [text that you did not send](https://developer.chrome.com/docs/web-platform/page-lifecycle-api) go away. CEF cannot restore the back history. So Vein must find changed forms before this is safe.
+The price: the scroll position, the back history and [text that you did not send](https://developer.chrome.com/docs/web-platform/page-lifecycle-api) go away. CEF cannot restore the back history. So a page stays awake after you type in it, or when it asks before it closes. Changes with only the mouse, such as a checkbox, do not count.
 
 To tell Chromium that memory is short, without closing pages, gave only 7 % (1,017 → 948 MB). It is not enough alone.
 
 ### 3. A limit for the cache
 
-Chromium uses up to [1,280 MB for the cache of each profile](https://chromium.googlesource.com/chromium/src/+/main/net/disk_cache/cache_util.cc), and less when the disk is full. Vein sets no limit. With `--disk-cache-size` at 100 MB, a test with 400 MB of files kept 95 MB.
+Chromium uses up to [1,280 MB for the cache of each profile](https://chromium.googlesource.com/chromium/src/+/main/net/disk_cache/cache_util.cc), and less when the disk is full. Vein 1.0.0 sets no limit. Now it sets `--disk-cache-size` to 250 MB for each profile. After 400 MB of files, a second profile kept 232 MB. With 100 MB as the limit it kept 95 MB.
 
-I recommend 250 MB for each profile. Ten real sites needed 47 MB. Before the merge, a test must show that the limit also works for a second profile. Data that sites save for themselves (service workers, 49 MB for the ten sites) has no such limit.
+Ten real sites needed 47 MB, so 250 MB is enough for many sites. Data that sites save for themselves (service workers, 49 MB for the ten sites) has no such limit.
 
 ### 4. Rest when nothing happens
 

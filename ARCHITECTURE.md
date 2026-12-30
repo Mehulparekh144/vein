@@ -114,6 +114,7 @@ A **tab** is a row in `Browser`. A **page** is a browser of CEF with its process
 | Vein starts | comes from `session.json` | only the active one exists |
 | You open the tab the first time | | `vein_show` makes it |
 | You go to another tab | stays | stays in memory, hidden |
+| You do not use a tab for 4 hours | stays, its icon gets lighter | `Live.tired` picks it, `vein_rest` closes it when nothing gets lost, and `EV_SLEPT` tells Blood |
 | You close a tab | goes to the list for reopen | `vein_close` asks the page first, and `EV_GONE` ends it |
 | You close a pinned tab | stays as a tile | closes |
 | A page opens a page | `EV_OPEN` makes a tab | the page waits, and `vein_adopt` gives it to the tab |
