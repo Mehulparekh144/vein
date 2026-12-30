@@ -67,6 +67,8 @@ pub extern service Web {
     fn menubar(rows: [u8]) = "vein_menubar";
     /// 1 = the Terminal runs the update.
     fn update() -> i32 = "vein_update";
+    /// Shows the last crash, and sends it as a report after a yes. Then event 55 comes.
+    fn report() = "vein_report";
     /// Asks before something that nobody can undo: "question, text, button" with tab characters between them. A yes is event 49 with this id.
     fn sure(ident: u64, text: [u8]) = "vein_sure";
     /// Asks what to take from Google Chrome and writes it to a file for `App.take_chrome`. Then event 50 comes. 1 = no Chrome on this Mac.
@@ -484,6 +486,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .CopyAddress => if at is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
         .ToggleAllBlocking => { let on = !s.b.blocks("*"); s.live_msg(.Block { host: "*", on }, mut c) }
         .EditBinds => Web.edit(s.paths.binds)
+        .Report => Web.report()
         .ClearData => Web.sure(0, "Clear all browsing data?\tVein removes the history, cookies, saved page data, permission answers and extensions. Sites sign you out.\n\nYour tabs, spaces, Quick Words and settings stay.\tClear and Quit")
         .ImportChrome => if Web.import_chrome(s.import_file()) != 0 { s.say("questionmark.circle", "Google Chrome has no data on this Mac", .None, mut c) }
         .ExportTabs => Web.export(s.b.bookmarks())
@@ -601,6 +604,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             if s.b.active() == .Some(ev.tab) { s.sync() }
         }
         54 => s.rest(ev.flag.to_u64() * 1_000_000_000)
+        55 => s.say("paperplane.fill", "Report sent. Thank you.", .None, mut c)
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }

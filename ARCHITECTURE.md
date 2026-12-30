@@ -77,6 +77,7 @@ All `.blood` files share the namespace `vein`. A folder is only a place, so no f
 | Cards of the plugins in the sidebar | `assets/helper/page.js`, `src/ui/card.blood` |
 | The Media Player | `assets/player` |
 | Web apps | `native/mac/install.m`, `webapp.m` |
+| Report of a crash or a problem | `native/mac/report.m`, `reports/worker.mjs` (the server) |
 | The driver of the tests | `native/drive.m` |
 
 ## Start

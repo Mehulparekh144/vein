@@ -91,7 +91,7 @@ void sheet_show(cef_browser_t *b, NSAlert *a, void (^done)(bool ok)) { show(b, a
 /// The tab is gone.
 void sheet_forget(int page) { [g_asked removeObjectForKey:@(page)]; [g_quiet removeObjectForKey:@(page)]; }
 
-static NSString *cut(NSString *s, NSUInteger n) { return s.length > n ? [[s substringToIndex:n] stringByAppendingString:@"…"] : s; }
+NSString *cut(NSString *s, NSUInteger n) { return s.length > n ? [[s substringToIndex:[s rangeOfComposedCharacterSequenceAtIndex:n].location] stringByAppendingString:@"…"] : s; }
 
 /// Asks to open a link for another app, for example mailto:. A page can send it without a click. False = Chromium opens the address.
 bool ask_app(cef_browser_t *b, NSString *address, bool click) {

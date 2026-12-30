@@ -5,12 +5,15 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import reports from "../reports/worker.mjs";
 
 const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
 const home = mkdtempSync(join(tmpdir(), "vein-e2e-"));
 const hits = [];
-const web = createServer((q, r) => {
+const web = createServer(async (q, r) => {
   hits.push(q.url);
+  if (q.url === "/report") return r.writeHead((await reports.fetch(new Request(`http://${site}/`, { method: q.method, body: q, duplex: "half" }), hub)).status).end();
   if (q.url === "/icon.png") return r.end(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64"));
   r.setHeader("content-type", "text/html");
   if (q.url === "/cookie") r.setHeader("set-cookie", "who=me; Max-Age=9999");
@@ -19,6 +22,17 @@ const web = createServer((q, r) => {
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
 const site = `127.0.0.1:${web.address().port}`;
+
+// The real server for reports, with a false GitHub.
+const issues = [], yes = { limit: async () => ({ success: true }) }, real = fetch;
+const hub = { REPO: "me/reports", APP_ID: "7", APP_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs1", format: "pem" }), EACH: yes, ALL: yes };
+globalThis.fetch = async (url, how) => {
+  if (!String(url).startsWith("https://api.github.com/")) return real(url, how);
+  if (hub.broken) return new Response("{}", { status: 500 });
+  if (/issues$|contents/.test(url)) issues.push(JSON.parse(how.body));
+  return new Response('{"id":5,"token":"T"}');
+};
+
 mkdirSync(join(home, ".config/vein"), { recursive: true });
 writeFileSync(join(home, ".config/vein/binds"), `loc http://${site}/{}\nkey cmd+shift+d pin-tab\nbroken\n`);
 
@@ -38,13 +52,13 @@ const tab = (path) => state().tabs.find((t) => t.url.endsWith(path));
 
 function start() {
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
+  const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home, VEIN_TEST_REPORT: `http://${site}/report` } });
   let out = "", err = "";
   p.stdout.on("data", (d) => (out += d));
   p.stderr.on("data", (d) => (err += d));
   const done = new Promise((r) => p.on("exit", r));
   const app = {
-    p, done, err: () => err,
+    p, done, err: () => err, out: () => out,
     line: (re) => until(re, () => out.match(re)),
     async send(...cmds) { for (const c of cmds) { p.stdin.write(c + "\n"); await sleep(60); } },
     async open(text) { await app.send("key cmd+t", `text ${text}`, "key return"); },
@@ -128,6 +142,48 @@ try {
   assert.deepEqual(state().tabs.map((t) => t.url), saved.tabs.map((t) => t.url));
   await app.open("loc after");
   await until("cookie", () => tab("/after")?.title === "T /after who=me");
+  await app.send("sheet");
+  await app.line(/^sheet$/m);
+  await app.quit();
+
+  // Vein asks one time about a crash, and sends what the user sees. The file of macOS has the name of the user and an address: they stay on this Mac.
+  const logs = join(home, "Library/Logs/DiagnosticReports");
+  mkdirSync(logs, { recursive: true });
+  const crash = (path, why) => `{"name":"Vein"}\n${JSON.stringify({ procName: "Vein", procPath: path, captureTime: "2026-12-30 12:16:29.1480 -0800", bundleInfo: { CFBundleShortVersionString: "1.1.1" }, crashReporterKey: "KEY-OF-THIS-MAC",
+    exception: { type: "EXC_CRASH", signal: "SIGABRT" }, termination: { namespace: "TCC", code: 0, details: [why] }, faultingThread: 1, usedImages: [{ name: "Vein" }],
+    threads: [{}, { frames: [{ imageIndex: 0, imageOffset: 4096, symbol: "+[A b]" }] }] })}`;
+  writeFileSync(join(logs, "Vein-2026-12-30-121633.ips"), crash(APP, "no text in /Users/somebody/x at https://secret.example/page"));
+  // A crash of a different copy of Vein, and a file in a form that Vein does not know.
+  writeFileSync(join(logs, "Vein-2026-12-30-121634.ips"), crash("/Applications/Other.app/Contents/MacOS/Vein", "of another copy"));
+  writeFileSync(join(logs, "Vein-2026-12-30-121635.ips"), "no JSON");
+  const asks = (title) => until(title, async () => { await app.send("sheet"); return app.out().includes(`sheet | ${title}`); });
+  app = start();
+  await app.line(/ready/);
+  await asks("Vein stopped last time");
+  await app.send("panel /dev/null");
+  const shown = (await app.line(/^text (Vein \d[\s\S]*?0x1000.*)$/m))[1];
+  assert.match(shown, /^Vein [\d.]+, macOS \d+\.\d+\.\d+, Chromium [\d.]+, \S+\n\nVein 1\.1\.1, 2026-12-30 12:16\nEXC_CRASH SIGABRT, TCC 0 \nno text in ~\/x at \(address\)\n0 Vein 0x1000 \+\[A b\]$/);
+  await app.send("text I used a passkey");
+  if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}report.png`);
+  // The server has a problem: Vein says it and keeps the words.
+  hub.broken = true;
+  await app.send("button Add a picture of this window", "button Send");
+  await asks("The report was not sent");
+  assert.equal(issues.length, 0);
+  hub.broken = false;
+  await app.send("button Send");
+  await until("report", () => issues.length === 2);
+  const [{ content }, { title, body }] = issues, jpeg = Buffer.from(content, "base64");
+  assert.equal(title, "EXC_CRASH SIGABRT: I used a passkey");
+  assert.ok(body.startsWith(`\`\`\`text\nI used a passkey\n\`\`\`\n\n\`\`\`text\n${shown}\n\`\`\`\n\n![`), `the report has only what the user saw: ${body}`);
+  assert.ok(jpeg.length > 5000 && jpeg.length < 1e6, `the picture has ${jpeg.length} bytes`);
+  if (process.env.SHOTS) { writeFileSync(`${process.env.SHOTS}sent.jpg`, jpeg); await sleep(500); await app.send(`shot ${process.env.SHOTS}thanks.png`); await sleep(500); }
+  await app.quit();
+  app = start();
+  await app.line(/ready/);
+  await sleep(1500);
+  await app.send("sheet");
+  await app.line(/^sheet$/m);
   await app.quit();
   console.log("e2e: ok");
 } catch (e) {

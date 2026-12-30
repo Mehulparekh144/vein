@@ -20,6 +20,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Web apps:** "Install as App…" (File menu, tab menu, command bar) writes a small app to `~/Applications/Vein Apps`. `native/mac/install.m` makes it, `native/mac/webapp.m` opens it.
 - **Google Chrome:** import of bookmarks and history, export of the tabs as a bookmarks file.
 - **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
+- **Reports:** Help → Report a Problem…, and one question after a crash. `native/mac/report.m` sends to the server in `reports/`, and that makes an issue in the private repository `vein-reports`. See `docs/REPORTS.md`.
 - **Mac:** icon, menus, links from other apps, disk image.
 
 `ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. They say "Make it yours" and make no claims: no numbers and no other browsers, see "Position" in `docs/PRODUCT.md`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. The newest version on the GitHub releases page is 1.1.1, with the new logo. 1.1.0 is the first one with the smaller app, the cache limit and the sleeping tabs.
@@ -59,6 +60,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), and a
 
 ## Known issues
 
+- **Reports:** a report has no address for an answer. Everybody can send to the server, and only its limits stop a flood. The same crash from many people makes many issues.
 - `docs/AUDIT.md` lists the open defects. The first ones to fix: 10 (a page that breaks off), 11 (delete a space without a question).
 - With the find bar open, the page gets the keyboard when an extension closes a tab.
 - **No H.264 and no AAC.** The free CEF build has only VP9, AV1 and Opus. Some videos, for example on X and nytimes.com, do not play. YouTube plays. A CEF build with codecs needs Xcode, about 100 GB and many hours.

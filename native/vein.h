@@ -20,11 +20,11 @@ static inline int CEF_CALLBACK ref_no(cef_base_ref_counted_t *s) { return 0; }
 static inline int CEF_CALLBACK ref_yes(cef_base_ref_counted_t *s) { return 1; }
 #define BASE(T) {sizeof(T), ref_add, ref_no, ref_no, ref_yes}
 
-enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_ACTION = 40, EV_PICK, EV_URL, EV_CHORD, EV_UPDATE, EV_FULL, EV_SWITCH, EV_FOCUS, EV_HOME, EV_SURE, EV_CHROME, EV_EXT, EV_SERVE, EV_SLEPT, EV_MEMORY };
+enum { EV_TITLE = 1, EV_ADDRESS, EV_OPEN, EV_KEY, EV_LOADING, EV_GONE, EV_LOOK, EV_ICON, EV_PROGRESS = 20, EV_LINK, EV_FOUND, EV_ZOOM, EV_SEARCH, EV_ACTION = 40, EV_PICK, EV_URL, EV_CHORD, EV_UPDATE, EV_FULL, EV_SWITCH, EV_FOCUS, EV_HOME, EV_SURE, EV_CHROME, EV_EXT, EV_SERVE, EV_SLEPT, EV_MEMORY, EV_REPORT };
 enum { FROM_PRIVATE = 2 }; // EV_OPEN and EV_SEARCH. EV_OPEN also has 1 = in the background, and from bit 2 the CEF identifier of a page that waits for `vein_adopt`.
 // EV_LOADING: 1 = loads, 2 = can go back, 4 = can go forward. EV_PROGRESS: 0 to 100. EV_LINK: the address under the mouse.
 // EV_FOUND: number of the result on screen, the text is the total. EV_ZOOM: percent. EV_SEARCH: the selected text. EV_UPDATE: the version of a newer Chromium.
-// EV_ADDRESS: 1 = the site did not open, 2 = the certificate proves the site. EV_FULL: the page fills the screen. EV_SWITCH: the user let go of the keys, 1 = pressed Escape. EV_FOCUS: the user went to the page beside the active one. EV_HOME: a profile is ready. EV_SURE: the user said yes to `vein_sure`. EV_CHROME: the file of `vein_import` is ready. EV_EXT: 1 = the profile in place of the tab has a new extension, "id\tname\tpopup page\toptions page". 2 = the user removed the one with this id. 3 = the same as 1 for a new version. 4 = time to look for new versions. 5 = Chromium did not turn the one with this id on or off. 0 = the text tells the problem. EV_SLEPT: `vein_rest` closed the page, and the tab stays. EV_MEMORY: memory is short, so pages without use for `flag` seconds can go. EV_SERVE: question number `flag` of an extension of the profile in place of the tab, as JSON.
+// EV_ADDRESS: 1 = the site did not open, 2 = the certificate proves the site. EV_FULL: the page fills the screen. EV_SWITCH: the user let go of the keys, 1 = pressed Escape. EV_FOCUS: the user went to the page beside the active one. EV_HOME: a profile is ready. EV_SURE: the user said yes to `vein_sure`. EV_CHROME: the file of `vein_import` is ready. EV_EXT: 1 = the profile in place of the tab has a new extension, "id\tname\tpopup page\toptions page". 2 = the user removed the one with this id. 3 = the same as 1 for a new version. 4 = time to look for new versions. 5 = Chromium did not turn the one with this id on or off. 0 = the text tells the problem. EV_SLEPT: `vein_rest` closed the page, and the tab stays. EV_MEMORY: memory is short, so pages without use for `flag` seconds can go. EV_REPORT: the server has the report. EV_SERVE: question number `flag` of an extension of the profile in place of the tab, as JSON.
 
 extern __typeof__(&cef_string_userfree_utf16_free) p_free;
 // Borrows the characters of `d`, which must live as long as the result.
@@ -177,6 +177,7 @@ void local_wait(int ident, NSURL *url);
 void local_forget(int ident);
 
 // sheet.m
+NSString *cut(NSString *s, NSUInteger n);
 int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const cef_string_t *origin, int proxy, const cef_string_t *host, int port,
                             const cef_string_t *realm, const cef_string_t *scheme, cef_auth_callback_t *cb);
 cef_jsdialog_handler_t *CEF_CALLBACK get_dialog(cef_client_t *s);
@@ -210,6 +211,10 @@ void window_rules(NSWindow *win, NSString *file);
 
 // update.m
 void watch_updates(void);
+
+// report.m
+void report_crash(void);
+NSData *picture_of(NSArray<NSWindow *> *windows, bool small);
 
 // drive.m
 void vein_drive(NSWindow *win, double shown);
