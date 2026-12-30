@@ -59,7 +59,7 @@ One line runs down beside the tabs, in the color of the space. It is the sign of
 - A closed group is a ring on the line, with the number of its tabs at the end of its row.
 - The active tab is the thick part, 6 pt. The other half of a split view is 3 pt. All else is 1.5 pt.
 - The line ends in the plus of "New Tab".
-- With the sidebar hidden, the line stays in the strip at the window edge.
+- With the sidebar hidden, there is no line.
 - The branch, the ring and the thick part say the same as the colors, so nobody needs the colors.
 
 ## Elevation and depth
