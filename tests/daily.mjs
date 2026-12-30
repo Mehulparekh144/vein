@@ -45,7 +45,7 @@ const probe = {
   "page.js": `chrome.runtime.sendMessage("heard").then((x) => (document.documentElement.dataset.probe = x))`,
   "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><p>Popup of Probe`, "options.html": "<title>options</title>", "icon.png": readFileSync(new URL("../assets/mark.png", import.meta.url)),
 };
-const shop = {};
+const shop = {}, arts = new Set();
 const web = createServer(async (q, r) => {
   const path = q.url.split("?")[0];
   if (path === "/store/crx") {
@@ -56,6 +56,7 @@ const web = createServer(async (q, r) => {
   if (path.startsWith("/big/")) return r.writeHead(200, { "cache-control": "max-age=9999" }).end(Buffer.alloc(8 << 20, path));
   if (path === "/pwa.webmanifest") return r.end(JSON.stringify({ name: "Test/App", start_url: "pwa/start?from=app", scope: "/pwa", icons: [{ src: "small.png", sizes: "16x16" }, { src: "/pwa.png", sizes: "512x512" }, { src: "wide.png", sizes: "1024x1024", purpose: "maskable" }] }));
   if (path === "/pwa2.webmanifest") return r.end(JSON.stringify({ name: "Test App", start_url: "/pwa2", scope: `http://${q.headers.host}` }));
+  if (path === "/art.png") arts.add(q.headers.host.split(":")[0]);
   if (path === "/pwa.png" || path === "/art.png") return r.end(probe["icon.png"]);
   if (path === "/file") return r.writeHead(200, { "content-disposition": `attachment; filename="${"n".repeat(300)}.txt"` }).end("data");
   r.setHeader("content-type", "text/html");
@@ -749,7 +750,7 @@ const checks = {
       const port = chrome.runtime.connect("hdfkocfkpnncbooajhgojbklmmocjice"), out = document.documentElement.dataset;
       port.onMessage.addListener(({ id, value }) => (out.said = id + (value == null ? "" : " " + value.toFixed(2))));
       port.onDisconnect.addListener(() => setTimeout(show, 300));
-      port.postMessage({ title: "Card of " + location.pathname, detail: "A plugin", picture: location.origin + "/art.png", progress: 0.25, volume: 0.5,
+      port.postMessage({ title: "Card of " + location.pathname, detail: "A plugin", picture: (location.pathname === "/child" ? location.origin.replace("127.0.0.1", "localhost") : location.origin) + "/art.png", progress: 0.25, volume: 0.5,
         buttons: [{ id: "back", symbol: "gobackward.10", label: "Back" }, { id: "go", symbol: "play.fill", label: "Go" }] });
     }; show()`;
     writeFileSync(join(folder, "page.js"), code);
@@ -777,6 +778,8 @@ const checks = {
     // The newest card is on top. When its page goes, the one before it comes back. A click on its text shows its tab.
     await app.open("/child"); await until("the new card", () => last().face.title === "Card of /child");
     await app.send("click 58 755"); await hears("/child", "go");
+    // A page cannot make Vein ask a device of the network for a picture.
+    assert.deepEqual([...arts], ["127.0.0.1"]);
     await app.send("key cmd+w"); await until("the old card", () => last().face.title === "Card of /type");
     await app.open("/post"); await until("a card", () => last().face.title === "Card of /post"); await app.send("key cmd+w"); await until("the old card", () => last().face.title === "Card of /type");
     await app.send("key cmd+alt+down"); await until("another tab", () => now() !== +page);
