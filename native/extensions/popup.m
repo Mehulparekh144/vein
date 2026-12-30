@@ -65,7 +65,7 @@ void vein_popup(const uint8_t *p, size_t n, uint64_t home, float x, float y, uin
     g_box.layer.masksToBounds = YES;
     g_box.alphaValue = 0;
     [root addSubview:g_box];
-    g_page = popup_page(g_box, url, home);
+    g_page = popup_page(g_box, [url stringByAppendingString:[url containsString:@"#"] ? @"vein-popup" : @"#vein-popup"], home); // for `vein-tabs.js`
     if (!g_page) { [g_box removeFromSuperview]; g_box = nil; return; }
     cef_browser_host_t *h = g_page->get_host(g_page);
     cef_size_t least = {25, 25}, most = {800, 600}; // the same as in Chrome

@@ -1075,6 +1075,9 @@ const checks = {
     const links = await app.open("/links"), home = app.state().space;
     await app.send("choose Probe"); await app.send(MENU);
     await loaded(page("popup.html"));
+    // It knows that it is the popup, and a tab with the same page knows that it is not.
+    const popup = "[location.hash, chrome.extension.getViews({ type: 'popup' }).includes(window)].join()";
+    assert.equal(await app.js(page("popup.html"), popup), ",true");
     assert.deepEqual(await ask("chrome.tabs.query({ active: true, currentWindow: true }).then((l) => l.map(x))", page("popup.html")), [{ url: "/links", active: true, index: 1, pinned: false, window: home }]);
     assert.equal(await app.js(page("popup.html"), `chrome.runtime.sendMessage("active")`), `${site}/links`);
     // It can run code there.
@@ -1114,6 +1117,7 @@ const checks = {
     // A new window is a tab. The extension can close it, and the space stays.
     const w = await ask(`chrome.windows.create({ url: "popup.html", type: "popup" })`);
     await until("the window", async () => (await app.paths()).includes(page("popup.html")));
+    assert.equal(await until("its page", () => app.js(page("popup.html"), `chrome.tabs.vein && ${popup}`)), ",false");
     assert.deepEqual([w.type, (await ask("chrome.windows.getAll({ populate: true })")).map((x) => [x.id, x.focused, x.tabs.length])], ["popup", [[home, true, 4]]]);
     await run(`chrome.windows.remove(${w.id})`);
     await until("no window", async () => !(await app.paths()).includes(page("popup.html")));
