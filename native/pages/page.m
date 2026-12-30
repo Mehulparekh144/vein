@@ -281,8 +281,8 @@ static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, 
 static bool is_full(cef_browser_t *b) { return g_full && g_full->get_identifier(g_full) == b->get_identifier(b); }
 static __weak NSView *g_told;
 /// A page that fills the screen can draw a false Vein. This is the notice for a window without a tab. For a tab, Blood shows it.
-static void tell_full(NSWindow *w, NSString *site) {
-    NSTextField *t = [NSTextField labelWithString:[NSString stringWithFormat:@"%@ fills the screen. Press Escape to leave.", site ?: w.title]];
+static void tell_full(NSWindow *w, NSString *site, bool mouse) {
+    NSTextField *t = [NSTextField labelWithString:[NSString stringWithFormat:mouse ? @"%@ holds your mouse. Press Escape to get it back." : @"%@ fills the screen. Press Escape to leave.", site ?: w.title]];
     t.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
     t.lineBreakMode = NSLineBreakByTruncatingHead; // The end is the warning.
     NSSize s = t.fittingSize;
@@ -304,6 +304,9 @@ static void tell_full(NSWindow *w, NSString *site) {
     g_told = v;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [v removeFromSuperview]; });
 }
+void tell_user(cef_browser_t *b, bool mouse) {
+    if (tab_of(b)) push(EV_FULL, tab_of(b), mouse, nil); else tell_full(window_of(b), site_in(b, NULL), mouse);
+}
 static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int full) {
     NSWindow *w = window_of(b);
     // A tab that the user does not see must not come over the one on the screen.
@@ -314,17 +317,15 @@ static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int
     bool wide = w.styleMask & NSWindowStyleMaskFullScreen;
     // A window that the user made full screen stays so after the video.
     if (full ? !wide : wide && !g_full && w == g_wide) { g_wide = full ? w : nil; [w toggleFullScreen:nil]; }
-    if (full && tab_of(b)) push(EV_FULL, tab_of(b), 0, nil);
-    else if (full) tell_full(w, site_in(b, NULL));
-    else [g_told removeFromSuperview];
+    if (full) tell_user(b, false); else [g_told removeFromSuperview];
     REL(b);
 }
-/// Escape always leaves full screen. Chromium has this only for its own windows.
+/// Escape always leaves full screen and gives the mouse back. Chromium has this only for its own windows.
 static int CEF_CALLBACK on_key(cef_input_handler_t *s, cef_browser_t *b, const cef_keyboard_input_event_t *e, const cef_input_event_context_t *x, int *shortcut) {
     cef_browser_host_t *h = b->get_host(b);
     if (x->focus_on_editable_field) page_with(b).typed = true;
-    bool leave = e->windows_key_code == 27 && e->type == KEYEVENT_RAWKEYDOWN && h->is_fullscreen(h);
-    if (leave) h->exit_fullscreen(h, 1);
+    bool escape = e->windows_key_code == 27 && e->type == KEYEVENT_RAWKEYDOWN, full = escape && h->is_fullscreen(h), leave = (escape && pointer_escape()) || full;
+    if (full) h->exit_fullscreen(h, 1);
     REL(h); REL(b);
     return leave;
 }
@@ -337,6 +338,7 @@ static void CEF_CALLBACK on_loading(cef_load_handler_t *s, cef_browser_t *b, int
 static void CEF_CALLBACK on_progress(cef_display_handler_t *s, cef_browser_t *b, double part) { push(EV_PROGRESS, tab_of(b), (uint32_t)(part * 100), nil); REL(b); }
 static void CEF_CALLBACK on_status(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *text) { push(EV_LINK, tab_of(b), 0, str(text)); REL(b); }
 static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_transition_type_t how) {
+    pointer_page(f);
     if (f->is_main(f)) { // a new page is in the tab
         page_with(b).typed = false;
         asks_drop(b->get_identifier(b));
@@ -489,6 +491,7 @@ void vein_focus(int32_t page) {
     [g_host.window makeFirstResponder:v];
     cef_browser_host_t *h = host_of(g_shown);
     if (h) { h->set_focus(h, page); REL(h); }
+    pointer_check();
 }
 
 /// NULL = its profile is not ready.

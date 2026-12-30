@@ -14,7 +14,7 @@ rm -rf "$APP" && mkdir -p "$C/MacOS" "$F" "$C/Resources"
 blood pkg fetch >/dev/null
 blood --frozen build --release vein.main -o ./build/vein-bin
 mv build/vein-bin "$C/MacOS/Vein"
-cp -R assets/Vein.icns assets/mark.rgba assets/block.txt assets/icons assets/helper assets/player assets/vein-tabs.js "$C/Resources/"
+cp -R assets/Vein.icns assets/mark.rgba assets/block.txt assets/icons assets/helper assets/player assets/vein-tabs.js assets/pointer.js "$C/Resources/"
 cp vendor/cef/CREDITS.html "$C/Resources/Licenses.html"
 cp vendor/cef/LICENSE.txt "$C/Resources/CEF-license.txt"
 cp -Rc "vendor/cef/Release/$FW" "$F/"
