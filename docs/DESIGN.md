@@ -99,6 +99,8 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Settings | 720 x 582 glass panel, five parts at the left: General, Colors, Quick Words, Shortcuts, Plugins. Colors has a wheel of 160 pt, the eight colors, and two lines with a knob of 16 pt. It has no shade behind it, so the user sees the window change. The Media Player is the first row, with a line of help. A plugin has one row: icon, name, a button to remove it, and a switch |
 | Window without a page | the logo and three rows; the first time with one line of help for each row; a private space says what it keeps |
 
+The logo is five bands in reds that make one swing, like sheets of paper on dark plum. A picture of 32 px or less has three wider bands without shadows. On the start screen the bands are white, on a tile in the color of the space. `tools/icon.swift` draws all the files.
+
 Icons are SF Symbols at medium weight. Site icons are the real ones. A site without an icon gets its first letter on a soft tile.
 
 ## Motion
