@@ -16,7 +16,7 @@ const body = {
   "/slow": `<p>slow`,
   "/ads": `<body><script>for (const [tag, host] of [["script", "cdn.adnxs.com"], ["img", "adnxs.com"], ["iframe", "a.b.adnxs.com"], ["img", "fine.example"]]) {
     const e = document.createElement(tag); e.src = "http://" + host + ":" + location.port + "/" + tag; document.body.append(e); }</script>`,
-  "/hush-door": `<link rel="icon" href="/dot.png"><a href="/hush-next" target="_blank" style="position:fixed;inset:0">next</a>`,
+  "/hushqz-door": `<link rel="icon" href="/dot.png"><a href="/hushqz-next" target="_blank" style="position:fixed;inset:0">next</a>`,
   "/icon": `<link rel="icon" href="/dot.png">`,
   "/field": `<input id="i" autofocus>`,
   "/leave": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
@@ -547,22 +547,22 @@ const checks = {
 
   async "private pages"() {
     const stored = `document.cookie + " " + localStorage.x`;
-    await send(`show 9001 1 ${site}/icon`, `show 9002 1 ${site}/hush`);
-    await event(1, 9002, 0, "T /hush");
+    await send(`show 9001 1 ${site}/icon`, `show 9002 1 ${site}/hushqz`);
+    await event(1, 9002, 0, "T /hushqz");
     await until("the icon of the private page", () => hits.some((h) => h.url === "/icon"));
-    await js("/icon", `document.cookie = "a=hush-cookie"; localStorage.x = "hush-store"; 0`);
-    assert.equal(await js("/hush", stored), "a=hush-cookie hush-store", "private pages work together");
+    await js("/icon", `document.cookie = "a=hushqz-cookie"; localStorage.x = "hushqz-store"; 0`);
+    assert.equal(await js("/hushqz", stored), "a=hushqz-cookie hushqz-store", "private pages work together");
     await open("/words");
     assert.equal(await js("/words", stored), " undefined", "a normal page sees nothing of them");
     // One page is still open, so the store must stay.
     await send("drop 9001");
     await until("closed", async () => !(await targets()).some((t) => t.url === `${site}/icon`));
-    assert.equal(await js("/hush", stored), "a=hush-cookie hush-store");
+    assert.equal(await js("/hushqz", stored), "a=hushqz-cookie hushqz-store");
     await send("drop 9002");
-    await until("closed", async () => !(await targets()).some((t) => t.url === `${site}/hush`));
-    await send(`show 9003 1 ${site}/hush`);
-    await event(1, 9003, 0, "T /hush");
-    assert.equal(await js("/hush", stored), " undefined", "the last private page takes all with it");
+    await until("closed", async () => !(await targets()).some((t) => t.url === `${site}/hushqz`));
+    await send(`show 9003 1 ${site}/hushqz`);
+    await event(1, 9003, 0, "T /hushqz");
+    assert.equal(await js("/hushqz", stored), " undefined", "the last private page takes all with it");
     await send("drop 9003");
     assert.doesNotMatch(out, /^event 8 /m, "a private page left its icon");
     await open("/icon");
@@ -570,7 +570,7 @@ const checks = {
     await send("key cmd+w", "key cmd+w");
     await until("closed", async () => !(await targets()).some((t) => t.url === `${site}/words`));
     // grep gives 1 when no file has the text.
-    assert.equal(spawnSync("grep", ["-rqa", "hush", home]).status, 1, "a private page left something on the disk");
+    assert.equal(spawnSync("grep", ["-rqa", "hushqz", home]).status, 1, "a private page left something on the disk");
   },
 
   async "trust: the private space closes its windows"() {
@@ -716,10 +716,10 @@ const checks = {
 
   // This space stays on the screen, so the next check and the end of the app are private too.
   async "private space"() {
-    const secret = site.replace("127.0.0.1", "hush.example");
-    await send("key cmd+shift+n", "key cmd+t", `text ${secret}/hush-door`, "key return");
-    const id = (await line(/^event 1 (\d+) 0 T \/hush-door$/m))[1];
-    await js(`${secret}/hush-door`, `document.cookie = "a=hush; max-age=9999"; localStorage.x = "hush"; 0`);
+    const secret = site.replace("127.0.0.1", "hushqz.example");
+    await send("key cmd+shift+n", "key cmd+t", `text ${secret}/hushqz-door`, "key return");
+    const id = (await line(/^event 1 (\d+) 0 T \/hushqz-door$/m))[1];
+    await js(`${secret}/hushqz-door`, `document.cookie = "a=hushqz; max-age=9999"; localStorage.x = "hushqz"; 0`);
     await send("choose Mute Tab", "rclick 100 111");
     await event(28, id, 1);
     assert.doesNotMatch(out.slice(mark), /Move to Space/, "a private tab must not leave its space");
@@ -728,15 +728,15 @@ const checks = {
     // A link in the page stays private, and a link from another app does not become private.
     await send("click 700 300");
     assert.equal((await event(3, id, "(\\d+)", "about:blank"))[1] & 2, 2);
-    await event(1, "\\d+", 0, "T /hush-next");
+    await event(1, "\\d+", 0, "T /hushqz-next");
     await send("menu View/Block or Allow Ads on This Site");
-    await event(1, "\\d+", 0, "T /hush-next");
+    await event(1, "\\d+", 0, "T /hushqz-next");
     await send(`openurl ${site}/late`);
     await event(1, "\\d+", 0, "T /late");
     assert.equal(await js("/late", "document.cookie"), "");
     await until("saved", () => session().tabs.some((t) => t.url === `${site}/late`) && session().space === 1);
     await send("key cmd+shift+n", "key cmd+w");
-    await until("the last private tab", async () => !(await targets()).some((t) => t.url.endsWith("/hush-next")));
+    await until("the last private tab", async () => !(await targets()).some((t) => t.url.endsWith("/hushqz-next")));
   },
 
   async "view source and DevTools"() {
@@ -770,8 +770,8 @@ try {
   if (!only.length) {
     assert.deepEqual(session().spaces.map((s) => s.name), ["Home"]);
     assert.ok(!session().tabs.some((t) => t.url.endsWith("/words")), "a private tab is in the session");
-    assert.ok(!readdirSync(home, { recursive: true }).some((f) => f.includes("hush")), "a private site has a file");
-    const left = spawnSync("grep", ["-raoE", ".{0,60}hush.{0,40}", home], { encoding: "latin1", env: { LC_ALL: "C" } });
+    assert.ok(!readdirSync(home, { recursive: true }).some((f) => f.includes("hushqz")), "a private site has a file");
+    const left = spawnSync("grep", ["-raoE", ".{0,60}hushqz.{0,40}", home], { encoding: "latin1", env: { LC_ALL: "C" } });
     // grep gives 1 when no file has the text.
     assert.equal(left.status, 1, `the private space left something on the disk: ${left.stdout.slice(0, 2000)}`);
   }
