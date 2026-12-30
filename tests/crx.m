@@ -9,7 +9,7 @@ int main(int n, char **a) {
         NSString *dir = @(a[3]);
         NSDictionary *m = ext_unpack(zip, key, dir);
         if (!m) { printf("not usable"); return 0; }
-        NSData *out = [NSJSONSerialization dataWithJSONObject:@{@"name": ext_text(dir, m, @"name"), @"can": ext_powers(m), @"manifest": m} options:0 error:nil];
+        NSData *out = [NSJSONSerialization dataWithJSONObject:@{@"name": ext_text(dir, m, @"name"), @"can": ext_powers(m), @"keys": ext_keys(m), @"manifest": m} options:0 error:nil];
         fwrite(out.bytes, 1, out.length, stdout);
     }
 }

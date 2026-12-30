@@ -42,17 +42,18 @@ async function look(id, keys, status) {
 for (const [name, keys, status] of [["onCommitted", ["url"], "loading"], ["onCompleted", [], "complete"], ["onErrorOccurred", [], "complete"], ["onHistoryStateUpdated", ["url"]], ["onReferenceFragmentUpdated", ["url"]]])
   chrome.webNavigation[name].addListener((d) => { if (!d.frameId) stir(d.tabId, keys, status); });
 
-/// The user clicked the button of an extension that has no popup. An extension that does not wait for clicks shows its menu.
-globalThis.clicked = async (id) => {
-  if (!waiting[id]?.includes("onClicked")) return ask({ what: "menu", url: id });
+/// The user clicked the button of an extension that has no popup, or pressed the shortcut of a `command`. An extension that does not wait for clicks shows its menu.
+globalThis.clicked = async (id, command) => {
+  const name = command ? "onCommand" : "onClicked";
+  if (!waiting[id]?.includes(name)) return command || ask({ what: "menu", url: id });
   const x = await tabs({ what: "list" }), t = x.list.find((t) => t.active && t.window === x.now);
-  if (t) send(id, [{ name: "onClicked", tab: short(t) }]);
+  if (t) send(id, [{ name, tab: short(t), command }]);
 };
 
 async function serve(m, from) {
   if (m.what === "wait") {
     // All extensions share the place for these names.
-    if (!/^on(Created|Activated|Removed|Updated|FocusChanged|Clicked)$/.test(m.name)) throw new Error("Vein does not know this event");
+    if (!/^on(Created|Activated|Removed|Updated|FocusChanged|Clicked|Command)$/.test(m.name)) throw new Error("Vein does not know this event");
     waiting[from] = [...new Set([...(waiting[from] ?? []), String(m.name)])];
     localStorage.waiting = JSON.stringify(waiting);
     stir();

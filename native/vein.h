@@ -101,6 +101,7 @@ NSString *id_of(NSData *key);
 NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir);
 NSString *ext_text(NSString *dir, NSDictionary *m, NSString *what);
 NSArray<NSString *> *ext_powers(NSDictionary *m);
+NSDictionary<NSString *, NSString *> *ext_keys(NSDictionary *m);
 
 // A page outside the tabs, in place of a tab. With APART: the CEF identifier of a page in the window of a web app. In EV_OPEN and EV_SEARCH: the profile of the page that asked.
 #define APART (1ull << 63)
@@ -124,6 +125,7 @@ void ext_hook(cef_browser_t *b);
 void ext_end(void);
 NSImage *ext_icon(NSString *ident); // 16 points, for a menu
 void ext_start(void);
+NSString *ext_command(NSString *chord);
 int CEF_CALLBACK on_console(cef_display_handler_t *s, cef_browser_t *b, cef_log_severity_t level, const cef_string_t *text, const cef_string_t *source, int line);
 
 // serve.m
@@ -207,6 +209,7 @@ cef_context_menu_handler_t *CEF_CALLBACK get_menu(cef_client_t *s);
 
 // shell.m
 void menu_bar(void);
+bool menu_has(NSString *chord);
 void window_rules(NSWindow *win, NSString *file);
 
 // update.m

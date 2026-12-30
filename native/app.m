@@ -114,8 +114,11 @@ static bool recorded(NSEvent *e, NSString *chord) {
     NSString *chord = chord_of(e);
     if (g_switching && e.keyCode == 53) push(EV_SWITCH, 0, 1, nil);
     else if (!ended && !recorded(e, chord)) {
-        if (e.window != g_host.window || !chord || ![g_chords containsObject:chord]) return e;
-        push(EV_KEY, 0, e.isARepeat, chord);
+        if (e.window != g_host.window || !chord) return e;
+        NSString *command = [g_chords containsObject:chord] ? nil : ext_command(chord);
+        if (command) { if (!e.isARepeat) push(EV_EXT, 0, 6, command); }
+        else if (![g_chords containsObject:chord]) return e;
+        else push(EV_KEY, 0, e.isARepeat, chord);
     }
     // Without an event, no turn comes that ends the hold.
     g_hold = g_events.count > 0;

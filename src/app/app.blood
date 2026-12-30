@@ -89,7 +89,9 @@ pub extern service Web {
     /// Opens the page that answers the extensions of a profile, once. It asks with event 52, and `served` brings the answer to question `n`.
     fn helper(home: u64) = "vein_helper";
     fn served(home: u64, n: u32, json: [u8]) = "vein_served";
-    /// The user picked an extension without a popup.
+    /// The extensions that can take a shortcut now: one id in each line. Event 51 with flag 6 brings "id, command" with a tab character between them.
+    fn on(ids: [u8]) = "vein_on";
+    /// The user picked an extension without a popup, or pressed the shortcut of its command: "id, command".
     fn clicked(home: u64, id: [u8]) = "vein_clicked";
     /// Tells the helper what the user did with a card: the JSON of `Press`.
     fn pressed(home: u64, json: [u8]) = "vein_pressed";
@@ -213,7 +215,9 @@ pub fn App.sync(s: App) needs { Web } {
         .None => Web.show(0, "", 0)
     }
     // An extension works also in a space without a tab. This starts the profile too.
-    if !s.b.own_extensions().is_empty() { Web.helper(s.b.home(s.b.space)) }
+    let own = s.b.own_extensions()
+    if !own.is_empty() { Web.helper(s.b.home(s.b.space)) }
+    Web.on(std.text.join([s.b.extensions[ix].id.clone() for ix in own if !s.b.extensions[ix].off], "\n"))
     // A page or an extension can close a tab while the user types here.
     if s.bar is .Some(_) || s.set is .Some(_) { Web.focus(0) }
 }
@@ -580,16 +584,21 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         50 => s.take_chrome(mut c)
         51 => match ev.flag {
             0 => s.say("puzzlepiece.extension", text, .None, mut c)
-            2 => { s.b.extensions.retain { e => e.id != text || e.profile != ev.tab }; s.touch(mut c) }
+            2 => { s.b.extensions.retain { e => e.id != text || e.profile != ev.tab }; s.sync(); s.touch(mut c) }
             4 => Web.refresh(s.b.extension_lines())
             // Chromium did not turn it on or off.
-            5 => for e in mut s.b.extensions { if e.id == text && e.profile == ev.tab { e.off = !e.off } }
+            5 => { for e in mut s.b.extensions { if e.id == text && e.profile == ev.tab { e.off = !e.off } }; s.sync() }
+            // The user pressed a shortcut of an extension. Chromium has this name for the button.
+            6 => if (try text.split_once("\t")) is .Ok(p) {
+                for ix in s.b.own_extensions() { if s.b.extensions[ix].id == p.before { if p.after == "_execute_action" { s.pop(ix) } else { Web.clicked(s.b.extensions[ix].profile, text) } } }
+            }
             _ => {
                 let i = s.b.add_extension(ev.tab, text) ?? return
                 let id = s.b.extensions[i].id.clone()
                 let _ = s.icons.remove(id)
                 Web.helper(ev.tab)
                 s.want.push(id)
+                s.sync()
                 if ev.flag == 1 { s.say("puzzlepiece.extension", "${s.b.extensions[i].name} is ready", .None, mut c) }
                 s.touch(mut c)
             }

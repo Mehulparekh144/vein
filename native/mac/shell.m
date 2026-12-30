@@ -127,6 +127,9 @@ static void set_key(NSMenuItem *item, NSString *chord) {
         | ([p containsObject:@"alt"] ? NSEventModifierFlagOption : 0) | ([p containsObject:@"shift"] ? NSEventModifierFlagShift : 0);
 }
 
+/// True = an item of the menu bar has this shortcut.
+bool menu_has(NSString *chord) { return [[g_rows stringByAppendingString:@"\n"] containsString:[NSString stringWithFormat:@"\t%@\n", chord]]; }
+
 void menu_bar(void) {
     NSMenu *old = NSApp.mainMenu, *bar = [NSMenu new];
     g_dock = [NSMenu new];
