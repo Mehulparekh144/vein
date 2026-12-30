@@ -28,6 +28,8 @@ const body = {
   "/aim": `<canvas id="c" style="position:fixed;inset:0;width:100%;height:100%"></canvas><div id="menu" style="position:fixed;inset:0">Play</div><script>
     const c = document.querySelector("canvas"), log = window.log = [];
     const lock = () => c.requestPointerLock({ unadjustedMovement: true }).catch(() => c.requestPointerLock()).then(() => log.push("yes"), (e) => log.push("no " + e.name));
+    const play = () => { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); g.gain.value = 0.001; o.connect(g).connect(a.destination); o.start(); };
+    addEventListener("click", play, { once: true });
     addEventListener("click", () => { if (!document.pointerLockElement) lock(); });
     for (const t of ["pointerlockchange", "pointerlockerror"]) document.addEventListener(t, () => log.push(t + " " + (document.pointerLockElement === c)));
     addEventListener("blur", () => log.push("blur"));
@@ -135,6 +137,8 @@ const checks = {
       await until("the game", async () => (await js(game, "document.readyState")) === "complete");
       await next("pointerlockchange true,yes", "click 700 400");
       await event(45, tab, 1); // the notice
+      // The first sound opens the page for the extensions, which nobody sees. It must not take the keyboard from the game.
+      await until("the page for the extensions", () => /^event 52 /m.test(out));
       await next("move 7 -3", "nudge 7 -3");
       await next("shot", "click 700 400");
       await js(game, "c.requestFullscreen().then(() => 0)");

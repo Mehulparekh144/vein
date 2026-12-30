@@ -459,8 +459,13 @@ static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_lo
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
 static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_before_browse = on_browse, .on_open_urlfrom_tab = on_link, .on_render_process_terminated = on_crash, .get_auth_credentials = on_sign_in, .on_certificate_error = on_certificate, .get_resource_request_handler = on_request};
 static cef_request_handler_t *CEF_CALLBACK get_request(cef_client_t *s) { return &g_request; }
-/// A site that opens in the page beside the active one must not take the keyboard. A click does not come here.
-static int CEF_CALLBACK on_set_focus(cef_focus_handler_t *s, cef_browser_t *b, cef_focus_source_t from) { bool no = from == FOCUS_SOURCE_NAVIGATION && g_beside && tab_of(b) == g_beside; REL(b); return no; }
+/// A page that opens where nobody sees it (the helper of the extensions), or beside the active one, must not take the keyboard. A click does not come here.
+static int CEF_CALLBACK on_set_focus(cef_focus_handler_t *s, cef_browser_t *b, cef_focus_source_t from) {
+    cef_browser_host_t *h = b->get_host(b);
+    bool no = from == FOCUS_SOURCE_NAVIGATION && (((__bridge NSView *)h->get_window_handle(h)).isHiddenOrHasHiddenAncestor || (g_beside && tab_of(b) == g_beside));
+    REL(h); REL(b);
+    return no;
+}
 static void CEF_CALLBACK on_got_focus(cef_focus_handler_t *s, cef_browser_t *b) {
     uint64_t tab = tab_of(b);
     if (tab && tab == g_beside) push(EV_FOCUS, tab, 0, nil);
