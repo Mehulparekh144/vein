@@ -33,6 +33,7 @@ NSImage *ext_icon(NSString *ident) {
 static NSMutableArray<Job *> *g_jobs;
 static cef_browser_t *g_manager;
 static cef_browser_view_t *g_view;
+static bool g_ended;
 static void next_job(void), close_window(void);
 
 /// Only the page of the job counts. An extension can open more pages from it.
@@ -57,14 +58,16 @@ static void CEF_CALLBACK on_result(cef_dev_tools_message_observer_t *s, cef_brow
 }
 static cef_dev_tools_message_observer_t g_observer = {.base = BASE(cef_dev_tools_message_observer_t), .on_dev_tools_method_result = on_result};
 static void CEF_CALLBACK on_loaded(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
-    if (!loading && g_jobs.count && of_job(b)) {
+    cef_frame_t *f = !loading && g_jobs.count && of_job(b) ? b->get_main_frame(b) : NULL;
+    // An extension can move this page to its own site. Then nobody answers, and the job ends with an error.
+    if (f && [take(f->get_url(f)) isEqualToString:g_jobs[0].page]) {
         NSDictionary *m = @{@"id": @7, @"method": @"Runtime.evaluate", @"params": @{@"expression": g_jobs[0].js, @"awaitPromise": @YES, @"returnByValue": @YES, @"userGesture": @YES}};
         NSData *d = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
         cef_browser_host_t *h = b->get_host(b);
         h->send_dev_tools_message(h, d.bytes, d.length);
         REL(h);
     }
-    REL(b);
+    REL(f); REL(b);
 }
 static int CEF_CALLBACK on_folder(cef_dialog_handler_t *s, cef_browser_t *b, cef_file_dialog_mode_t mode, const cef_string_t *title, const cef_string_t *path,
                                   cef_string_list_t kinds, cef_string_list_t ends, cef_string_list_t names, cef_file_dialog_callback_t *cb) {
@@ -94,9 +97,11 @@ static void CEF_CALLBACK on_end(cef_life_span_handler_t *s, cef_browser_t *b) {
     g_seen = NULL;
     g_manager = NULL;
     g_live--;
-    g_jobs.firstObject.done = nil;
-    if (g_jobs.count) [g_jobs removeObjectAtIndex:0];
-    dispatch_async(dispatch_get_main_queue(), ^{ next_job(); });
+    Job *j = g_jobs.firstObject;
+    void (^done)(NSString *) = g_ended ? nil : j.done;
+    j.done = nil;
+    // The job stays first in the list until its end, so a job that `done` adds waits.
+    dispatch_async(dispatch_get_main_queue(), ^{ if (done) done(@"The extension closed the page"); if (g_jobs.count) [g_jobs removeObjectAtIndex:0]; next_job(); });
 }
 static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loaded};
 static cef_dialog_handler_t g_dialog = {.base = BASE(cef_dialog_handler_t), .on_file_dialog = on_folder};
@@ -122,7 +127,6 @@ void ext_start(void) {
     [NSTimer scheduledTimerWithTimeInterval:testing() ? 2 : 60 repeats:NO block:look];
 }
 
-static bool g_ended;
 static void next_job(void) {
     if (!g_jobs.count || g_manager || g_ended) return;
     NSData *u = utf16(g_jobs[0].page);
@@ -198,6 +202,8 @@ static NSData *icon(NSString *dir, NSDictionary *m) {
 }
 
 static NSMutableArray<void (^)(void)> *g_wishes; // one after the other
+static NSMutableSet<NSString *> *g_stopped;         // "id profile" that the user turned off or removed since the start
+static NSString *key_of(NSString *ident, NSString *home) { return [NSString stringWithFormat:@"%@ %@", ident, home]; }
 static bool g_asked;                             // a store page waits for its answer
 
 /// Gets the extension, checks it, asks the user, and installs it in the profiles. The answer goes to the store page: "" = done.
@@ -241,7 +247,11 @@ static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident, N
             [a addButtonWithTitle:was ? @"Update" : from ? @"Add Plugin" : @"Add Extension"].keyEquivalent = @""; // Return must not start this.
             [a addButtonWithTitle:was ? @"Not Now" : @"Cancel"].keyEquivalent = @"\e";
             void (^go)(NSModalResponse) = ^(NSModalResponse r) {
+                // The user can turn it off or remove it while the new version comes. An update does not bring it back.
+                NSArray<NSString *> *to = [homes filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *h, NSDictionary *x) { return !looks || ![g_stopped containsObject:key_of(ident, h)]; }]];
+                if (!to.count) r = NSAlertSecondButtonReturn;
                 if (r != NSAlertFirstButtonReturn) { [fm removeItemAtPath:dir error:nil]; tell(@"user_cancelled", nil); return; }
+                for (NSString *h in to) [g_stopped removeObject:key_of(ident, h)];
                 [fm removeItemAtPath:ext_dir(ident) error:nil];
                 [fm moveItemAtPath:dir toPath:ext_dir(ident) error:nil];
                 tabs_file(ext_dir(ident));
@@ -256,11 +266,11 @@ static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident, N
                 // Chromium can load the extension also when the answer comes too late. Then this takes the right to read files away, or turns the extension off.
                 NSString *safe = [NSString stringWithFormat:@"chrome.developerPrivate.updateExtensionConfiguration({extensionId: '%@', fileAccess: false})"
                     ".catch(() => chrome.management.setEnabled('%@', false)).then(() => '', () => '')", ident, ident];
-                for (NSString *home in homes) manage(home.longLongValue, nil, js, ext_dir(ident), ^(NSString *bad) {
+                for (NSString *home in to) manage(home.longLongValue, nil, js, ext_dir(ident), ^(NSString *bad) {
                     if (bad.length) manage(home.longLongValue, nil, safe, nil, ^(NSString *end) {});
                     // The new files are in place, also when this profile did not start yet.
                     if (!bad.length || was) push(EV_EXT, home.longLongValue, was ? 3 : 1, [@[ident, name, part(m, @"action", @"default_popup"), options, from ? @"1" : @""] componentsJoinedByString:@"\t"]);
-                    if (home == homes.lastObject) tell(bad.length ? @"install_error" : @"", bad.length ? bad : nil);
+                    if (home == to.lastObject) tell(bad.length ? @"install_error" : @"", bad.length ? bad : nil);
                 });
             };
             if (was && !can.count) go(NSAlertFirstButtonReturn); else [a beginSheetModalForWindow:g_host.window completionHandler:go];
@@ -297,8 +307,13 @@ void vein_plugin(uint64_t home) {
 void vein_extension(uint64_t home, const uint8_t *p, size_t n, uint32_t what) {
     POOL;
     NSArray<NSString *> *f = [utf8(p, n) componentsSeparatedByString:@"\t"];
-    void (^run)(NSString *, NSString *) = ^(NSString *page, NSString *js) { manage(home, page, js, nil, ^(NSString *bad) { if (bad.length) push(EV_EXT, 0, 0, bad); }); };
-    void (^turn)(void) = ^{ run(nil, [NSString stringWithFormat:@"chrome.management.setEnabled('%@', %@).then(() => '')", f[0], what ? @"true" : @"false"]); };
+    NSString *key = key_of(f[0], @(home).stringValue);
+    g_stopped = g_stopped ?: [NSMutableSet new];
+    void (^turn)(void) = ^{
+        if (what == 1) [g_stopped removeObject:key]; else [g_stopped addObject:key];
+        manage(home, nil, [NSString stringWithFormat:@"chrome.management.setEnabled('%@', %@).then(() => '')", f[0], what ? @"true" : @"false"], nil,
+            ^(NSString *bad) { if (bad.length) { push(EV_EXT, 0, 0, bad); if (what < 2) push(EV_EXT, home, 5, f[0]); } });
+    };
     if (what < 2) { turn(); return; }
     // Chromium's page would ask again, in this window that nobody sees. Only the extension itself can go without a question, and it must be on for that.
     void (^go)(void) = ^{

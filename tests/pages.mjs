@@ -467,6 +467,16 @@ const checks = {
     await send("key cmd+w");
   },
 
+  async "trust: a data: page"() {
+    // It has no site, so the tab must not keep the address and the lock of the site before it.
+    const id = await open("/words");
+    const { close } = await devtools("/words", ["Page.navigate", { url: "data:text/html,Bank" }]);
+    await event(2, id, 0, "data:text/html,Bank");
+    close();
+    await until("its own address", () => newest().url === "data:text/html,Bank");
+    await send("key cmd+w");
+  },
+
   async "page dialogs"() {
     const id = await open("/words");
     /// Runs code that opens a sheet, uses the keys on it, and gives the result of the code.

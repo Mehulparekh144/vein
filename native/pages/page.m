@@ -262,8 +262,8 @@ static uint32_t proof(cef_navigation_entry_t *e) {
     return yes ? 2 : 0;
 }
 static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *u) {
-    // The page for a crash is a data: address. The tab keeps the address that crashed.
-    if (f->is_main(f) && ![str(u) hasPrefix:@"data:"]) {
+    // The page for a crash is a data: address. The tab keeps the address that crashed. Any other data: page must not keep the name of the site before it.
+    if (f->is_main(f) && !([str(u) hasPrefix:@"data:"] && crashed(b->get_identifier(b)))) {
         // The frame of a source view has the address of the page itself.
         cef_browser_host_t *h = b->get_host(b);
         cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
@@ -348,17 +348,19 @@ static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_f
     REL(f); REL(b);
 }
 static int CEF_CALLBACK on_browse(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_request_t *r, int gesture, int redirect) {
-    bool outside = ask_app(b, take(r->get_url(r)), gesture);
+    NSString *url = take(r->get_url(r));
+    bool outside = (f->is_main(f) && serve_moves(b, url)) || ask_app(b, url, gesture);
     if (f->is_main(f) && !outside) page_blocked(b->get_identifier(b), PAGE_ASKED);
     REL(r); REL(f); REL(b);
     return outside;
 }
-/// Opens a link in a new tab. Chromium does not know that a page asked for it, so the rules for pages are here: no `data:` page, and a file or a page of an extension only from its own kind.
+/// Opens a link in a new tab. Chromium does not know that a page asked for it, so the rules for pages are here: no `data:` page, a file only from a file, and a page of an extension only from the same extension.
 void open_link(cef_browser_t *b, NSString *url, bool back) {
     cef_frame_t *f = b->get_main_frame(b);
-    NSString *kind = [url componentsSeparatedByString:@":"][0], *from = f ? take(f->get_url(f)) : @"";
+    NSString *kind = [url componentsSeparatedByString:@":"][0];
+    NSArray<NSString *> *from = [f ? take(f->get_url(f)) : @"" componentsSeparatedByString:@"/"];
     REL(f);
-    if ([@[@"http", @"https", @"blob", @"about"] containsObject:kind] || ([@[@"file", @"chrome-extension"] containsObject:kind] && [from hasPrefix:[kind stringByAppendingString:@":"]]))
+    if ([@[@"http", @"https", @"blob", @"about"] containsObject:kind] || ([@[@"file", @"chrome-extension"] containsObject:kind] && from.count > 2 && [url hasPrefix:[NSString stringWithFormat:@"%@//%@/", from[0], from[2]]]))
         push(EV_OPEN, asker(b), back | (is_private(b) ? FROM_PRIVATE : 0), url);
 }
 static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, cef_frame_t *f, int popup_id, const cef_string_t *url,

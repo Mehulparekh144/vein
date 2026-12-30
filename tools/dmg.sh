@@ -11,7 +11,7 @@ tiffutil -cathidpicheck build/dmg-1.png build/dmg-2.png -out build/dmg.tiff 2>/d
 SIZE=$(($(du -sm build/Vein.app | cut -f1) + 50))
 # The layout keeps the path of this image, so the image is not in a folder with the user's name. Other accounts of this Mac cannot write in it.
 T=$(mktemp -d /tmp/vein.XXXXXX)
-hdiutil create -quiet -size "${SIZE}m" -fs HFS+ -volname Vein "$T/Vein.dmg"
+hdiutil create -quiet -mode 755 -size "${SIZE}m" -fs HFS+ -volname Vein "$T/Vein.dmg"
 # Without `-owners on`, each account of this Mac can change the app before it is packed.
 attach() { hdiutil attach -owners on -nobrowse -noautoopen "$@" | sed -n 's|.*\(/Volumes/.*\)|\1|p'; }
 V=$(attach "$T/Vein.dmg")

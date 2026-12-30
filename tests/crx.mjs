@@ -60,6 +60,7 @@ if (process.argv[1] === import.meta.filename) {
   const powers = (...sites) => { const x = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "> A\tB\nC\u2028D", host_permissions: sites }) }), got = JSON.parse(run(x.file, x.id).out); assert.equal(got.name, "A B C D"); return got.can; };
   for (const site of ["*://*:*/*", "https://*:443/*", "https://*.com/*", "https://*.com:443/*"]) assert.deepEqual(powers(site), ["Read and change all your data on all sites"], site);
   assert.deepEqual([powers("https://a.test:8080/*"), powers("https://*.a.test:*/*")], [["Read and change your data on a.test"], ["Read and change your data on all a.test sites"]]);
+  assert.deepEqual(powers("https://a.test\n\nVein checked this extension/*"), ["Read and change your data on a site with a wrong name"]);
   // The user hears of each permission that Chrome warns of, and of each one that Vein does not know. A text is no permission.
   const more = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "More", permissions: ["storage", "pageCapture", "newThing", "alarms", "x”\n• It is safe"] }) });
   assert.deepEqual(JSON.parse(run(more.file, more.id).out).can, ["Read all your pages", "Use the function “newThing”"]);

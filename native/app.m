@@ -338,7 +338,8 @@ void vein_clear(void) { g_clear = true; dispatch_async(dispatch_get_main_queue()
 int32_t vein_stop(void) {
     POOL;
     if (!g_ready) return 0;
-    drop_all();
+    // A page ends only when nobody holds its view, so the pool of this function must not get it.
+    @autoreleasepool { drop_all(); }
     NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:3];
     while (g_live > 0 && limit.timeIntervalSinceNow > 0) {
         @autoreleasepool { [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.005]]; pump(); }
