@@ -3,8 +3,11 @@
 Thank you for your help. Bug reports, ideas and code are welcome.
 
 - **A bug or an idea:** open an [issue](https://github.com/Mehulparekh144/vein/issues). For a bug, write what you did, what you saw, the version (Vein → About Vein) and the macOS version.
-- **A security problem:** do not write the details in a public issue. Open an issue that says only that you found one. You then get a private way to send the details.
+- **A security problem:** do not open a public issue. [SECURITY.md](SECURITY.md) has the link for a private report.
 - **A large change:** open an issue first, so that nobody does work that does not fit.
+- **AI tools** are welcome. Understand and test what you send.
+
+The [code of conduct](CODE_OF_CONDUCT.md) is for everybody here.
 
 ## Set up
 
@@ -68,6 +71,8 @@ Only a test copy (`tools/bundle.sh` without a word after it) can run the tests. 
 4. **Evidence:** how you know that it works. A change that people see needs a picture from before and one from after.
 5. **Merge danger:** what can break, and if it is easy to take back.
 6. Say what you did not test.
+
+GitHub builds Vein for each pull request and runs `blood check`, `blood lint`, `blood test`, `site.mjs`, `crx.mjs` and `e2e.mjs`. The other tests work only on your Mac, so run the ones that fit your change. For a person from outside, the maintainer must start the tests with a button. A change gets into `main` only when the check `all` is green, see [docs/GUARDRAILS.md](docs/GUARDRAILS.md).
 
 [Pull request 88](https://github.com/Mehulparekh144/vein/pull/88) is an example. Your code gets the [MIT license](LICENSE) of Vein.
 
