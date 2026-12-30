@@ -42,7 +42,7 @@ tools/update.sh beta        # the same, and it takes a beta too
 
 Quit a running Vein before a build in the same folder.
 
-Tests, rules for changes and old bugs that must not come back: `CONTRIBUTING.md`. What protects the GitHub repository: `docs/GUARDRAILS.md`. Nobody can push to `main`, only a pull request with the green check `all` gets in.
+Tests, rules for changes and old bugs that must not come back: `CONTRIBUTING.md`. A risky change needs a review before the merge, see "Pull requests" there. What protects the GitHub repository: `docs/GUARDRAILS.md`. Nobody can push to `main`, only a pull request with the green check `all` gets in.
 
 ## Security: accepted limits
 

@@ -72,6 +72,10 @@ Only a test copy (`tools/bundle.sh` without a word after it) can run the tests. 
 4. **Evidence:** how you know that it works. A change that people see needs a picture from before and one from after.
 5. **Merge danger:** what can break, and if it is easy to take back.
 6. Say what you did not test.
+7. **A risky change needs a review before the merge.** Risky: `native/`, the scripts in `assets/`, `src/core/store.blood`, `reports/`, `tools/`, `.github/`, and each change of rights, extensions or data of the user.
+   - The reviewer did not write the change: a person, or an AI agent in a new session that gets only the goal and the diff (in Claude Code: `/code-review`).
+   - Fix each finding, or write why not. Put the result below "Evidence". GitHub does not check this rule.
+   - All other changes need no review.
 
 GitHub builds Vein for each pull request and runs `blood check`, `blood lint`, `blood test`, `site.mjs`, `crx.mjs` and `e2e.mjs`. The other tests work only on your Mac, so run the ones that fit your change. For a person from outside, the maintainer must start the tests with a button. A change gets into `main` only when the check `all` is green, see [docs/GUARDRAILS.md](docs/GUARDRAILS.md).
 
