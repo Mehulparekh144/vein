@@ -42,7 +42,17 @@ The blocker of Vein is already the largest saving: see "The blocker" below.
 | Vein with 1, 10 and 20 light tabs | 376, 780 and 1,123 MB |
 | 10 real sites in Chromium, with the block list | 1,960 to 2,029 MB in 22 processes |
 
-**Open question:** Chromium with one light page needs about 200 MB, but Vein with one light page (and 100 tabs in the sidebar) needs 376 MB. With one tab in the sidebar it is 310 MB, and Chrome has 250 MB. So the window of Vein itself needs 110 to 180 MB. I do not know yet for what. This is the next thing to measure, before a change of the UI.
+**What the window of Vein needs.** Chromium with one light page needs about 200 MB, and Vein with one light page 344 to 393 MB. The difference is in the app process: 156 to 202 MB, not 57 MB. macOS tells for what:
+
+| Part of the app process | Memory |
+|---|---|
+| Pictures of the window for the screen (`IOSurface`) | 65 MB |
+| Other pictures for the graphics chip | 54 MB, and macOS can take 22 MB of them back |
+| Memory of Chromium and Vein for everything else | about 80 MB |
+
+A window of 1280 × 820 points has 2560 × 1640 pixels, so one full picture is 17 MB, and the graphics chip keeps some of them. 100 tabs in the sidebar do not need more than one tab. An idea to test: two pictures for the window in place of three saves about 17 MB, but motion can become less smooth.
+
+Each hidden page also keeps its last picture: with ten pages, the graphics process grows from 55 to 180 MB. Sleeping tabs give this back too.
 
 A tab that you did not open since the start has no page, so it costs almost nothing. But a tab that you open stays in memory until you close it (defect 13 in [AUDIT.md](AUDIT.md)).
 

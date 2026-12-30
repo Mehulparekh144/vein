@@ -82,7 +82,7 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 ## Next steps
 
 0. The security audit is done: 0 critical, 0 high, and all 9 medium findings are fixed. About 34 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-1/FINAL-REPORT.md`.
-1. Less memory and disk: `docs/PERFORMANCE.md` has the plan with numbers. First the smaller app and the cache limit, then sleeping tabs. Before a change of the UI, find out why the window of Vein itself needs 110 to 180 MB.
+1. Less memory and disk: `docs/PERFORMANCE.md` has the plan with numbers. First the smaller app and the cache limit, then sleeping tabs.
 2. Use the app for a day. Write down what is missing.
 3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
 4. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
