@@ -1,0 +1,27 @@
+name: A bug
+description: Something in Vein does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Is it a security problem? Then [report it in private](https://github.com/Mehulparekh144/vein/security/advisories/new)."
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: The steps, one per line. If it happens on one site, name the site.
+      placeholder: "1. Press cmd T\n2. Type yt lofi"
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you see, and what did you expect?
+      description: A picture helps. Look at it first, it can show private tabs.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version of Vein and of macOS
+      description: Vein → About Vein, and Apple menu → About This Mac.
+      placeholder: Vein 1.1.1, macOS 26.2
+    validations: { required: true }
