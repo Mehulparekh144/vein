@@ -18,6 +18,8 @@ const body = {
     const e = document.createElement(tag); e.src = "http://" + host + ":" + location.port + "/" + tag; document.body.append(e); }</script>`,
   "/hush-door": `<link rel="icon" href="/dot.png"><a href="/hush-next" target="_blank" style="position:fixed;inset:0">next</a>`,
   "/icon": `<link rel="icon" href="/dot.png">`,
+  "/field": `<input id="i" autofocus>`,
+  "/leave": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
   // The small video plays first. The big one must win.
   "/video": `<canvas></canvas><video id="small" width="50" height="50"></video><video id="big" width="300" height="200"></video><script>
     const c = document.querySelector("canvas"), x = c.getContext("2d"); setInterval(() => x.fillRect(0, 0, Math.random() * 99, 9), 30);
@@ -611,6 +613,47 @@ const checks = {
     await send("menu File/Open in Another Browser");
     await line(new RegExp(`^open ${site}/video with (Google Chrome|Safari).app$`, "m"));
     await send("key cmd+w");
+  },
+
+  async "sleeping tabs"() {
+    const here = async (path) => (await targets()).some((t) => t.url === site + path);
+    const words = await open("/words");
+    const camera = js("/words", `navigator.mediaDevices.getUserMedia({ video: true }).then((s) => ((stop = () => s.getTracks()[0].stop()), 1))`);
+    await event(26, words, "\\d+", `camera\t${site}/`);
+    await sleep(700);
+    await send("click 556 98"); // Allow
+    assert.equal(await camera, 1);
+    await open("/field");
+    await send("text hello");
+    await until("the text", async () => (await js("/field", "i.value")) === "hello");
+    await open("/leave");
+    await js("/leave", `document.execCommand("insertText", false, "x")`);
+    await open("/icon");
+    await send("key cmd+d");
+    const video = await open("/video");
+    await until("videos", () => js("/video", `[...document.querySelectorAll("video")].every((v) => v.readyState > 1)`));
+    await send("menu View/Picture in Picture");
+    await until("small window", () => js("/video", "document.pictureInPictureElement !== null"));
+    await open("/files");
+    await send("rest 0");
+    await sleep(500);
+    assert.doesNotMatch(out.slice(mark), /^event 53 /m, "a tab sleeps while a video is in its small window");
+    await js("/video", "document.exitPictureInPicture().then(() => 1)");
+    await sleep(500);
+    await send("rest 0");
+    await event(53, video, 0);
+    await until("the video is gone", async () => !(await here("/video")));
+    await sleep(300);
+    // The camera, the text, the page that asks before it goes, the pinned tab and the tab on the screen.
+    for (const path of ["/words", "/field", "/leave", "/icon", "/files"]) assert.ok(await here(path), `${path} stays`);
+    await sheet(/^$/);
+    assert.equal(await js("/field", "i.value"), "hello");
+    await js("/words", "stop(), 1");
+    await until("a tab sleeps after its camera stops", async () => { await send("rest 0"); await sleep(200); return !(await here("/words")); });
+    // The tabs are still in the list, and the page comes back with a click.
+    assert.ok(shown(words).endsWith("/words") && shown(video).endsWith("/video"));
+    await until("the page is back", async () => { await send("key cmd+alt+up"); await sleep(200); return here("/words"); });
+    await send("key cmd+w"); // The last check of this file looks for a tab with this address.
   },
 
   async "local servers"() {

@@ -23,6 +23,8 @@ pub extern service Web {
     /// 1 = the page closes later, with event 6, or stays when the user wants that.
     fn close(tab: u64) -> i32 = "vein_close";
     fn drop(tab: u64) = "vein_drop";
+    /// Closes the page of a tab that nobody uses, when the user can lose nothing. Then event 53 comes, and the tab stays.
+    fn rest(tab: u64) = "vein_rest";
     fn nav(tab: u64, what: u32) = "vein_nav";
     fn focus(page: i32) = "vein_focus";
     /// Moves the left edge of the page in `seconds`.
@@ -170,7 +172,7 @@ pub enum Msg {
     Peek { on: bool }, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
     Live { msg: LiveMsg }
-    TurnShow, TurnEnd, Part { x: f32 }
+    TurnShow, TurnEnd, Part { x: f32 }, Rest
 }
 
 pub const SIDE_W: f32 = 248.0
@@ -234,6 +236,7 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
     let now = std.sys.Clock.now()
     if !s.stolen(m, now) { s.take(move m, mut c) }
     s.remember()
+    s.see(now)
     s.watch(now)
 }
 
@@ -241,6 +244,7 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
     match move m {
         .Web => s.drain(mut c)
         .Save => s.save()
+        .Rest => s.rest(REST)
         .Window { focused } => if focused { s.use_binds() } else { s.end_turn() }
         .Show { id } => { s.end_turn(); s.b.activate(id); s.sync(); s.touch(mut c) }
         .Close { id } => s.close(id, mut c)
@@ -560,6 +564,14 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             }
         }
         52 => s.serve(ev.tab, ev.flag, text, mut c)
+        53 => if at is .Some(_) {
+            let _ = s.busy.remove(ev.tab)
+            s.live.forget(ev.tab)
+            s.live.asleep.push(ev.tab)
+            // The user can open the tab while its page closes.
+            if s.b.active() == .Some(ev.tab) { s.sync() }
+        }
+        54 => s.rest(ev.flag.to_u64() * 1_000_000_000)
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }

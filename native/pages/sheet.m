@@ -187,6 +187,7 @@ static int CEF_CALLBACK on_dialog(cef_jsdialog_handler_t *s, cef_browser_t *b, c
 static int CEF_CALLBACK on_leave(cef_jsdialog_handler_t *s, cef_browser_t *b, const cef_string_t *text, int reload, cef_jsdialog_callback_t *cb) {
     void (^done)(bool) = ^(bool ok) { cb->cont(cb, ok, NULL); REL(cb); };
     if (is_gone(b)) done(true);
+    else if (stays_awake(b)) done(false);
     else {
         NSAlert *a = [NSAlert new];
         a.messageText = reload ? @"Reload this page?" : @"Leave this page?";

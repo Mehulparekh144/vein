@@ -75,3 +75,31 @@ test "sizes of files" {
     assert size(12_400_000) == "12.4 MB"
     assert size(1_060_000_000) == "1.0 GB"
 }
+
+test "a tab without use goes to sleep, but not one that the user would miss" {
+    let b = Browser.new()
+    let ids = [b.open("https://$x.dev/", x) for x in ["a", "b", "c", "d", "e", "f", "g"]]
+    let l = Live.new()
+    for i in 0..7u64 { l.pages.push(Page { tab: ids[i], seen: 100 - i }) }
+    b.put(ids[1], .Pinned)
+    l.pages[2].playing = true
+    l.event(ev(26, ids[3], 1), "camera\thttps://d.dev/")
+    b.split(ids[6], ids[4])
+    assert b.active() == .Some(ids[6]) || b.active() == .Some(ids[4])
+    // b is pinned, c plays, d asks, e and g are on the screen.
+    assert l.tired(b, 200, 100) == [ids[5], ids[0]]
+    assert l.tired(b, 195, 100) == [ids[5]]
+    assert l.tired(b, 190, 100).is_empty()
+    let p = b.add_private()
+    let secret = b.open("https://s.dev/", "s")
+    l.pages.push(Page { tab: secret, seen: 1 })
+    b.activate(ids[6])
+    assert b.is_private(p) && !l.tired(b, 900, 1).contains(secret)
+    // The page is here again.
+    l.asleep.push(ids[0])
+    l.forget(ids[0])
+    assert l.asleep.is_empty()
+    l.asleep.push(ids[0])
+    l.event(ev(5, ids[0], 1), "")
+    assert l.asleep.is_empty()
+}
