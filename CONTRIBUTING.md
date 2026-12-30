@@ -2,7 +2,8 @@
 
 Thank you for your help. Bug reports, ideas and code are welcome.
 
-- **A bug or an idea:** open an [issue](https://github.com/Mehulparekh144/vein/issues). For a bug, write what you did, what you saw, the version (Vein → About Vein) and the macOS version.
+- **A bug or a crash:** select **Help → Report a Problem…** in Vein. You need no account. When you want an answer, open an [issue](https://github.com/Mehulparekh144/vein/issues): write what you did, what you saw, the version (Vein → About Vein) and the macOS version.
+- **An idea:** open an [issue](https://github.com/Mehulparekh144/vein/issues).
 - **A security problem:** do not open a public issue. [SECURITY.md](SECURITY.md) has the link for a private report.
 - **A large change:** open an issue first, so that nobody does work that does not fit.
 - **AI tools** are welcome. Understand and test what you send.

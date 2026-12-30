@@ -12,7 +12,7 @@ static NSString *html_of(int code, NSString *url, NSString *detail) {
     NSString *host = [NSURL URLWithString:url].host ?: url, *title, *text, *icon;
     if (!code) {
         title = @"Page crashed";
-        text = @"This page had a fault or needed too much memory. Your other tabs still work.";
+        text = @"This page had a fault or needed too much memory. Your other tabs still work. To report it, use the menu Help.";
         icon = @"<path d='M6 3h8l4 4v14H6z'/><path d='M9.5 11v1M14.5 11v1M9 17c1.5-2 4.5-2 6 0'/>";
     } else if (code == ERR_INTERNET_DISCONNECTED) {
         title = @"No internet connection";

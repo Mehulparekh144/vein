@@ -1,6 +1,6 @@
 # Reports of problems
 
-A person writes one line in Vein and clicks Send. They need no account. A small server of the owner receives the report and makes an issue of it.
+A person writes one line in Vein (Help → Report a Problem…) and clicks Send. After a crash, the next start asks one time. They need no account. A small server of the owner receives the report and makes an issue of it.
 
 Vein does not have a key of GitHub, because everybody can read what is in an app.
 
@@ -42,8 +42,10 @@ The owner did this on 2026-12-30. It takes one key and two accounts: GitHub and 
    curl -s -o /dev/null -w '%{http_code}\n' -d '{"log":"A test"}' https://vein-reports.pages.dev
    ```
 
+Vein sends to this address, see `native/mac/report.m`.
+
 To stop all reports, delete the server: `npx wrangler@4 delete`. Vein then tells the person that the report was not sent.
 
 ## Test
 
-`node tests/reports.mjs` runs the server with a false GitHub.
+`node tests/reports.mjs` runs the server with a false GitHub. `tests/e2e.mjs` sends a report from Vein to it.

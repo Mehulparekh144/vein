@@ -264,18 +264,10 @@ static void run(NSString *line) {
     } else if ([w[0] isEqualToString:@"look"]) {
         vein_appearance(rest.intValue);
     } else if ([w[0] isEqualToString:@"shot"]) {
-        // The SDK hides this function, but it needs no permission for the app's own window.
-        CGImageRef (*grab)(CGRect, CFArrayRef, uint32_t) = dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
-        const void *ids[3];
-        int n = 0;
-        for (NSWindow *x in @[(g_front ?: g_win).attachedSheet ?: NSNull.null, g_win, g_wall ?: NSNull.null]) if ((id)x != NSNull.null) ids[n++] = (void *)x.windowNumber;
-        CFArrayRef list = CFArrayCreate(NULL, ids, n, NULL);
-        CGImageRef img = grab ? grab(CGRectNull, list, 1u) : NULL;
-        CFRelease(list);
-        if (img) {
-            [[[[NSBitmapImageRep alloc] initWithCGImage:img] representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:rest atomically:YES];
-            CGImageRelease(img);
-        }
+        NSMutableArray *all = [NSMutableArray arrayWithObject:g_win];
+        if ((g_front ?: g_win).attachedSheet) [all insertObject:(g_front ?: g_win).attachedSheet atIndex:0];
+        if (g_wall) [all addObject:g_wall];
+        [picture_of(all, false) writeToFile:rest atomically:YES];
     } else if ([w[0] isEqualToString:@"find"]) {
         const char *t = [[w subarrayWithRange:NSMakeRange(4, w.count - 4)] componentsJoinedByString:@" "].UTF8String;
         vein_find(w[1].integerValue, (const uint8_t *)t, strlen(t), w[2].intValue, w[3].intValue);

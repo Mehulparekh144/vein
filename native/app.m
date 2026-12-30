@@ -276,6 +276,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     window_rules(win, [[utf8(dir, n) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"window.json"]);
     on_schedule(NULL, 0);
     watch_updates();
+    report_crash();
     static dispatch_source_t low;
     low = dispatch_source_create(DISPATCH_SOURCE_TYPE_MEMORYPRESSURE, 0, DISPATCH_MEMORYPRESSURE_WARN | DISPATCH_MEMORYPRESSURE_CRITICAL, dispatch_get_main_queue());
     dispatch_source_set_event_handler(low, ^{ push(EV_MEMORY, 0, 1800, nil); });
