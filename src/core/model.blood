@@ -462,8 +462,10 @@ pub fn Browser.set_profile(mut b: Browser, space: u64, profile: u64) -> bool {
     true
 }
 
-/// Its spaces stay and get the first profile.
+/// Its spaces stay and get the first profile. Its closed tabs go, and so do the ones of a deleted space, because nobody knows their profile.
 pub fn Browser.remove_profile(mut b: Browser, id: u64) {
+    let others = [s.id for s in b.spaces if s.profile != id]
+    b.closed.retain { t => others.contains(t.space) }
     b.profiles.retain { p => p.id != id }
     for s in mut b.spaces { if s.profile == id { s.profile = 0 } }
     b.extensions.retain { e => e.profile != id }
