@@ -29,8 +29,11 @@ The scene: a person at a desk, day or night, with 30 tabs. So both light and dar
 ## Colors
 
 - **One color for each space.** Eight colors, all at the same lightness (OKLCH L 0.72 dark, 0.55 light), so no space is louder than another.
+- **A color of the user** is a place on a wheel: the angle is the color, and the way from the middle is its strength. Vein gives it the same lightness as its own colors, so text stays readable. A color that a screen cannot show loses some strength.
+- **Transparency** is 0 to 65%. The start is 30% on dark and 38% on light. More than 65% is hard to read on a picture.
+- **Grain** is 0 to 100%, and 0 at the start. The points are one pixel of the screen. They are on the glass, below the text and the page.
 - The color shows in few places: the wash on the glass with a soft light from above, the line beside the tabs, the dots of the spaces, the load line, the text cursor, and the one choice or button that is on. Without a page, the wash fills the whole window.
-- **Ink** is white on dark and near-black on light. Strengths: 94% main, 78% body, 66% secondary. Text never goes below 66%. Small text on a fill has 78%. A test checks 4.5:1 on all 16 washes, at the place with the most light, and 3:1 for the line of each group color on each wash.
+- **Ink** is white on dark and near-black on light. Strengths: 94% main, 78% body, 66% secondary. Text never goes below 66%. Small text on a fill has 78%. A test checks 4.5:1 on all 16 washes and on 432 colors of the wheel, at the place with the most light, and 3:1 for the line of each group color on each wash.
 - **Fills** are ink at 7% hover and 12% pressed. The address is a field: 8% fill, 12% below the mouse, and a border of 10%. The pinned tabs have no box. They get a fill only below the mouse. The active tab has no surface: the line is thick beside it and its name is heavier.
 - The GPU mixes colors in linear light. Use `Look.fill` for a layer of ink and `Look.ink` for text, never a plain alpha.
 - A white site icon gets a dark plate on light. A black one gets a white plate on dark.
@@ -74,6 +77,7 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Component | States |
 |---|---|
 | Name of the space | at the bottom, 13 pt medium as a tab; the name of a profile is below it in 11 pt; with the mouse on a dot it shows the name of that space at 66%; a right click opens the menu of the space |
+| Color wheel | a drag moves the knob, 22 pt, and the window follows at once; a click on one of the eight colors lets the knob glide there |
 | Dot of a space | 7 pt in the color of the space, 9 pt below the mouse; the dot of this space is its icon. The target is 20 x 28 pt. With more than five spaces the dots are smaller and closer |
 | Tab row | rest, hover (close button fades in), active (the thick part of the line, a heavier name), loading (ring replaces the icon), asleep (icon at 55%), dragged (lifts), playing (three bars after the site icon), muted (a crossed-out speaker in the same place). A click on the sign turns the sound off or on |
 | Pinned tab | rest, hover, active (a short piece of the line below the icon), loading, asleep, playing and muted (the same sign beside the icon) |
@@ -92,7 +96,7 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Notice | one line, 2 s, or 6 s with its one action |
 | Question of a page | top left of the page; the site, what it wants, "Don’t Allow" and "Allow" |
 | Downloads | a button beside the dots opens the list above it; a ring on the button shows the progress of all files |
-| Settings | 720 x 520 glass panel, four parts at the left: General, Quick Words, Shortcuts, Plugins. The Media Player is the first row, with a line of help. A plugin has one row: icon, name, a button to remove it, and a switch |
+| Settings | 720 x 582 glass panel, five parts at the left: General, Colors, Quick Words, Shortcuts, Plugins. Colors has a wheel of 160 pt, the eight colors, and two lines with a knob of 16 pt. It has no shade behind it, so the user sees the window change. The Media Player is the first row, with a line of help. A plugin has one row: icon, name, a button to remove it, and a switch |
 | Window without a page | the logo and three rows; the first time with one line of help for each row; a private space says what it keeps |
 
 Icons are SF Symbols at medium weight. Site icons are the real ones. A site without an icon gets its first letter on a soft tile.

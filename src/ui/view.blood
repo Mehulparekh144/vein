@@ -41,6 +41,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         v.rect("wash", ui.Box { w: .Fill, h: .Fill, style: wash })
         v.decorative()
         glow(s, l, mut v)
+        grain(s, v.vp().w, mut v)
         v.row("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             if open > 0.004 { sidebar(s, l, open, mut v) }
             v.col("page", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: EDGE * (1.0 - open), top: EDGE, right: EDGE, bottom: EDGE } }) { mut v =>
@@ -135,6 +136,7 @@ priv fn above(s: App, l: Look, peek: f32, mut v: ui.View<Msg>) {
         let st = v.style(ui.Style { overlay: true, bg: .Some(l.base), clip_children: true, shadow_blur: 28.0, shadow_dy: 0.0, shadow_alpha: (if l.dark { 0.5 } else { 0.24 }) * peek })
         v.stack("panel", ui.Box { w: .Fixed { pt: SIDE_W * peek }, h: .Fill, style: st }) { mut v =>
             glow(s, l, mut v)
+            grain(s, SIDE_W, mut v)
             sidebar(s, l, peek, mut v)
         }
         v.on_input({ move e => if e.kind is .Leave { .Send(.Peek { on: false }) } else { .Pass } })

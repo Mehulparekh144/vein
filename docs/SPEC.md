@@ -52,6 +52,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 34 | Plugins | "Add Plugin…" takes a folder with an extension of your own, after the same question. It works in the profile on the screen. The settings turn it on or off and remove it. The private space has none. |
 | 35 | Cards of plugins | A plugin can show one card at the bottom of the sidebar: a picture, two lines of text, a place line, a volume and buttons. The card goes with the page or the plugin that shows it. `PLUGINS.md` tells how. |
 | 36 | Media Player | A plugin of Vein. When a page plays media with sound, a card shows its picture, name and artist, with previous, play, next, the place and the volume. A page without its own previous and next moves 10 seconds. The newest sound is on top. The card stays for 5 minutes after a pause. A click on the name shows the tab. The settings turn it off. |
+| 37 | Colors | Settings → Colors: a wheel, the transparency of the glass and grain, for each space. "Reset" gives the look of a new space. |
 
 ## 3. Binds file
 

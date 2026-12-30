@@ -15,7 +15,7 @@ pub fn start(s: App, l: Look, mut v: ui.View<Msg>) {
             } else {
                 // The logo in the color of the space. The file is white with a clear background.
                 let i = s.b.space_ix(s.b.space) ?? 0
-                let tile = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(hues()[s.b.spaces[i].hue % HUES].dot(0), 1.0)), radius: 20.0, squircle: true, shadow_blur: 18.0, shadow_dy: 6.0, shadow_alpha: if l.dark { 0.4 } else { 0.18 } })
+                let tile = v.style(ui.Style { bg: .Some(Look.of(0, s.b.spaces[i].hue).accent), radius: 20.0, squircle: true, shadow_blur: 18.0, shadow_dy: 6.0, shadow_alpha: if l.dark { 0.4 } else { 0.18 } })
                 v.col("logo", ui.Box { w: .Fixed { pt: 80.0 }, h: .Fixed { pt: 80.0 }, align: .Center, justify: .Center, style: tile }) { mut v =>
                     if !s.mark.is_none() { v.image("mark", ui.Size { w: 60.0, h: 60.0 }, s.mark); v.decorative() }
                 }

@@ -1,0 +1,154 @@
+/// The look of a space: a wheel for the color, how clear the glass is, and grain.
+namespace vein
+
+/// One change of the look. `Plain` = the look of a new space, in the first color that Vein has.
+@derive(Copy)
+pub enum Tone { Hue { hue: u64 }, Clear { part: f32 }, Grain { part: f32 }, Plain }
+
+pub fn App.tone(mut s: App, to: Tone, end: bool) {
+    let .Some(i) = s.b.space_ix(s.b.space) else { return }
+    s.pulls = !end
+    match to {
+        .Hue { hue } => s.b.spaces[i].hue = hue
+        .Clear { part } => s.b.spaces[i].clear = .Some(std.f32.round(part * CLEAREST.to_f32()).to_u64())
+        .Grain { part } => s.b.spaces[i].grain = std.f32.round(part * 100.0).to_u64()
+        .Plain => { if s.b.spaces[i].hue >= OWN { s.b.spaces[i].hue = if s.b.spaces[i].private { HUES - 1 } else { 0 } }; s.b.spaces[i].clear = .None; s.b.spaces[i].grain = 0 }
+    }
+}
+
+// ---- Pictures. They load only when somebody sees them.
+
+pub fn App.wants_grain(s: App) -> bool { s.grain.is_none() && s.grainy() > 0 }
+pub fn App.wants_wheel(s: App) -> bool { s.set == .Some(Pane.Colors) && s.discs[(s.bits & 1).to_u64()].is_none() }
+pub fn App.load_look(mut s: App, mut w: ui.Window) needs { ui.WindowHost } {
+    if s.wants_grain() { s.grain = w.upload_image(noise(), GRAIN_PX, GRAIN_PX) }
+    if s.wants_wheel() { s.discs[(s.bits & 1).to_u64()] = w.upload_image(disc(s.bits & 1 != 0), WHEEL_PX, WHEEL_PX) }
+}
+
+pub const GRAIN_PX: u64 = 512
+/// The picture has two pixels for a point, so the grain is as fine as the screen.
+priv const TILE: f32 = 256.0
+
+/// Light and dark points. No place looks like another one, so nobody sees where two pictures meet.
+pub fn noise() -> Vec<u8> {
+    let px = Vec.filled<u8>(GRAIN_PX * GRAIN_PX * 4, 0)
+    let x = 2463534242u32
+    for i in 0..px.len() / 4 {
+        x = x ^ (x << 13); x = x ^ (x >> 17); x = x ^ (x << 5)
+        let light = x & 1 != 0
+        for k in 0..3 { px[i * 4 + k] = if light { 255 } else { 0 } }
+        px[i * 4 + 3] = ((x >> 8) % (if light { 14 } else { 60 })).to_u8()
+    }
+    move px
+}
+
+pub fn App.grainy(s: App) -> u64 { if s.b.space_ix(s.b.space) is .Some(i) { std.num.min(s.b.spaces[i].grain, 100) } else { 0 } }
+
+/// The grain on the glass. The page and the text are above it.
+pub fn grain(s: App, w: f32, mut v: ui.View<Msg>) {
+    let n = s.grainy()
+    if n == 0 || s.grain.is_none() { return }
+    let st = v.style(ui.Style { opacity: n.to_f32() / 100.0 })
+    let h = v.vp().h
+    v.col("grain", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        for y in 0..std.f32.ceil(h / TILE).to_u64() {
+            v.row_ix(y, ui.Box { w: .Fill, h: .Fixed { pt: TILE } }) { mut v => for x in 0..std.f32.ceil(w / TILE).to_u64() { v.image_styled("t$x", ui.Size { w: TILE, h: TILE }, s.grain, st) } }
+        }
+    }
+    v.decorative()
+}
+
+// ---- The part of the settings
+
+pub const WHEEL_PX: u64 = 160
+priv const WHEEL: f32 = 160.0
+priv const EDGE_AT: f32 = WHEEL / 2.0 - 8.0
+priv const KNOB: f32 = 22.0
+
+pub fn color_pane(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
+    let .Some(i) = s.b.space_ix(s.b.space) else { return }
+    let hue = s.b.spaces[i].hue
+    let soft = v.style(ui.Style { fade_enter: true })
+    v.col("colors", ui.Box { w: .Fill, h: .Hug, gap: 24.0, style: soft, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
+        heading(mut v, l, "h", s.b.spaces[i].name, "Each space has its own colors.")
+        v.row("pick", ui.Box { w: .Fill, h: .Hug, gap: 36.0, align: .Center }) { mut v =>
+            color_wheel(s, l, hue, mut v)
+            let wide = w - WHEEL - 36.0
+            v.col("more", ui.Box { w: .Fixed { pt: wide }, h: .Hug, gap: 22.0 }) { mut v =>
+                v.row("ready", ui.Box { w: .Fill, h: .Hug, justify: .SpaceBetween }) { mut v => for h in 0..HUES { swatch(l, h, h == hue, mut v) } }
+                slide(mut v, l, "clear", "Transparency", l.clear(s.b.spaces[i].clear).to_f32() / CLEAREST.to_f32(), wide, { part, end => .Tone { to: .Clear { part }, end } })
+                slide(mut v, l, "grain", "Grain", s.grainy().to_f32() / 100.0, wide, { part, end => .Tone { to: .Grain { part }, end } })
+            }
+        }
+        if l.solid {
+            let t = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
+            v.text("solid", "macOS reduces transparency now, so the glass is off.", t)
+        }
+    }
+}
+
+priv fn slide(mut v: ui.View<Msg>, l: Look, key: str, name: str, value: f32, w: f32, send: (f32, bool) -> Msg) {
+    // It starts where the first color starts.
+    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 4.0, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+        let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(BODY)) })
+        v.text("t", name, t)
+        track(mut v, l, "part", name, value, w - 8.0, l.accent, send, true)
+    }
+}
+
+/// One of the colors of Vein.
+priv fn swatch(l: Look, h: u64, on: bool, mut v: ui.View<Msg>) {
+    let list = hues()
+    let c = ui.Color.from_rgb(list[h].dot(if l.dark { 1 } else { 0 }), 1.0)
+    let ring = v.style(ui.Style { bg: .Some(ui.Color.clear()), border_w: 2.0, border: .Some(if on { c } else { ui.Color.clear() }), radius: 14.0, animate: true })
+    v.col("c$h", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: ring }) { mut v =>
+        v.on_click(.Tone { to: .Hue { hue: h }, end: true })
+        v.describe_radio(on)
+        v.describe_click_label(list[h].name)
+        let st = v.style(ui.Style { bg: .Some(c), radius: 10.0 })
+        v.rect("dot", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, style: st })
+    }
+}
+
+/// The place on the wheel at `x`, `y` from its middle, as a color of the user.
+pub fn at_wheel(x: f32, y: f32) -> u64 {
+    let angle = std.f32.round(std.f32.rem_euclid(std.f32.atan2(y, x) * 360.0 / std.f32.TAU, 360.0)).to_u64() % 360
+    own_hue(angle, std.f32.round(std.num.min(std.f32.hypot(x, y) / EDGE_AT, 1.0) * 100.0).to_u64())
+}
+
+priv fn byte(c: f32) -> u8 { std.f32.round((if c <= 0.0031308 { c * 12.92 } else { 1.055 * std.f32.pow(c, 1.0 / 2.4) - 0.055 }) * 255.0).to_u8() }
+
+/// All colors with the lightness of this look, one pixel for a point. The angle is the color, and the way from the middle is its strength.
+pub fn disc(dark: bool) -> Vec<u8> {
+    let px = Vec.filled<u8>(WHEEL_PX * WHEEL_PX * 4, 0)
+    for i in 0..WHEEL_PX * WHEEL_PX {
+        let (x, y) = ((i % WHEEL_PX).to_f32() + 0.5 - WHEEL / 2.0, (i / WHEEL_PX).to_f32() + 0.5 - WHEEL / 2.0)
+        if std.f32.hypot(x, y) > EDGE_AT + 0.5 { continue }
+        let c = Look.of(if dark { 5 } else { 4 }, at_wheel(x, y)).accent
+        px[i * 4] = byte(c.r); px[i * 4 + 1] = byte(c.g); px[i * 4 + 2] = byte(c.b); px[i * 4 + 3] = 255
+    }
+    move px
+}
+
+priv fn color_wheel(s: App, l: Look, hue: u64, mut v: ui.View<Msg>) {
+    let (angle, strength) = on_wheel(hue)
+    let turn = angle * std.f32.TAU / 360.0
+    let (x, y) = (std.f32.cos(turn) * strength * EDGE_AT, std.f32.sin(turn) * strength * EDGE_AT)
+    // The point glides to a color of Vein. It stays below the hand while the user moves it.
+    let (gx, gy) = (v.spring("x", x, motion.LEAD), v.spring("y", y, motion.LEAD))
+    if !s.pulls { x = gx; y = gy }
+    v.stack("wheel", ui.Box { w: .Fixed { pt: WHEEL }, h: .Fixed { pt: WHEEL } }) { mut v =>
+        v.on_drag({ ev => .Some(.Tone { to: .Hue { hue: at_wheel(ev.x - ev.rect.x - WHEEL / 2.0, ev.y - ev.rect.y - WHEEL / 2.0) }, end: ev.kind is .End | .Cancel }) })
+        v.describe_click_label("Color wheel")
+        let picture = s.discs[(s.bits & 1).to_u64()]
+        if !picture.is_none() { v.image("disc", ui.Size { w: WHEEL, h: WHEEL }, picture); v.decorative() }
+        // It covers the edge of the picture.
+        v.canvas("ring", ui.Size { w: WHEEL, h: WHEEL }) { mut c, _ => c.arc(ui.canvas.Pt.new(WHEEL / 2.0, WHEEL / 2.0), EDGE_AT, 0.0, std.f32.TAU, ui.canvas.StrokeStyle { width: 2.0, ink: l.panel_in(l.full(), 0.25).with_alpha(1.0) }) }
+        v.decorative()
+        v.col("at", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: WHEEL / 2.0 + x - KNOB / 2.0, top: WHEEL / 2.0 + y - KNOB / 2.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            let st = v.style(ui.Style { bg: .Some(l.accent), border_w: 3.0, border: .Some(ui.Color.from_rgb(0xFFFFFF, 1.0)), radius: KNOB / 2.0, shadow_blur: 6.0, shadow_dy: 1.0, shadow_alpha: 0.35 })
+            v.rect("knob", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, style: st })
+        }
+        v.decorative()
+    }
+}
