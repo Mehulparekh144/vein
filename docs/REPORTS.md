@@ -6,29 +6,29 @@ Vein does not have a key of GitHub, because everybody can read what is in an app
 
 ## Where a report goes
 
-`reports/worker.mjs` runs on Cloudflare Workers. It takes the text of the person, the log and one picture. It makes an issue in the private repository `vein-reports`.
+`reports/worker.mjs` runs on Cloudflare Workers. It takes the text of the person, the log and one picture. It makes an issue in this repository, and everybody can read it. Vein says that before Send.
 
-- **Private**, because a log or a picture can show things that a person did not see before Send. Make an issue in this repository yourself when a problem is real.
-- The app "Vein Reports" on GitHub makes the issues. It can write only in `vein-reports`. So a stolen key cannot change Vein.
+- The app "Vein Reports" on GitHub makes the issues, and it has only the right for issues. **Do not give it "Contents":** with that right, a stolen key can publish a release of Vein.
+- So the pictures are not in GitHub. The server keeps them for 90 days, and the issue has a link.
 - The text of a person is in a code block. It cannot name people, load pictures or make links.
-- Limits: 3 reports in 60 seconds from one address, 20 from all, and 1.5 MB for one report. Cloudflare counts them for each of its locations, so the real numbers can be higher.
+- Limits: 3 reports in 60 seconds from one address, 5 from all, and 1.5 MB for one report. Cloudflare counts them for each of its locations, so the real numbers can be higher.
 - The server writes down only its errors, without the report and without the address of the person.
 
 ## Set it up
 
 Only the owner can do this. It takes one key and two accounts: GitHub and Cloudflare (the free plan is enough).
 
-1. Make the repository:
+1. [Make the app on GitHub](https://github.com/settings/apps/new?name=Vein+Reports&url=https://github.com/Mehulparekh144/vein&public=false&webhook_active=false&issues=write). The form is filled in. Click "Create GitHub App".
+2. Write the "App ID" of that page in `reports/wrangler.jsonc`.
+3. On the same page, click "Generate a private key". The browser downloads a `.pem` file.
+4. Click "Install App", then "Only select repositories", then `vein`.
+5. Make the place for the pictures, and write its id in `reports/wrangler.jsonc`. Wrangler asks one time for the Cloudflare account:
 
    ```bash
-   gh repo create Mehulparekh144/vein-reports --private --add-readme
+   cd reports && npx wrangler@4 kv namespace create PICTURES
    ```
 
-2. [Make the app on GitHub](https://github.com/settings/apps/new?name=Vein+Reports&url=https://github.com/Mehulparekh144/vein&public=false&webhook_active=false&issues=write&contents=write). The form is filled in. Click "Create GitHub App".
-3. Write the "App ID" of that page in `reports/wrangler.jsonc`.
-4. On the same page, click "Generate a private key". The browser downloads a `.pem` file.
-5. Click "Install App", then "Only select repositories", then `vein-reports`.
-6. Start the server. Wrangler asks one time for the Cloudflare account:
+6. Start the server:
 
    ```bash
    cd reports && npx wrangler@4 deploy
