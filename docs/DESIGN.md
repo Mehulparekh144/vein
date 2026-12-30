@@ -11,7 +11,7 @@ colors:
   graphite: { dark: "#A0A5AC", light: "#6D727A" }
 typography:
   field: { family: "SF Pro", size: 19, weight: regular }
-  space: { family: "SF Pro", size: 20, weight: bold }
+  space: { family: "SF Pro", size: 16, weight: bold }
   title: { family: "SF Pro", size: 17, weight: semibold }
   body: { family: "SF Pro", size: 13, weight: medium }
   small: { family: "SF Pro", size: 11, weight: medium }

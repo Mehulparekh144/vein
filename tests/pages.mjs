@@ -771,8 +771,9 @@ try {
     assert.deepEqual(session().spaces.map((s) => s.name), ["Home"]);
     assert.ok(!session().tabs.some((t) => t.url.endsWith("/words")), "a private tab is in the session");
     assert.ok(!readdirSync(home, { recursive: true }).some((f) => f.includes("hush")), "a private site has a file");
+    const left = spawnSync("grep", ["-raoE", ".{0,60}hush.{0,40}", home], { encoding: "latin1", env: { LC_ALL: "C" } });
     // grep gives 1 when no file has the text.
-    assert.equal(spawnSync("grep", ["-rqa", "hush", home]).status, 1, "the private space left something on the disk");
+    assert.equal(left.status, 1, `the private space left something on the disk: ${left.stdout.slice(0, 2000)}`);
   }
   assert.doesNotMatch(err, /did not close|vein helper/);
   assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus");
