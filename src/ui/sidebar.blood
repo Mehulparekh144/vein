@@ -1,4 +1,4 @@
-/// The sidebar: navigation, the space and its dots, address, pinned tabs, groups and tabs.
+/// The sidebar: navigation, address, pinned tabs, groups and tabs, and the space with its dots at the bottom.
 namespace vein
 
 pub const ROW: f32 = 34.0
@@ -10,8 +10,13 @@ pub const PIN_W: f32 = 36.0
 pub const PIN_GAP: f32 = (IN - 6.0 * PIN_W) / 5.0
 pub const PIN_H: f32 = 36.0
 pub const PIN_STEP: f32 = 42.0
-/// The height of the navigation, the name of the space, the address and the space below it.
-priv const TOP: f32 = 50.0 + 36.0 + 28.0 + 8.0
+/// The height of the navigation and of the address, where a menu of the address opens, and where the tabs start.
+priv const NAV: f32 = 50.0
+priv const ADDRESS: f32 = 34.0
+pub const BELOW: f32 = NAV + ADDRESS + 4.0
+priv const TOP: f32 = NAV + ADDRESS + 10.0
+/// The height of the row with the name of the space.
+priv const HEAD: f32 = 36.0
 /// How far a new space comes from.
 priv const SHIFT: f32 = 28.0
 
@@ -34,7 +39,7 @@ pub fn App.follow(mut s: App) {
     let rows = s.b.list()
     let pins = (s.b.pins().len() + PINS - 1) / PINS
     let line = !s.problem.is_empty() || !s.binds.errors.is_empty() || !s.newer.is_empty()
-    let room = s.list.tall - TOP - 8.0 - pins.to_f32() * PIN_STEP - (if line { 40.0 } else { 0.0 }) - (if s.has_footer() { 36.0 } else { 0.0 }) - s.cards_tall()
+    let room = s.list.tall - TOP - HEAD - 8.0 - pins.to_f32() * PIN_STEP - (if line { 40.0 } else { 0.0 }) - s.cards_tall()
     let was = s.list.y
     let tab = s.b.active() ?? 0
     // A row in the hand stays below the hand.
@@ -76,7 +81,6 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
                 if x.id == s.b.space { way = 1.0 - here }
             }
             if ix < v.spring("ix", ix, motion.GLIDE) { way = -way }
-            head(s, l, way, mut v)
             address(s, l, mut v)
             space(s, l, way, mut v)
             cards(s, l, mut v)
@@ -94,12 +98,12 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
                     v.text_box("t", fit(mut v, first, font(11.0), (IN - 45.0) * 1.8), .Fill, .Hug, st)
                 }
             }
-            if s.has_footer() { footer(s, l, mut v) }
+            head(s, l, way, mut v)
         }
     }
 }
 
-/// The name of the space, and one dot for each space. The dot of this one is its icon. The mouse on a dot shows the name of that space.
+/// The name of the space and of its profile, the downloads, and one dot for each space. The dot of this one is its icon. The mouse on a dot shows the name of that space.
 priv fn head(s: App, l: Look, way: f32, mut v: ui.View<Msg>) {
     let n = s.b.spaces.len()
     // Only the dot with the icon keeps its width when there are many.
@@ -111,16 +115,23 @@ priv fn head(s: App, l: Look, way: f32, mut v: ui.View<Msg>) {
     // The first name fades in. From dot to dot the name changes at once.
     let peek = v.spring("peek", if show == at { 0.0 } else { 1.0 }, motion.LEAD)
     let seen = 0.3 + 0.7 * (if show == at { 1.0 - peek } else { peek })
-    v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, align: .Center, pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-        let room = IN - 8.0 - (n.to_f32() - 1.0) * w - 20.0 - 28.0
-        let f = bold(if v.measure_text(s.b.spaces[show].name, bold(20.0)) > room - 6.0 { 16.0 } else { 20.0 })
+    v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: HEAD }, align: .Center, pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        let files = !s.live.downloads.is_empty()
+        let room = IN - 8.0 - (n.to_f32() - 1.0) * w - 20.0 - 28.0 - (if files { 28.0 } else { 0.0 })
+        let profile = s.b.spaces[show].profile
         v.row("name", ui.Box { w: .Fixed { pt: room }, h: .Fill }) { mut v => v.row("shift", ui.Box { w: .Fixed { pt: room + SHIFT * way }, h: .Fill, align: .Center, justify: .End }) { mut v =>
-            let st = v.style(ui.Style { font: f, color: .Some(l.ink(if show == at { MAIN } else { DIM })), opacity: seen * (1.0 - way * way) })
-            v.text_box("t", fit(mut v, s.b.spaces[show].name, f, room - 6.0), .Fixed { pt: room }, .Hug, st)
+            let st = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if show == at { BODY } else { DIM })), opacity: seen * (1.0 - way * way) })
+            v.col("lines", ui.Box { w: .Fixed { pt: room }, h: .Hug }) { mut v =>
+                v.text_box("t", fit(mut v, s.b.spaces[show].name, font(13.0), room - 6.0), .Fixed { pt: room }, .Hug, st)
+                if profile == 0 { return }
+                let small = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)), opacity: seen * (1.0 - way * way) })
+                v.text_box("profile", fit(mut v, s.b.profile_name(profile), font(11.0), room - 6.0), .Fixed { pt: room }, .Hug, small)
+            }
         } }
         more(mut v, .Space { id: s.b.space })
+        if files { shelf_button(s, l, mut v) }
         for i in 0..n { dot(s, i, w, mut v) }
-        // Quieter than the buttons above, because the dots are the main thing here.
+        // Quieter than the other buttons, because the dots are the main thing here.
         let st = v.style(ui.Style { hover_bg: .Some(l.fill(0.09)), pressed_bg: .Some(l.fill(0.16)), radius: 8.0, squircle: true })
         v.col("add", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
             v.on_click(.Do { action: .NewSpace })
@@ -181,7 +192,7 @@ priv fn navigation(s: App, l: Look, mut v: ui.View<Msg>) {
     let (back, forward) = if s.live.page_ix(id) is .Some(i) { (s.live.pages[i].back, s.live.pages[i].forward) } else { (false, false) }
     let busy = s.busy.contains(id)
     // The window buttons are on the left.
-    v.row("nav", ui.Box { w: .Fill, h: .Fixed { pt: 50.0 }, gap: 2.0, align: .Center, justify: .End }) { mut v =>
+    v.row("nav", ui.Box { w: .Fill, h: .Fixed { pt: NAV }, gap: 2.0, align: .Center, justify: .End }) { mut v =>
         icon_button(mut v, l, "hide", "sidebar.left", "Hide the sidebar", true, .Do { action: .ToggleSidebar })
         icon_button(mut v, l, "back", "chevron.left", "Back", back, .Do { action: .Back })
         icon_button(mut v, l, "forward", "chevron.right", "Forward", forward, .Do { action: .Forward })
@@ -202,19 +213,20 @@ priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {
     let n = if s.live.page_ix(s.b.active() ?? 0) is .Some(p) { s.live.pages[p].blocked } else { 0 }
     let proven: Option<bool> = if s.live.page_ix(s.b.active() ?? 0) is .Some(p) { s.live.pages[p].proven } else { .None }
     let risk = at_risk(url, proven)
-    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.07)), pressed_bg: .Some(l.fill(0.12)), radius: 9.0, squircle: true })
-    v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: 28.0 }, gap: 2.0, align: .Center, style: st, pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+    let st = v.style(ui.Style { bg: .Some(l.fill(FIELD_FILL)), hover_bg: .Some(l.fill(FIELD_OVER)), pressed_bg: .Some(l.fill(0.16)), border_w: 1.0, border: .Some(l.fill(0.1)), radius: 10.0, squircle: true })
+    v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: ADDRESS }, gap: 2.0, align: .Center, style: st, pad: ui.Insets { left: 8.0, top: 0.0, right: 3.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Do { action: .EditAddress })
         // Only a page that is not secure has a sign.
         if risk {
             symbol(mut v, "lock", "lock.slash.fill", 16.0, 12.0, l.warn())
             v.describe_click_label("${site(url)}, not secure")
         }
+        if url.is_empty() { symbol(mut v, "find", "magnifyingglass", 18.0, 12.5, l.ink(DIM)) }
         let more = !s.b.own_extensions().is_empty()
         // The name of the site comes first. The number waits for the mouse when a long name needs its place.
         let count = if off { "" } else if n > 99 { "99+" } else { "$n" }
         let guard = 31.0 + v.measure_text(count, font(11.0))
-        let room = IN - 14.0 - (if risk { 18.0 } else { 0.0 }) - (if more { 30.0 } else { 0.0 })
+        let room = IN - 17.0 - (if risk { 18.0 } else { 0.0 }) - (if more { 30.0 } else { 0.0 })
         let long = v.measure_text(site(url), font(13.0))
         let shows = off || n > 0 && (over || long <= room - guard)
         let f = font(if long > room { 12.0 } else { 13.0 })
@@ -396,18 +408,4 @@ priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
         }
     }
     more(mut v, .Group { id })
-}
-
-/// The footer is there only when it has something to say.
-priv fn App.has_footer(s: App) -> bool { !s.live.downloads.is_empty() || s.b.profile(s.b.space) != 0 }
-
-priv fn footer(s: App, l: Look, mut v: ui.View<Msg>) {
-    v.row("foot", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center }) { mut v =>
-        if !s.live.downloads.is_empty() { shelf_button(s, l, mut v) }
-        if s.b.profile(s.b.space) != 0 {
-            let st = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)) })
-            symbol(mut v, "p", "person.crop.circle", 28.0, 12.0, l.ink(DIM))
-            v.text_box("profile", fit(mut v, s.b.profile_name(s.b.profile(s.b.space)), font(11.0), IN - 80.0), .Fill, .Hug, st)
-        }
-    }
 }

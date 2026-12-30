@@ -9,7 +9,7 @@ pub enum Choice {
     None, NewSpace, NewPrivate, Rename { of: Of }
     Put { tab: u64, place: Place }, NewGroup { tab: u64 }, Send { tab: u64, space: u64 }, Copy { tab: u64 }, Double { tab: u64 }, Mute { tab: u64 }, Install { tab: u64 }, Close { tabs: Vec<u64> }, Split { tab: u64 }
     Fill { group: u64 }, Ungroup { group: u64 }
-    Tint { group: u64, hue: Option<u64> }, Hue { space: u64, hue: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
+    Tint { group: u64, hue: Option<u64> }, Hue { space: u64, hue: u64 }, Colors { space: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
     Profile { space: u64, profile: u64 }, NewProfile { space: u64 }, DeleteProfile { profile: u64 }
     Pop { ix: u64 }, Options { ix: u64 }, Power { ix: u64 }, Uninstall { ix: u64 }, GetExtensions, Blocker
 }
@@ -87,6 +87,8 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
                 let on = if s.b.spaces[i].hue == h { "c" } else { "" }
                 out.push((">${all[h].name}\tcircle.fill\t$on\t${all[h].dot(s.bits)}", .Hue { space: id, hue: h }))
             }
+            out.push((">-", .None))
+            out.push((">Custom…\tpaintpalette\t${if s.b.spaces[i].hue >= OWN { "c" } else { "" }}", .Colors { space: id }))
             out.push(("Icon\tsquare.grid.2x2", .None))
             for x in space_icons() { out.push((">${x.0}\t${x.1}\t${if s.b.spaces[i].icon == x.1 { "c" } else { "" }}", .Icon { space: id, name: x.1.clone() })) }
             if !s.b.spaces[i].private {
@@ -143,7 +145,7 @@ pub fn App.open_menu(mut s: App, of: Of) needs { Web } {
     s.menu = []
     for (row, choice) in move s.lines(of) { rows.push(move row); s.menu.push(move choice) }
     // The menu of a button is below it, the others are at the mouse.
-    let (x, y): (f32, f32) = if of is .Extensions { (SIDE_W - 40.0, 118.0) } else { (-1.0, -1.0) }
+    let (x, y): (f32, f32) = if of is .Extensions { (SIDE_W - 43.0, BELOW) } else { (-1.0, -1.0) }
     Web.menu(1, std.text.join(rows, "\n"), x, y)
 }
 
@@ -182,6 +184,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .Ungroup { group } => s.b.ungroup(group)
         .Tint { group, hue } => if s.b.group_ix(group) is .Some(i) { s.b.groups[i].hue = hue }
         .Hue { space, hue } => if s.b.space_ix(space) is .Some(i) { s.b.spaces[i].hue = hue }
+        .Colors { space } => { s.b.space = space; s.sync(); s.open_settings(.Some(.Colors)) }
         .Icon { space, name } => if s.b.space_ix(space) is .Some(i) { s.b.spaces[i].icon = name.clone() }
         .DeleteSpace { space } => s.delete_space(space)
         .Profile { space, profile } => s.use_profile(space, profile)
@@ -189,7 +192,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .Pop { ix: at } => {
             if !s.b.own_extensions().contains(at) { return }
             if s.b.extensions[at].popup.is_empty() { Web.clicked(s.b.extensions[at].profile, s.b.extensions[at].id); return }
-            Web.popup(s.b.extensions[at].page(s.b.extensions[at].popup), s.b.home(s.b.space), 8.0, 118.0, s.bits & 1)
+            Web.popup(s.b.extensions[at].page(s.b.extensions[at].popup), s.b.home(s.b.space), 8.0, BELOW, s.bits & 1)
             return
         }
         .GetExtensions => { s.run(.Extensions, mut c); return }

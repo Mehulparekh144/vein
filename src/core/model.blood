@@ -15,12 +15,12 @@ pub struct Tab {
 }
 
 @derive(Eq, std.Json)
-/// `hue` is a number of `hues()`. A group from an older Vein has no color.
+/// `hue` is a number of `hues()`, or a color of the user for a space, see `own_hue`. `clear` and `grain` are percent, `.None` = the transparency of Vein. A group from an older Vein has no color.
 pub struct Group { pub id: u64, pub space: u64, pub name: str, pub open: bool = true, pub hue: Option<u64> = .None }
 
 @derive(Eq, std.Json)
 /// Nothing of a private space goes to the disk. `profile` = 0 for the first profile.
-pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None, pub hue: u64 = 0, pub icon: str = "circle.fill", pub private: bool = false, pub profile: u64 = 0 }
+pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None, pub hue: u64 = 0, pub icon: str = "circle.fill", pub private: bool = false, pub profile: u64 = 0, pub clear: Option<u64> = .None, pub grain: u64 = 0 }
 
 @derive(Eq, std.Json)
 /// Its spaces have their own cookies, sign-ins, site data and history. The first profile, "Personal", is not in the list.

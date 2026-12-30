@@ -48,6 +48,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         v.rect("wash", ui.Box { w: .Fill, h: .Fill, style: wash })
         v.decorative()
         glow(s, l, mut v)
+        grain(s, v.vp().w, mut v)
         v.row("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             if open > 0.004 { sidebar(s, l, open, mut v) }
             v.col("page", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: EDGE * (1.0 - open), top: EDGE, right: EDGE, bottom: EDGE } }) { mut v =>
@@ -66,7 +67,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
                 v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v => if none { start(s, l, mut v) } }
             }
         }
-        if !s.side { edge(l, mut v) }
+        if !s.side { edge(mut v) }
         if peek < 0.004 { held(s, l, mut v) }
         if pair is .Some(_) { ring(l, from, to, mut v) }
         over_page(s, l, from, to, mut v)
@@ -128,13 +129,10 @@ priv fn glow(s: App, l: Look, mut v: ui.View<Msg>) {
     v.decorative()
 }
 
-/// The mouse at the left window edge shows the hidden sidebar. The line of the space stays there.
-priv fn edge(l: Look, mut v: ui.View<Msg>) {
-    v.row("edge", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill, justify: .Center }) { mut v =>
-        let st = v.style(ui.Style { bg: .Some(l.accent), fade_enter: true, fade_exit: true })
-        v.rect("line", ui.Box { w: .Fixed { pt: 1.5 }, h: .Fill, style: st })
-        v.decorative()
-    }
+/// The mouse at the left window edge shows the hidden sidebar.
+priv fn edge(mut v: ui.View<Msg>) {
+    v.rect("edge", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill })
+    v.decorative()
     v.on_input({ move e => if e.kind is .Move { .Send(.Peek { on: true }) } else { .Pass } })
 }
 
@@ -145,6 +143,7 @@ priv fn above(s: App, l: Look, peek: f32, mut v: ui.View<Msg>) {
         let st = v.style(ui.Style { overlay: true, bg: .Some(l.base), clip_children: true, shadow_blur: 28.0, shadow_dy: 0.0, shadow_alpha: (if l.dark { 0.5 } else { 0.24 }) * peek })
         v.stack("panel", ui.Box { w: .Fixed { pt: SIDE_W * peek }, h: .Fill, style: st }) { mut v =>
             glow(s, l, mut v)
+            grain(s, SIDE_W, mut v)
             sidebar(s, l, peek, mut v)
         }
         v.on_input({ move e => if e.kind is .Leave { .Send(.Peek { on: false }) } else { .Pass } })

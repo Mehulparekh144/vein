@@ -53,8 +53,8 @@ try {
   await shot("note");
   await send("click 500 350");
   await line(/^event 25 \d+ 0 [1-9].*Lake tour\.mp4/m);
-  // The button in the footer opens the list. The newest file is first.
-  await send("click 22 794");
+  // The button beside the dots opens the list. The newest file is first.
+  await send("click 178 794");
   await sleep(1200);
   await mouse(100, 742);
   await shot("files");

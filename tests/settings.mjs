@@ -1,6 +1,6 @@
 // Integration test of the settings, with the mouse, in the real Vein.app. Run: node tests/settings.mjs
 // SHOTS=prefix also takes pictures.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,9 +56,47 @@ try {
   await send(at(670, 402));
   await until("no sleeping tabs", () => session().awake === true);
   await shot("changed");
+  // Colors: the wheel, the two sliders, a color of Vein, and the look of a new space again.
+  const space = () => session().spaces[0];
+  /// How many colors a quiet place of the sidebar has. sips makes a file without compression from the picture.
+  const colors = async () => {
+    const png = join(home, "shot.png"), bmp = join(home, "shot.bmp");
+    await settle();
+    await send(`shot ${png}`);
+    await sleep(400);
+    execFileSync("sips", ["-c", "60", "60", "--cropOffset", "600", "60", "-s", "format", "bmp", png, "--out", bmp], { stdio: "ignore" });
+    const b = readFileSync(bmp), px = b.readUInt16LE(28) / 8, list = new Set();
+    for (let i = b.readUInt32LE(10); i + 3 <= b.length; i += px) list.add(b.readUIntLE(i, 3));
+    return list.size;
+  };
+  await send(at(90, 69));
+  await settle();
+  // Right of the middle is the angle 0. A hand outside the wheel gives the strongest color, below it 90 degrees.
+  await send("press 592 318", "drag 640 318", "drag 572 460", "release 572 460");
+  await until("own color", () => space().hue === 101090);
+  assert.equal(space().clear ?? null, null);
+  await send("press 760 323", "drag 900 323", "drag 1100 323", "release 1100 323");
+  await until("most transparent", () => space().clear === 65);
+  const plain = await colors();
+  await send("press 760 382", "drag 1100 382", "release 1100 382");
+  await until("grain", () => space().grain === 100);
+  const grainy = await colors();
+  assert.ok(grainy > plain * 3 && grainy > 30, `the grain does not show: ${plain} and ${grainy} colors`);
+  await shot("colors");
+  await send("click 739 259");
+  await until("a color of Vein", () => space().hue === 1);
+  await send("click 907 151");
+  await until("reset", () => space().hue === 1 && space().grain === 0 && (space().clear ?? null) === null);
+  // The menu of the space opens this part too.
+  await send("key escape");
+  await settle();
+  await send("choose Color/Custom…", "rclick 60 794");
+  await settle();
+  await send("press 760 382", "drag 830 382", "release 830 382");
+  await until("grain from the menu", () => space().grain > 20 && space().grain < 80);
   // Quick words: add one, change it, delete one.
   const file = () => readFileSync(binds, "utf8");
-  await send(at(90, 69));
+  await send(at(90, 105));
   await settle();
   await send(at(250, 546), "text so", at(400, 546), "text stackoverflow.com/search?q={q}");
   await shot("words");
@@ -72,7 +110,7 @@ try {
   await send("move 900 233", at(676, 114));
   await until("delete", () => /^gh off$/m.test(file()));
   // Shortcuts: record one, take one from another command, remove one.
-  await send(at(90, 105));
+  await send(at(90, 141));
   await settle();
   await send(at(674, 114));
   await shot("record");

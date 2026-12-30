@@ -51,7 +51,7 @@ tools/update.sh
 | | |
 |---|---|
 | **Tabs** | Vertical, in groups with a name and a color. Pinned tabs become icons. `ctrl` `tab` goes through the last tabs. |
-| **Spaces** | A separate sidebar with its own color and icon. With a profile, it has its own cookies, sign-ins and history. |
+| **Spaces** | A separate sidebar with its own icon and color. A wheel gives any color, and you set the transparency and the grain. With a profile, it has its own cookies, sign-ins and history. |
 | **Command bar** | Tabs, history, addresses, searches, actions and your own words. |
 | **Split view** | Two pages side by side. Drag a tab to a half of the page. |
 | **Sound** | Small bars show which tab plays. One click mutes it. |
