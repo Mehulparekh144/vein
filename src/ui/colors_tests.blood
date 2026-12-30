@@ -1,0 +1,38 @@
+namespace vein
+
+priv fn near(a: ui.Color, b: ui.Color) -> bool { std.f32.abs(a.r - b.r) < 0.04 && std.f32.abs(a.g - b.g) < 0.04 && std.f32.abs(a.b - b.b) < 0.04 }
+
+test "a color of the user is one number, and the wheel gives it back" {
+    let hue = own_hue(245, 50)
+    assert hue >= OWN
+    let (angle, strength) = on_wheel(hue)
+    assert angle == 245.0 && strength == 0.5
+    // Right of the middle is the angle 0, below it is 90. Outside the wheel the color is as strong as it can be.
+    assert at_wheel(500.0, 0.0) == own_hue(0, 100)
+    assert at_wheel(0.0, 500.0) == own_hue(90, 100)
+    assert at_wheel(0.0, 0.0) == own_hue(0, 0)
+}
+
+test "the place of a color of Vein on the wheel gives nearly the same color" {
+    for bits in [4u32, 5u32] {
+        for h in 0..HUES {
+            let (angle, strength) = on_wheel(h)
+            let (a, b) = (Look.of(bits, h), Look.of(bits, own_hue(angle.to_u64(), std.f32.round(strength * 100.0).to_u64())))
+            assert near(a.accent, b.accent)
+            assert near(a.base, b.base)
+        }
+    }
+}
+
+test "the settings change only the space on the screen" {
+    let s = App { b: Browser.new(), past: [], binds: Binds.load(""), paths: Paths.of_home("/nowhere"), busy: Set.new<u64>(), icons: Map.new<str, Icon>(), live: Live.new() }
+    s.tone(.Hue { hue: own_hue(100, 80) }, false)
+    s.tone(.Clear { part: 1.0 }, false)
+    s.tone(.Grain { part: 0.4 }, true)
+    let i = s.b.space_ix(s.b.space) ?? 99
+    assert s.b.spaces[i].hue == own_hue(100, 80) && s.b.spaces[i].clear == .Some(CLEAREST) && s.b.spaces[i].grain == 40
+    assert !s.pulls && s.look().wash.a > 0.34 && s.look().wash.a < 0.36
+    s.tone(.Plain, true)
+    assert s.b.spaces[i].hue < HUES && s.b.spaces[i].clear is .None && s.b.spaces[i].grain == 0
+    assert s.look().wash.a > 0.6
+}

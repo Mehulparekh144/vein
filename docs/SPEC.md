@@ -24,7 +24,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 6 | Find and zoom | `cmd+f`, next, previous, count. `cmd+plus`, `cmd+minus`, `cmd+0`. |
 | 7 | Menus | macOS menu bar with all actions. Right-click menus for the page, tabs, groups and spaces. Each command has one name in all places. |
 | 8 | Drag | Move a tab in the list, into a group, or to the pins. |
-| 9 | Spaces | Name, color and icon for each space. The name is the title of the sidebar, with one dot for each space beside it. |
+| 9 | Spaces | Name, color and icon for each space. The name is in the last row of the sidebar, with one dot for each space beside it. |
 | 10 | Downloads | Progress, stop, open, show in Finder. |
 | 11 | Permissions | Camera, microphone, location, notifications: one question for each site, the answer stays. |
 | 12 | Sign-in and errors | A panel for HTTP sign-in. An error page with a clear reason and "Try again". |
@@ -52,6 +52,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 34 | Plugins | "Add Plugin…" takes a folder with an extension of your own, after the same question. It works in the profile on the screen. The settings turn it on or off and remove it. The private space has none. |
 | 35 | Cards of plugins | A plugin can show one card at the bottom of the sidebar: a picture, two lines of text, a place line, a volume and buttons. The card goes with the page or the plugin that shows it. `PLUGINS.md` tells how. |
 | 36 | Media Player | A plugin of Vein. When a page plays media with sound, a card shows its picture, name and artist, with previous, play, next, the place and the volume. A page without its own previous and next moves 10 seconds. The newest sound is on top. The card stays for 5 minutes after a pause. A click on the name shows the tab. The settings turn it off. |
+| 37 | Colors | Settings → Colors: a wheel, the transparency of the glass and grain, for each space. "Reset" gives the look of a new space. |
 
 ## 3. Binds file
 
