@@ -173,10 +173,10 @@ static void CEF_CALLBACK on_arguments(cef_app_t *s, const cef_string_t *process,
     all = utf16(@"262144000");
     value = cstr(all);
     line->append_switch_with_value(line, &name, &value);
-    // The helper is a part of Vein, so each start takes it from the app.
+    // The helper and the Media Player are parts of Vein, so each start takes them from the app.
     d = utf16(@"load-extension");
     name = cstr(d);
-    all = utf16(helper_dir());
+    all = utf16([helper_dir() stringByAppendingFormat:@",%@/player", NSBundle.mainBundle.resourcePath]);
     value = cstr(all);
     line->append_switch_with_value(line, &name, &value);
     REL(line);

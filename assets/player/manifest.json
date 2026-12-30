@@ -1,0 +1,5 @@
+{ "manifest_version": 3, "name": "Media Player", "version": "1", "description": "Shows what plays in a card at the bottom of the sidebar",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwWK/376DXQDLAchtzBUQln5k+CaH91RitAUKrchzI69leAw1Oz/2poYN6D0ED0rJpxoEp0RXcsnCOqCkaV1JGutHSdln+0RX/Phe4NCrIaQZ8dDnSSZAamjlltCssdypAL6hpTGvxKp0E2ns5ZfxUgjHvZQfyFSy0MgPqOy2Euswa7Fc1stkesDs9uI5GhbWsVRRCOn03CpR5RJIQORcY/Rc8IvxbWGnHD0e/froMY2i/N1efwmt01UUxfvL43Ohd4oekbxqD5xazJaWiwtOCT5WnAogYkNIaA8CtetcsUOrLnkRZlZjZwuRseITKNjXvCaIj1vumaAx/pdzq9QfEwIDAQAB",
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "all_frames": true, "run_at": "document_start", "world": "MAIN", "js": ["page.js"] },
+    { "matches": ["http://*/*", "https://*/*"], "all_frames": true, "run_at": "document_start", "js": ["card.js"] }] }

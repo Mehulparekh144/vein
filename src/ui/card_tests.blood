@@ -23,6 +23,16 @@ test "only a plugin that is on has a card" {
     assert s.cards_tall() == 0.0 && s.cards[0].face.title == "A"
 }
 
+test "the Media Player shows in each profile, and the setting hides it" {
+    let s = app()
+    s.news(7, "{\"id\":\"$PLAYER\",\"n\":1,\"face\":{\"title\":\"Song\"}}")
+    assert s.cards_tall() == 64.0
+    s.b.player = false
+    assert s.cards_tall() == 0.0
+    s.b.player = true
+    assert s.cards_tall() == 64.0
+}
+
 test "the newest card of a plugin shows, from each profile" {
     let s = app()
     let work = s.b.extensions[1].profile

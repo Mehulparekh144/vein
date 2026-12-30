@@ -56,6 +56,8 @@ pub struct Browser {
     pub splits: Vec<Split> = []
     pub profiles: Vec<Profile> = []
     pub extensions: Vec<Extension> = []
+    /// The Media Player shows its card.
+    pub player: bool = true
     /// Profiles that the user deleted. Their files go away after Chromium closed them.
     pub gone: Vec<u64> = []
     /// 0 = as macOS, 1 = light, 2 = dark.

@@ -23,18 +23,27 @@ priv struct Press { n: u64, id: str, value: Option<f32> }
 /// The width and the height of a picture in pixels. `assets/helper/page.js` has the same number.
 pub const ART: u64 = 72
 priv const WIDE: f32 = IN - 20.0
+/// The id of the plugin in `assets/player`. It is in each profile, so `Browser.player` turns it on or off for all.
+/// shortcut: off only hides the card, its small scripts still run in each page. Load the plugin only when it is on, if that costs time.
+const PLAYER: str = "nhbogfccnnfibkcdjkedjfkokdempgfd"
 
 pub fn Card.tall(c: Card) -> f32 { 56.0 + (if c.face.progress is .Some(_) { 18.0 } else { 0.0 }) + (if c.face.buttons.is_empty() && c.face.volume is .None { 0.0 } else { 30.0 }) }
 
 /// The plugins that can have a card, each one time.
 priv fn Browser.plugins(b: Browser) -> Vec<str> {
-    let out: Vec<str> = []
+    let out: Vec<str> = [PLAYER]
     for e in b.extensions { if e.plugin && !out.contains(e.id) { out.push(e.id.clone()) } }
     move out
 }
 
 /// Only a plugin has a card, because the user trusts what the sidebar says.
-priv fn Browser.may_show(b: Browser, home: u64, id: str) -> bool { b.extensions.any({ e => e.plugin && !e.off && e.id == id && e.profile == home }) }
+priv fn Browser.may_show(b: Browser, home: u64, id: str) -> bool { if id == PLAYER { b.player } else { b.extensions.any({ e => e.plugin && !e.off && e.id == id && e.profile == home }) } }
+
+/// The Media Player needs the helper, and the helper needs memory. So it starts with the first sound of a profile. The private space has no plugins.
+pub fn App.hear(s: App) needs { Web } {
+    if !s.b.player { return }
+    for p in s.live.pages { if p.playing && s.b.tab_ix(p.tab) is .Some(i) && !s.b.is_private(s.b.tabs[i].space) { Web.helper(s.b.home(s.b.tabs[i].space)) } }
+}
 
 /// The card of a plugin that shows now.
 priv fn App.card_ix(s: App, id: str) -> Option<u64> { s.cards.find_index({ c => c.id == id && c.open && s.b.may_show(c.home, id) }) }

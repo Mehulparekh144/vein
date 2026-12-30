@@ -55,8 +55,10 @@ tools/update.sh
 | **Command bar** | Tabs, history, addresses, searches, actions and your own words. |
 | **Split view** | Two pages side by side. Drag a tab to a half of the page. |
 | **Sound** | Small bars show which tab plays. One click mutes it. |
+| **Media Player** | A card in the sidebar for the media that plays, with play, skip, place and volume. |
 | **Web apps** | "Install as App…" gives a site its own icon and window. |
 | **Extensions** | From the Chrome Web Store, in one menu. |
+| **Plugins** | Your own extension from a folder. It can show a [card in the sidebar](docs/PLUGINS.md). |
 | **Blocker** | Known ad and tracker hosts do not load. One click allows them for a site. |
 | **Private space** | No history and no files on the disk. |
 | **Google Chrome** | Import of bookmarks and history. Export of your tabs. |
