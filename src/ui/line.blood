@@ -66,7 +66,8 @@ pub fn line(s: App, l: Look, rows: Vec<Row>, mut v: ui.View<Msg>) {
     // It ends in the plus of the new tab.
     let end = v.spring("end", rows.len().to_f32() * STEP, FLOW) + MID + 5.0
     v.canvas("main", ui.Size { w: LINE_X * 2.0, h: end + 1.0 }) { mut c, _ =>
-        let y = 1.0
+        // Without tabs there is only the plus.
+        let y = if rows.is_empty() { end - 10.0 } else { 1.0 }
         for b in all {
             // A closed group is a ring on the line. It closes to a point when the group opens.
             let r = 5.5 * b.shut
