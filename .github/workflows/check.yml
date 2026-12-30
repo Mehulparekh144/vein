@@ -1,0 +1,51 @@
+# The tests of each pull request. A rule on GitHub lets a change into `main` only when the job `all` is green, see docs/GUARDRAILS.md.
+name: check
+on:
+  # Not `pull_request_target`: it gives the code of a stranger the rights of this repository.
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node tests/site.mjs
+
+  app:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$(sed -n 's/^ *toolchain: "\(.*\)"$/\1/p' package.blood)"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: tools/bundle.sh
+      - run: blood check && blood lint
+      - run: blood test
+      - run: node tests/crx.mjs
+      # The other tests with a window do not work on this machine yet: its screen has fewer pixels, and it is slower.
+      - run: node tests/e2e.mjs
+
+  # One name for the rule. It is red when a job above fails, stops or does not run.
+  all:
+    if: always()
+    needs: [site, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "$RESULTS" = "success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
