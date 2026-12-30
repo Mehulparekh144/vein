@@ -65,12 +65,13 @@ for kind in '' ' (GPU)' ' (Renderer)' ' (Plugin)' ' (Alerts)'; do
     sign "$F/Vein Helper$kind.app"
 done
 codesign --force -s "$ID" "$F/$FW" 2>/dev/null
-# macOS shows these texts when Vein needs the thing for the first time.
+# macOS shows these texts when Vein needs the thing for the first time. Without the text, macOS kills Vein.
 use() { plutil -insert "NS$1UsageDescription" -string "$2" "$C/Info.plist"; }
 use Camera 'A page that you allowed wants to use the camera.'
 use Microphone 'A page that you allowed wants to use the microphone.'
 use Location 'A page that you allowed wants to know where you are.'
 use LocationWhenInUse 'A page that you allowed wants to know where you are.'
+use BluetoothAlways 'Vein uses Bluetooth to find the phone or tablet that has your passkey.'
 use DownloadsFolder 'Vein saves your downloads in this folder.'
 # The command "Update Vein" needs this folder. Its path contains the name of the user, so it is not in the copy for other people.
 [ "${1:-}" = release ] || plutil -insert VeinSource -string "$PWD" "$C/Info.plist"

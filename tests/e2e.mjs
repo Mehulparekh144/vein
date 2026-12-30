@@ -1,5 +1,5 @@
 // Integration test: drives the real Vein.app against a local web server, in the background. Run: node tests/e2e.mjs
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,6 +53,10 @@ function start() {
   };
   return app;
 }
+
+// macOS kills an app that asks for one of these things without a text. Bluetooth: a passkey on a phone.
+const plist = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(APP, "../../Info.plist")]));
+for (const thing of ["Camera", "Microphone", "Location", "BluetoothAlways"]) assert.ok(plist[`NS${thing}UsageDescription`], `Info.plist has no text for ${thing}`);
 
 let app = start();
 try {
