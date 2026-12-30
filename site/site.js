@@ -1,4 +1,4 @@
-// The command bar of the page. It has words of `binds.blood` and the rules of `suggest.blood`. A plain script, so the page also works as a file.
+// The command bar of the page. It has words of `src/core/binds.blood` and the rules of `src/core/suggest.blood`. A plain script, so the page also works as a file.
 const words = {
   gh: "https://github.com/{}",
   yt: "https://www.youtube.com/results?search_query={q}",

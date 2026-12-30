@@ -1,4 +1,4 @@
-/// Colors, type, icons and motion. `DESIGN.md` explains the rules.
+/// Colors, type, icons and motion. `docs/DESIGN.md` explains the rules.
 namespace vein
 
 /// One color for each space: on dark, on light, the dark wash and the light wash of the window. All have the same lightness.

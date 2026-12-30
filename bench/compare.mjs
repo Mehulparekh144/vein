@@ -1,4 +1,4 @@
-// Measures Vein beside Google Chrome and Brave: the same page, an empty profile, one after the other. All windows stay in the background. Run: node tests/compare.mjs
+// Measures Vein beside Google Chrome and Brave: the same page, an empty profile, one after the other. All windows stay in the background. Run: node bench/compare.mjs
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

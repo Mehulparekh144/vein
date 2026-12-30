@@ -13,13 +13,13 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Tabs:** switcher (`ctrl+tab`), split view (`ctrl+shift+=`, or drag a tab to a half of the page), a color for each group.
 - **Profiles:** each space can have its own cookies, sign-ins and history. Right click on a space → Profile.
 - **Extensions** of the Chrome Web Store: install, one menu in the address row, popups, new versions each day.
-- **Local development:** `native/local.m` finds the servers of the user, waits for one that does not run, and accepts the certificates of this Mac.
-- **Web apps:** "Install as App…" (File menu, tab menu, command bar) writes a small app to `~/Applications/Vein Apps`. `native/install.m` makes it, `native/webapp.m` opens it.
+- **Local development:** `native/pages/local.m` finds the servers of the user, waits for one that does not run, and accepts the certificates of this Mac.
+- **Web apps:** "Install as App…" (File menu, tab menu, command bar) writes a small app to `~/Applications/Vein Apps`. `native/mac/install.m` makes it, `native/mac/webapp.m` opens it.
 - **Google Chrome:** import of bookmarks and history, export of the tabs as a bookmarks file.
 - **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
 - **Mac:** icon, menus, links from other apps, disk image.
 
-`README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. Their numbers come from `tests/speed.mjs` and `tests/compare.mjs`. `PRODUCT.md` = for whom and why. `DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open.
+`README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. Their numbers come from `bench/speed.mjs` and `bench/compare.mjs`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open.
 
 ## How to run
 
@@ -55,10 +55,10 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `node tests/daily.mjs` | Defects that a daily user would find: full screen, close, quit, links, many tabs |
 | `node tests/crx.mjs` | Files of the Chrome Web Store: signature, unpack, manifest. No window. |
 | `node tests/update.mjs` | The update script with a false server. No window. It leaves no test copy, so run `tools/bundle.sh` after it. |
-| `node tests/speed.mjs` | Speed and memory, about one minute. |
-| `node tests/compare.mjs` | No test: start, memory and size of Vein, Chrome and Brave, about 5 minutes. The browsers use empty profiles in a temporary folder. |
+| `node bench/speed.mjs` | Speed and memory, about one minute. |
+| `node bench/compare.mjs` | No test: start, memory and size of Vein, Chrome and Brave, about 5 minutes. The browsers use empty profiles in a temporary folder. |
 | `node tests/site.mjs` | Website and README: files, words and address rules. No window. |
-| `node tests/showcase.mjs FOLDER` | No test: takes the pictures of the website and the README. Then make them WebP files in `site/img`. |
+| `node tools/showcase.mjs FOLDER` | No test: takes the pictures of the website and the README. Then make them WebP files in `site/img`. |
 
 `SHOTS=prefix` takes pictures, `LOOK=1` uses the light look. `node tests/daily.mjs "extension tabs"` runs only the checks with this text in the name.
 Only a test copy (`tools/bundle.sh` without a word after it) can run the tests. A release copy does not listen to the test driver.
@@ -67,23 +67,23 @@ Only a test copy (`tools/bundle.sh` without a word after it) can run the tests. 
 
 | File | Content |
 |---|---|
-| `main.blood` | Start, main loop, exit |
-| `app.blood` | App state, messages, Chromium events, calls to `native/` |
-| `live.blood` | State of the open pages: loads, find, questions, downloads |
-| `model.blood` | Tabs, groups, pins, spaces, private space, reopen |
-| `binds.blood` | Quick words, shortcuts, the table of all commands |
-| `suggest.blood` | Command bar ranking, address detection, history |
-| `store.blood` | Session, history, binds and icons on disk |
-| `theme.blood` | Colors, type, icon buttons |
-| `view.blood`, `sidebar.blood`, `drag.blood` | Window, sidebar, drag |
-| `bar.blood`, `page.blood`, `panels.blood`, `settings.blood`, `start.blood` | Command bar, find bar and load line, floating cards, settings, window without a page |
-| `menus.blood`, `context.blood` | Menu bar, right-click menus |
+| `src/app/main.blood` | Start, main loop, exit |
+| `src/app/app.blood` | App state, messages, Chromium events, calls to `native/` |
+| `src/app/live.blood` | State of the open pages: loads, find, questions, downloads |
+| `src/core/model.blood` | Tabs, groups, pins, spaces, private space, reopen |
+| `src/core/binds.blood` | Quick words, shortcuts, the table of all commands |
+| `src/core/suggest.blood` | Command bar ranking, address detection, history |
+| `src/core/store.blood` | Session, history, binds and icons on disk |
+| `src/ui/theme.blood` | Colors, type, icon buttons |
+| `src/ui/view.blood`, `src/ui/sidebar.blood`, `src/ui/drag.blood` | Window, sidebar, drag |
+| `src/ui/bar.blood`, `src/ui/page.blood`, `src/ui/panels.blood`, `src/ui/settings.blood`, `src/ui/start.blood` | Command bar, find bar and load line, floating cards, settings, window without a page |
+| `src/ui/menus.blood`, `src/ui/context.blood` | Menu bar, right-click menus |
 | `native/app.m`, `page.m` | Chromium through the CEF C API: start, keys, pages |
-| `native/block.m`, `ask.m`, `download.m`, `sheet.m`, `fail.m`, `tools.m` | Blocker, questions, downloads, sign-in, error pages, zoom and developer tools |
-| `chrome.blood`, `native/chrome.m` | Import from Google Chrome and export to it |
-| `extensions.blood`, `native/serve.m`, `assets/helper/` | The answers for extensions that ask for tabs, and the events |
-| `native/crx.m`, `ext.m`, `popup.m`, `assets/vein-tabs.js` | File check, install and new versions, popup, the tab functions inside each extension |
-| `native/look.m`, `shell.m`, `menu.m` | Glass and site icons, menu bar and window, right-click menus |
+| `native/pages/block.m`, `ask.m`, `download.m`, `sheet.m`, `fail.m`, `tools.m` | Blocker, questions, downloads, sign-in, error pages, zoom and developer tools |
+| `src/core/chrome.blood`, `native/mac/chrome.m` | Import from Google Chrome and export to it |
+| `src/app/extensions.blood`, `native/extensions/serve.m`, `assets/helper/` | The answers for extensions that ask for tabs, and the events |
+| `native/extensions/crx.m`, `ext.m`, `popup.m`, `assets/vein-tabs.js` | File check, install and new versions, popup, the tab functions inside each extension |
+| `native/mac/look.m`, `shell.m`, `menu.m` | Glass and site icons, menu bar and window, right-click menus |
 | `native/drive.m` | Test driver. Active only with `VEIN_TEST=1`. |
 | `tools/` | Pinned Chromium download, app bundle, icon, disk image, block lists |
 
@@ -114,7 +114,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These
 - A program of the same user can change `/Applications/Vein.app`. Only a signature of an Apple developer stops that.
 - CEF does not sign its builds. The hash comes from the same server as the build. After the first check, the build trusts `vendor/cef`.
 - cmd+click sends cookies with `SameSite=Strict`, because CEF opens the page as if the user typed the address.
-- A popup window has no tab, so its notice "fills the screen" is a native view in that window (`tell_full` in `native/page.m`).
+- A popup window has no tab, so its notice "fills the screen" is a native view in that window (`tell_full` in `native/pages/page.m`).
 - A second bad session file replaces the first `.bad` file.
 - An exception of the blocker for `site:port` works for all ports of the site.
 - After a step back to an older Chromium, cookies can be lost.
@@ -152,7 +152,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These
 - There is no page to take back a "yes" for camera, location and similar rights.
 - The list of tabs does not scroll while you drag near its edge.
 - `cmd+q` does not ask about changes in a form. `cmd+w` asks.
-- The tab list does not stretch at its ends, because Vein keeps the scroll position itself. See `Scroll` in `sidebar.blood`.
+- The tab list does not stretch at its ends, because Vein keeps the scroll position itself. See `Scroll` in `src/ui/sidebar.blood`.
 - A reopened tab has no back history. CEF has no function for it.
 - F keys, keypad Enter and `+` cannot be recorded as shortcuts. The text file can have them.
 - The first start after a build takes about 2 s. Later starts take about 0.25 s.

@@ -1,4 +1,4 @@
-// Measures the speed of the real Vein.app in the background, about one minute. Run: node tests/speed.mjs [Vein.app ...]
+// Measures the speed of the real Vein.app in the background, about one minute. Run: node bench/speed.mjs [Vein.app ...]
 // More than one app = the starts alternate, so both see the same load of the Mac.
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:http";

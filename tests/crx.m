@@ -1,4 +1,4 @@
-// Runs the code of native/crx.m for tests/crx.mjs: crx FILE ID FOLDER. It prints the name, the words for the user and the manifest as JSON.
+// Runs the code of native/extensions/crx.m for tests/crx.mjs: crx FILE ID FOLDER. It prints the name, the words for the user and the manifest as JSON.
 #import "../native/vein.h"
 __typeof__(&cef_string_userfree_utf16_free) p_free;
 
