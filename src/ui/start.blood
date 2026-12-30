@@ -13,11 +13,11 @@ pub fn start(s: App, l: Look, mut v: ui.View<Msg>) {
                 let round = v.style(ui.Style { bg: .Some(l.tint()), radius: 24.0, squircle: true })
                 v.col("icon", ui.Box { w: .Fixed { pt: 80.0 }, h: .Fixed { pt: 80.0 }, align: .Center, justify: .Center, style: round }) { mut v => symbol(mut v, "i", "eyeglasses", 48.0, 34.0, l.accent) }
             } else {
-                // The logo in the color of the space. The file is white with a clear background.
+                // The logo in the color of the space. The file is white bands on a clear background, and the tile cuts them. The cut is a plain round corner, so the tile has one too.
                 let i = s.b.space_ix(s.b.space) ?? 0
-                let tile = v.style(ui.Style { bg: .Some(Look.of(0, s.b.spaces[i].hue).accent), radius: 20.0, squircle: true, shadow_blur: 18.0, shadow_dy: 6.0, shadow_alpha: if l.dark { 0.4 } else { 0.18 } })
+                let tile = v.style(ui.Style { bg: .Some(Look.of(0, s.b.spaces[i].hue).accent), radius: 20.0, clip_children: true, shadow_blur: 18.0, shadow_dy: 6.0, shadow_alpha: if l.dark { 0.4 } else { 0.18 } })
                 v.col("logo", ui.Box { w: .Fixed { pt: 80.0 }, h: .Fixed { pt: 80.0 }, align: .Center, justify: .Center, style: tile }) { mut v =>
-                    if !s.mark.is_none() { v.image("mark", ui.Size { w: 60.0, h: 60.0 }, s.mark); v.decorative() }
+                    if !s.mark.is_none() { v.image("mark", ui.Size { w: 80.0, h: 80.0 }, s.mark); v.decorative() }
                 }
             }
             if private || fresh {
