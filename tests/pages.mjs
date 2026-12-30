@@ -24,6 +24,19 @@ const body = {
   "/video": `<canvas></canvas><video id="small" width="50" height="50"></video><video id="big" width="300" height="200"></video><script>
     const c = document.querySelector("canvas"), x = c.getContext("2d"); setInterval(() => x.fillRect(0, 0, Math.random() * 99, 9), 30);
     for (const v of document.querySelectorAll("video")) { v.srcObject = c.captureStream(); v.muted = true; v.play(); }</script>`,
+  // A game: it asks as the games do, first for the movement without the speed-up of macOS. The menu lies over the canvas and takes the click.
+  "/aim": `<canvas id="c" style="position:fixed;inset:0;width:100%;height:100%"></canvas><div id="menu" style="position:fixed;inset:0">Play</div><script>
+    const c = document.querySelector("canvas"), log = window.log = [];
+    const lock = () => c.requestPointerLock({ unadjustedMovement: true }).catch(() => c.requestPointerLock()).then(() => log.push("yes"), (e) => log.push("no " + e.name));
+    const play = () => { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); g.gain.value = 0.001; o.connect(g).connect(a.destination); o.start(); };
+    addEventListener("click", play, { once: true });
+    addEventListener("click", () => { if (!document.pointerLockElement) lock(); });
+    for (const t of ["pointerlockchange", "pointerlockerror"]) document.addEventListener(t, () => log.push(t + " " + (document.pointerLockElement === c)));
+    addEventListener("blur", () => log.push("blur"));
+    addEventListener("mousemove", () => (window.under = true));
+    c.addEventListener("mousemove", (e) => log.push("move " + e.movementX + " " + e.movementY));
+    c.addEventListener("mousedown", () => log.push("shot"));</script>`,
+  "/arcade": `<iframe style="position:fixed;inset:0;width:100%;height:100%;border:0" allow="fullscreen"></iframe><script>document.querySelector("iframe").src = "http://game.example:" + location.port + "/aim"</script>`,
   "/trick": `<a href="data:text/html,<title>T trick</title>" style="position:fixed;inset:0">x</a>`,
   "/files": `<a id="a" href="/file" style="position:fixed;inset:0">file</a>`,
   "/menu": `<style>*{position:fixed;left:0;width:400px;height:50px;margin:0}</style><a href="/linked" style="top:0">link</a><img src="/dot.svg" style="top:100px">
@@ -116,6 +129,44 @@ const shown = (id) => session().tabs.find((t) => t.id === Number(id))?.url;
 const newest = () => session().tabs.at(-1);
 
 const checks = {
+  async "mouse: a game holds it, and Escape gives it back"() {
+    await open("/words"); // a tab that nobody sees
+    // Game sites show the game in a frame from another site.
+    for (const [path, game] of [["/aim", "/aim"], ["/arcade", `${site.replace("127.0.0.1", "game.example")}/aim`]]) {
+      const tab = await open(path);
+      const log = () => js(game, "log.join()");
+      const next = async (what, ...cmds) => { await js(game, "log.length = 0"); await send(...cmds); assert.equal(await until(what, log), what); };
+      // Chromium drops a click on a frame that is not on the screen yet.
+      await until("the game under the pointer", async () => { await send("move 700 400"); return js(game, "window.under"); });
+      await next("pointerlockchange true,yes", "click 700 400");
+      await event(45, tab, 1); // the notice
+      // The first sound opens the page for the extensions, which nobody sees. It must not take the keyboard from the game.
+      await until("the page for the extensions", () => /^event 52 /m.test(out));
+      await js("/words", "console.debug('vein-pointer on'); 0");
+      await next("move 7 -3", "nudge 7 -3");
+      await next("shot", "click 700 400");
+      await js(game, "c.requestFullscreen().then(() => 0)");
+      await event(45, tab, 0);
+      await next("move 1 2", "nudge 1 2");
+      await next("pointerlockchange false", "key escape");
+      await until("the window again", () => js(game, "!document.fullscreenElement"));
+      // The mouse belongs to the user again.
+      await send("nudge 7 -3");
+      assert.equal(await log(), "pointerlockchange false");
+      await next("pointerlockchange true,yes", "click 700 400");
+      await send("key cmd+t");
+      await until("the mouse for the command bar", async () => /pointerlockchange false/.test(await log()));
+      await send("key escape");
+      if (path === "/arcade") {
+        // At the end of the last round, because the driver cannot give the keyboard back to the window.
+        await next("pointerlockchange true,yes", "click 700 400");
+        await send("blur");
+        await until("the mouse for another app", async () => /pointerlockchange false/.test(await log()));
+      }
+      await send("key cmd+w");
+    }
+    await send("key cmd+w"); // the tab that nobody sees
+  },
   async "trust: address of a page that never came"() {
     // The answer 204 opens no page, so the page that asked can write in the empty one.
     await open("/words");

@@ -1,13 +1,14 @@
 /// The panels above the page: questions of a page, the list of downloads, and short notices.
 namespace vein
 
-/// A notice goes away by itself. `n` tells an old timer from the one of this notice. `file` = the download that "Open" opens. `site` = the page that fills the screen, before the text.
+/// A notice goes away by itself. `n` tells an old timer from the one of this notice. `file` = the download that "Open" opens. `site` = the page that fills the screen or holds the mouse, before the text.
 pub struct Note { pub n: u64, pub icon: str, pub text: str, pub file: Option<u64> = .None, pub site: str = "" }
 
-/// A page that fills the screen can draw a false Vein.
-pub fn App.warn_full(mut s: App, url: str, mut c: ui.Cmds<Msg>) {
+/// A page that fills the screen can draw a false Vein. One that holds the mouse hides the pointer.
+pub fn App.warn_full(mut s: App, url: str, mouse: bool, mut c: ui.Cmds<Msg>) {
     s.notes += 1
-    s.note = .Some(Note { n: s.notes, icon: "arrow.up.left.and.arrow.down.right", text: "fills the screen. Press Escape to leave.", site: url.clone() })
+    let (icon, text) = if mouse { ("cursorarrow", "holds your mouse. Press Escape to get it back.") } else { ("arrow.up.left.and.arrow.down.right", "fills the screen. Press Escape to leave.") }
+    s.note = .Some(Note { n: s.notes, icon, text, site: url.clone() })
     c.after(std.time.seconds(6), .Quiet { n: s.notes })
 }
 
