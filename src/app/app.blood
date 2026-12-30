@@ -555,8 +555,8 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             if at is .Some(i) { if s.b.tabs[i].place is .Group { id: g } { s.b.put(id, .Group { id: g }) } }
             // A background tab loads when the user opens it.
             if ev.flag & 1 != 0 { if from is .Some(f) { s.b.activate(f) } }
-            // The user can type in the private space or in another profile. A tab there must not take the user, and the text, into its own profile.
-            if at is .Some(_) && s.b.home(here) != s.b.home(s.b.space) { s.b.space = here }
+            // The user can type in the private space or in another profile. A tab or a window there must not take the user, and the text, into its own profile.
+            if (at is .Some(_) || s.bar is .Some(_)) && s.b.home(here) != s.b.home(s.b.space) { s.b.space = here }
             s.sync()
             s.touch(mut c)
         }
