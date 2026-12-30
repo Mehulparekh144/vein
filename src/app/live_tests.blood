@@ -114,12 +114,12 @@ test "nothing takes the place of the full screen warning" {
     let c = ui.Cmds.new<Msg>()
     let warning = "fills the screen. Press Escape to leave."
     s.say("doc", "Downloading a.pdf", .None, mut c)
-    s.warn_full("https://a.test/x", mut c)
+    s.warn_full("https://a.test/x", false, mut c)
     s.say("doc", "Downloading b.pdf", .None, mut c)
     assert shown(s) == "https://a.test/x|$warning"
     // The next page in full screen has its own warning.
-    s.warn_full("https://b.test/", mut c)
-    assert shown(s) == "https://b.test/|$warning"
+    s.warn_full("https://b.test/", true, mut c)
+    assert shown(s) == "https://b.test/|holds your mouse. Press Escape to get it back."
     s.note = .None
     s.say("doc", "Downloading c.pdf", .None, mut c)
     assert shown(s) == "|Downloading c.pdf"

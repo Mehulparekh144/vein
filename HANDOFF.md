@@ -16,6 +16,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Extensions** of the Chrome Web Store: install, one menu in the address row, popups, new versions each day.
 - **Plugins:** an extension of your own, from a folder. Vein copies the folder to `Extensions/<id>`. The path of the folder gives the id, so the same folder again brings the new files. A plugin can show a card in the sidebar, see `docs/PLUGINS.md`.
 - **Media Player:** a plugin in `assets/player`, loaded at each start as the helper is. `page.js` runs in the page and finds the media, `card.js` makes the card. The helper starts with the first sound of a profile. The switch in the settings only hides the card.
+- **Games that hold the mouse:** CEF refuses each request for it (Pointer Lock), so Vein holds the mouse itself: `native/pages/pointer.m` and `assets/pointer.js`. When CEF can do it one day, its answer comes first and this code does nothing.
 - **Local development:** `native/pages/local.m` finds the servers of the user, waits for one that does not run, and accepts the certificates of this Mac.
 - **Web apps:** "Install as App…" (File menu, tab menu, command bar) writes a small app to `~/Applications/Vein Apps`. `native/mac/install.m` makes it, `native/mac/webapp.m` opens it.
 - **Google Chrome:** import of bookmarks and history, export of the tabs as a bookmarks file.
@@ -51,6 +52,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 - CEF does not sign its builds. The hash comes from the same server as the build. After the first check, the build trusts `vendor/cef`.
 - cmd+click sends cookies with `SameSite=Strict`, because CEF opens the page as if the user typed the address.
 - A popup window has no tab, so its notice "fills the screen" is a native view in that window (`tell_full` in `native/pages/page.m`).
+- A frame that its page put in a sandbox can hold the mouse after a click in it. CEF does not tell Vein about the sandbox. The notice names the site, and Escape gives the mouse back.
 - A second bad session file replaces the first `.bad` file.
 - An exception of the blocker for `site:port` works for all ports of the site.
 - After a step back to an older Chromium, cookies can be lost.
@@ -70,6 +72,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 - **Extensions:** only Manifest V3. No numbers on the button (badge), no moving or grouping of tabs, no pictures of a tab. A tab that did not load yet is unknown to extensions. The user cannot change the shortcuts of an extension, and a shortcut of Vein or of the menu bar comes first.
 - **Plugins:** one card for each plugin, and none in the private space. Vein copies the folder, so add it again after a change. A site that plays sound without a media element (a game) has no card in the Media Player.
 - The check "full screen" of `tests/daily.mjs` failed 1 time in 10 runs: after `ctrl+tab`, the page still thought that it was in full screen. The cause is not known.
+- **Games that hold the mouse:** the events of the mouse movement are made by Vein, so `isTrusted` is false. A game that checks this does not turn. No test holds the real mouse, because that would take it from the person at the Mac.
 - **Own colors:** the test proves a contrast of 4.5:1 with the glass off. With high transparency on a picture, text can have less.
 - **Web apps:** the window belongs to Vein in the Dock. No install button of a page (`beforeinstallprompt`), and a page cannot see that it runs as an app (`display-mode`). A moved Vein is found again by its identifier. To remove an app, move it to the Trash.
 - The tests in the repository install no real extension of the store. They have their own store with files that they sign.
@@ -88,7 +91,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 - Chromium needs a new CEF version often, for security. Vein shows when there is one. `tools/update.sh` does all steps. Stable builds of CEF have only even numbers, so they can be weeks behind Chrome.
 - Blood is pre-alpha. Its version is pinned to 0.0.25 in `package.blood`.
 
-Not tested, because it needs a person at the Mac: motion on a real screen, sign-in with a Google account, calls with a real camera, non-US keyboards, the macOS question for the default browser, the window of the disk image in Finder.
+Not tested, because it needs a person at the Mac: motion on a real screen, sign-in with a Google account, calls with a real camera, non-US keyboards, the macOS question for the default browser, the window of the disk image in Finder, a game that holds the real mouse.
 
 ## Next steps
 
