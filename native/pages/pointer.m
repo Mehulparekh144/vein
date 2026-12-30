@@ -83,6 +83,6 @@ bool pointer_moves(NSEvent *e) {
     if (!g_holder || !(NSEventMaskFromType(e.type) & (NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged | NSEventMaskOtherMouseDragged))) return false;
     double x = g_raw ? CGEventGetIntegerValueField(e.CGEvent, kCGEventUnacceleratedPointerMovementX) : e.deltaX;
     double y = g_raw ? CGEventGetIntegerValueField(e.CGEvent, kCGEventUnacceleratedPointerMovementY) : e.deltaY;
-    tell(g_frame, [NSString stringWithFormat:@"veinPointer('move', %g, %g)", x, y]);
+    if (x || y) tell(g_frame, [NSString stringWithFormat:@"veinPointer('move', %g, %g)", x, y]);
     return true;
 }
