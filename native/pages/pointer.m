@@ -19,13 +19,6 @@ void pointer_page(cef_frame_t *f) {
     tell(f, js);
 }
 
-static void drop(void) {
-    tell(g_frame, @"veinPointer('off')");
-    REL(g_frame); REL(g_holder);
-    g_frame = NULL;
-    g_holder = NULL;
-}
-
 /// A test must not hold the mouse of the user.
 // shortcut: a press goes to the thing under the hidden pointer, so put the pointer in the page when users start games with a key and the pointer is outside.
 static void hold(bool on) {
@@ -38,21 +31,24 @@ static void hold(bool on) {
 bool pointer_free(void) {
     if (!g_holder) return false;
     hold(false);
-    drop();
+    tell(g_frame, @"veinPointer('off')");
+    REL(g_frame); REL(g_holder);
+    g_frame = NULL;
+    g_holder = NULL;
     return true;
 }
 bool pointer_escape(void) { g_escaped = NSProcessInfo.processInfo.systemUptime; return pointer_free(); }
 void pointer_forget(int page) { if (g_holder && g_holder->get_identifier(g_holder) == page) pointer_free(); }
 
 /// The page is on the screen and has the keyboard.
-static bool may_hold(void) {
-    NSWindow *w = window_of(g_holder);
-    cef_browser_host_t *h = g_holder->get_host(g_holder);
+static bool may_hold(cef_browser_t *b, cef_frame_t *f) {
+    NSWindow *w = window_of(b);
+    cef_browser_host_t *h = b->get_host(b);
     NSView *page = w ? (__bridge NSView *)h->get_window_handle(h) : nil, *typing = (NSView *)w.firstResponder;
     REL(h);
-    return w.isKeyWindow && !is_hidden(g_holder) && g_frame->is_valid(g_frame) && [typing isKindOfClass:NSView.class] && [typing isDescendantOf:page];
+    return w.isKeyWindow && !is_hidden(b) && f->is_valid(f) && [typing isKindOfClass:NSView.class] && [typing isDescendantOf:page];
 }
-void pointer_check(void) { if (g_holder && !may_hold()) pointer_free(); }
+void pointer_check(void) { if (g_holder && !may_hold(g_holder, g_frame)) pointer_free(); }
 
 __attribute__((constructor)) static void start(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidResignKeyNotification object:nil queue:nil usingBlock:^(NSNotification *n) { pointer_free(); }];
@@ -62,14 +58,17 @@ __attribute__((constructor)) static void start(void) {
 bool pointer_ask(cef_browser_t *b, NSString *text) {
     if (![text hasPrefix:@"vein-pointer "]) return false;
     if ([text hasSuffix:@"off"]) { pointer_forget(b->get_identifier(b)); return true; }
-    pointer_free();
-    if (!(g_frame = b->get_focused_frame(b))) return true;
-    ADD(g_holder = b);
+    cef_frame_t *f = b->get_focused_frame(b);
+    if (!f) return true;
     // Each page can write this text, so the rule of Chromium is here again: a click or a key of the user, and a new one after Escape.
     CFTimeInterval ago = MIN(CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventLeftMouseDown),
                              CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventKeyDown));
     bool asked = testing() || ago < MIN(5, NSProcessInfo.processInfo.systemUptime - g_escaped);
-    if (!asked || !may_hold()) { drop(); return true; }
+    // A page that nobody sees must not take the mouse from the one that has it.
+    if (!asked || !may_hold(b, f)) { tell(f, @"veinPointer('off')"); REL(f); return true; }
+    pointer_free();
+    ADD(g_holder = b);
+    g_frame = f;
     g_raw = [text hasSuffix:@"raw"];
     hold(true);
     tell(g_frame, @"veinPointer('on')");

@@ -129,6 +129,7 @@ const newest = () => session().tabs.at(-1);
 
 const checks = {
   async "mouse: a game holds it, and Escape gives it back"() {
+    await open("/words"); // a tab that nobody sees
     // Game sites show the game in a frame from another site.
     for (const [path, game] of [["/aim", "/aim"], ["/arcade", `${site.replace("127.0.0.1", "game.example")}/aim`]]) {
       const tab = await open(path);
@@ -139,6 +140,7 @@ const checks = {
       await event(45, tab, 1); // the notice
       // The first sound opens the page for the extensions, which nobody sees. It must not take the keyboard from the game.
       await until("the page for the extensions", () => /^event 52 /m.test(out));
+      await js("/words", "console.debug('vein-pointer on'); 0");
       await next("move 7 -3", "nudge 7 -3");
       await next("shot", "click 700 400");
       await js(game, "c.requestFullscreen().then(() => 0)");

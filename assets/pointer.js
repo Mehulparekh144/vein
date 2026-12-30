@@ -25,11 +25,11 @@
   Object.defineProperty(window, "veinPointer", { value(what, x, y) {
     const asked = want;
     want = null;
-    if (what === "on") { held = asked.on; listen(); tell("pointerlockchange"); asked.ok(); }
+    if (what === "on" && asked) { held = asked.on; listen(); tell("pointerlockchange"); asked.ok(); }
     else if (what === "off" && asked) { tell("pointerlockerror"); asked.no(new DOMException("The page cannot hold the mouse now.", "NotAllowedError")); }
-    else if (!held) return;
-    else if (what === "off") { held = null; presses.abort(); tell("pointerlockchange"); }
-    else if (!held.isConnected) say("vein-pointer off");
+    else if (what === "off") { if (held) { held = null; presses.abort(); tell("pointerlockchange"); } }
+    // The element is gone, or another frame asked in the name of this one.
+    else if (!held?.isConnected) say("vein-pointer off");
     else for (const [T, type] of [[PointerEvent, "pointermove"], [MouseEvent, "mousemove"]]) held.dispatchEvent(new T(type, { bubbles: true, cancelable: true, composed: true, view: window,
       clientX: last.clientX, clientY: last.clientY, screenX: last.screenX, screenY: last.screenY, buttons: last.buttons, movementX: x, movementY: y, pointerId: 1, pointerType: "mouse", isPrimary: true }));
   } });

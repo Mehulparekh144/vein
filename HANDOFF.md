@@ -52,6 +52,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), and a
 - CEF does not sign its builds. The hash comes from the same server as the build. After the first check, the build trusts `vendor/cef`.
 - cmd+click sends cookies with `SameSite=Strict`, because CEF opens the page as if the user typed the address.
 - A popup window has no tab, so its notice "fills the screen" is a native view in that window (`tell_full` in `native/pages/page.m`).
+- A frame that its page put in a sandbox can hold the mouse after a click in it. CEF does not tell Vein about the sandbox. The notice names the site, and Escape gives the mouse back.
 - A second bad session file replaces the first `.bad` file.
 - An exception of the blocker for `site:port` works for all ports of the site.
 - After a step back to an older Chromium, cookies can be lost.
