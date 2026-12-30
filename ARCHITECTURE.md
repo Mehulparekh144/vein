@@ -79,7 +79,7 @@ All `.blood` files share the namespace `vein`. A folder is only a place, so no f
 
 ## Start
 
-1. `vein_init` loads Chromium. This must be before the first window (see "Bugs fixed" in [HANDOFF.md](HANDOFF.md)).
+1. `vein_init` loads Chromium. This must be before the first window (see [Traps](CONTRIBUTING.md#traps)).
 2. Blood reads the session, the history and the quick words, and opens the window.
 3. The window is on the screen. Only then `vein_start` starts Chromium, so the start feels fast.
 4. `App.sync` shows the active tab. All other tabs stay without a page until you open them.

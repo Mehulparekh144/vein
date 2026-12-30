@@ -159,7 +159,7 @@ blood check && blood test
 node tests/e2e.mjs       # drives the real app, behind all other windows
 ```
 
-`HANDOFF.md` lists all tests.
+[CONTRIBUTING.md](CONTRIBUTING.md) has all tests, the rules for the code and the way to send a change.
 
 | Document | Content |
 |---|---|
