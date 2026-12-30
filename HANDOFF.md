@@ -40,7 +40,7 @@ tools/update.sh beta        # the same, and it takes a beta too
 
 Quit a running Vein before a build in the same folder.
 
-Tests, rules for changes and old bugs that must not come back: `CONTRIBUTING.md`.
+Tests, rules for changes and old bugs that must not come back: `CONTRIBUTING.md`. What protects the GitHub repository: `docs/GUARDRAILS.md`. Nobody can push to `main`, only a pull request with the green check `all` gets in.
 
 ## Security: accepted limits
 
@@ -96,4 +96,5 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 4. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
 5. Extensions: install the ones that you use, and write down what does not work. The badge and the lines in the page menu are the next parts.
 6. For other people: a place for the website, an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. The website has the address `https://mehulparekh144.github.io/vein/` in `site/index.html` and `site/sitemap.xml`, but it is not online there. For a different address, change both files. `tests/site.mjs` finds a place that you forget.
-7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name. When the sidebar changed, take new pictures with `tools/showcase.mjs`. Before it: run the incremental security audit, set the version in `package.blood`, and put the size of the download in `README.md` and `site/index.html`.
+7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name. Test the file first: after the release, GitHub lets nobody replace it or move its tag. When the sidebar changed, take new pictures with `tools/showcase.mjs`. Before it: run the incremental security audit, set the version in `package.blood`, and put the size of the download in `README.md` and `site/index.html`.
+8. Make `start`, `settings`, `panels`, `sidebar`, `shell` and `pages` work on the Macs of GitHub, and add them to `.github/workflows/check.yml`. They failed there on 2026-12-30. Causes seen: a screen with fewer pixels, a slower Mac.
