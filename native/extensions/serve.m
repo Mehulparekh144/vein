@@ -77,10 +77,17 @@ void serve_forget(cef_browser_t *b) {
     dispatch_async(dispatch_get_main_queue(), ^{ send_ready(); });
 }
 
+/// An extension can try to move the helper to its own site, and then speak as the helper.
+bool serve_moves(cef_browser_t *b, NSString *url) { return home_with(b) && ![url isEqualToString:PAGE]; }
+
 /// The helper asks: "vein 7 {JSON}". With the number 0 it only tells about a card. No other page can do that. True = it was the helper.
 bool serve(cef_browser_t *b, NSString *text) {
     NSNumber *home = home_with(b);
     if (!home) return false;
+    cef_frame_t *f = b->get_main_frame(b);
+    bool moved = !f || serve_moves(b, take(f->get_url(f)));
+    REL(f);
+    if (moved) return true;
     NSScanner *in = [NSScanner scannerWithString:text];
     int n;
     if ([in scanString:@"vein" intoString:NULL] && [in scanInt:&n]) push(EV_SERVE, home.unsignedLongLongValue, n, [text substringFromIndex:in.scanLocation + 1]);

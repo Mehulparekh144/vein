@@ -46,10 +46,12 @@ const probe = {
   "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><p>Popup of Probe`, "options.html": "<title>options</title>", "icon.png": readFileSync(new URL("../assets/mark.png", import.meta.url)),
 };
 const shop = {}, arts = new Set();
+let held; // the store waits with a new version
 const web = createServer(async (q, r) => {
   const path = q.url.split("?")[0];
   if (path === "/store/crx") {
     const [, id, version] = /^id=([a-p]{32})(?:&v=([\d.]+))?&uc$/.exec(new URL(q.url, "http://x").searchParams.get("x")), file = shop[version ? `${id} ${version}` : id];
+    if (version && held) { held.asked(); await held.go; }
     return file ? r.end(file) : r.writeHead(204).end();
   }
   if (path === "/slow") return;
@@ -645,7 +647,8 @@ const checks = {
     assert.ok(!existsSync(join(data, "Extensions", good.id, "link.txt")) && !existsSync(join(data, "Extensions", good.id, "_metadata", "verified_contents.json")));
     const works = (path) => until("the extension works", async () => (await app.js(path, "document.documentElement.dataset.probe")) === "worker heard");
     await app.open("/type"); await works("/type");
-    // It stays after a restart, and it does not run in the private space.
+    // It stays after a restart, and it does not run in the private space. An open popup does not stop the end of Vein.
+    await app.send("choose Probe"); await app.send(MENU); await until("the popup", async () => (await app.paths()).some((p) => p.endsWith("/popup.html")));
     await app.quit();
     const next = await start(app.home);
     await next.open("/links");
@@ -1033,6 +1036,11 @@ const checks = {
     await until("another address", async () => (await app.paths()).includes("/type"));
     await run(`chrome.tabs.query({ url: "*://*/type" }).then(([t]) => chrome.tabs.remove(t.id))`);
     await until("no tab", () => !app.state().tabs.some((t) => t.id === Number(store)));
+    // The pages of Vein that nobody sees stay where they are, so an extension cannot speak as one of them.
+    await run(`chrome.tabs.query({}).then((l) => { const ids = l.map((t) => t.id), at = Math.min(...ids) - 60; return Promise.all([...Array(200)].map((_, i) => ids.includes(at + i) || chrome.tabs.update(at + i, { url: "${site}/moved" }).catch(() => 0))).then(() => 1); })`);
+    await sleep(800);
+    assert.ok(!(await app.paths()).includes("/moved"), "a page of Vein moved");
+    assert.ok((await ask(urls)).includes("/next"), "the helper answers");
     // A new window is a tab. The extension can close it, and the space stays.
     const w = await ask(`chrome.windows.create({ url: "popup.html", type: "popup" })`);
     await until("the window", async () => (await app.paths()).includes(page("popup.html")));
@@ -1136,6 +1144,16 @@ const checks = {
     await again(); await app.sheet(/Update “Probe”\?.*can also: • See your tabs/); await app.send("button Not Now"); await sleep(500); await runs("1.1");
     await again(); await app.sheet(/Update “Probe”\?/); await app.send("button Update"); await runs("1.2");
     assert.deepEqual([app.state().extensions.length, readdirSync(join(app.home, "Library/Application Support/Vein/Extensions"))], [1, [one.id]]);
+    // The user removes the extension while its new version comes. It does not come back.
+    shop[`${one.id} 1.2`] = make("1.4", ', "tabs"', one.keys).file;
+    let go;
+    const came = new Promise((r) => (held = { asked: r, go: new Promise((r) => (go = r)) }));
+    await again(); await came;
+    await app.send("choose Manage/Probe/Remove “Probe”…"); await app.send(MENU); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove");
+    await until("no extension", () => app.state().extensions.length === 0);
+    held = undefined; go(); await sleep(2500);
+    await app.open("/child"); await sleep(400);
+    assert.deepEqual([app.state().extensions, await app.js("/child", "document.documentElement.dataset.probe")], [[], undefined]);
     await app.quit();
   },
 
