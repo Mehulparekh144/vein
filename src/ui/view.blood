@@ -16,7 +16,9 @@ pub fn fit(mut v: ui.View<Msg>, text: str, f: ui.Font, max: f32) -> str {
 }
 
 /// The site on one line of `max` points. A long name loses its start, because the owner of the site is at its end.
-pub fn fit_site(mut v: ui.View<Msg>, url: str, f: ui.Font, max: f32) -> str {
+pub fn fit_site(mut v: ui.View<Msg>, address: str, f: ui.Font, max: f32) -> str {
+    // The page of a blob belongs to the site in its address.
+    let url = if address.starts_with("blob:") { address[5..].clone() } else { address.clone() }
     let name = site(url)
     if site_at(url) is .None || v.measure_text(name, f) <= max { return fit(mut v, name, f, max) }
     let lo = 0u64
@@ -26,6 +28,11 @@ pub fn fit_site(mut v: ui.View<Msg>, url: str, f: ui.Font, max: f32) -> str {
         if v.measure_text("…${name[name.floor_char_boundary(mid)..]}", f) <= max { hi = mid } else { lo = mid + 1 }
     }
     "…${name[name.floor_char_boundary(lo)..]}"
+}
+
+/// The address on one line. When the name of its site is too long, there is no place for the path.
+pub fn fit_link(mut v: ui.View<Msg>, url: str, f: ui.Font, max: f32) -> str {
+    if v.measure_text(site(url), f) + 12.0 <= max { fit(mut v, short(url), f, max) } else { fit_site(mut v, url, f, max) }
 }
 
 pub fn draw(s: App, mut v: ui.View<Msg>) {

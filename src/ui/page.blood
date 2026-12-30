@@ -18,7 +18,7 @@ pub fn over_page(s: App, l: Look, left: f32, right: f32, mut v: ui.View<Msg>) {
             let st = v.style(ui.Style { bg: .Some(l.float()), radius: 8.0, squircle: true, shadow_blur: 12.0, shadow_dy: 3.0, shadow_alpha: 0.22, fade_enter: true, fade_exit: true })
             v.row("link", ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, style: st, pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
                 let t = v.style(ui.Style { font: font(11.5), color: .Some(l.ink(BODY)) })
-                v.text("t", fit(mut v, short(s.live.pages[i].link), font(11.5), w * 0.6), t)
+                v.text("t", fit_link(mut v, s.live.pages[i].link, font(11.5), w * 0.6), t)
             }
         }
     }

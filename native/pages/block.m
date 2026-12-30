@@ -33,6 +33,8 @@ static void host_in(const cef_string_t *u, char to[256]) {
     size_t i = 0, n = 0;
     while (i < 8 && i + 2 < u->length && !(u->str[i] == ':' && u->str[i + 1] == '/' && u->str[i + 2] == '/')) i++;
     if (i < 8) for (i += 3; i < u->length && n < 255 && !strchr("/:?#", u->str[i] < 128 ? u->str[i] : '/'); i++) to[n++] = (char)u->str[i];
+    // `ads.example.` is the same site as `ads.example`.
+    while (n && to[n - 1] == '.') n--;
     to[n] = 0;
 }
 

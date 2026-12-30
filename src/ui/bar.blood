@@ -176,7 +176,7 @@ priv fn hit_row(s: App, bar: Bar, l: Look, i: u64, w: f32, mut v: ui.View<Msg>) 
         v.text("title", title, a)
         // The picked row has a fill, so its small text needs more ink.
         let b = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(if on { BODY } else { DIM })) })
-        v.text_box("detail", fit(mut v, short(bar.hits[i].detail), font(12.0), std.num.max(w - used - 190.0, 40.0)), .Fill, .Hug, b)
+        v.text_box("detail", fit_link(mut v, bar.hits[i].detail, font(12.0), std.num.max(w - used - 190.0, 40.0)), .Fill, .Hug, b)
         if on && !hint.is_empty() {
             v.text("hint", hint, b)
             keycap(mut v, l, "key", "↩")
