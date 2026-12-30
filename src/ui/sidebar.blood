@@ -1,15 +1,17 @@
-/// The sidebar: navigation, address, pinned tiles, groups, tabs and spaces.
+/// The sidebar: navigation, the space and its dots, address, pinned tabs, groups and tabs.
 namespace vein
 
 pub const ROW: f32 = 34.0
 pub const STEP: f32 = 36.0
 pub const IN: f32 = SIDE_W - 16.0
-/// Pinned tiles in one row, their size and their distance.
-pub const PINS: u64 = 4
-pub const PIN_GAP: f32 = 6.0
-pub const PIN_W: f32 = (IN - 3.0 * PIN_GAP) / 4.0
-pub const PIN_H: f32 = 44.0
-pub const PIN_STEP: f32 = 50.0
+/// Pinned tabs in one row, their size and their distance.
+pub const PINS: u64 = 6
+pub const PIN_W: f32 = 36.0
+pub const PIN_GAP: f32 = (IN - 6.0 * PIN_W) / 5.0
+pub const PIN_H: f32 = 36.0
+pub const PIN_STEP: f32 = 42.0
+/// The height of the navigation, the name of the space, the address and the space below it.
+priv const TOP: f32 = 50.0 + 36.0 + 28.0 + 8.0
 /// How far a new space comes from.
 priv const SHIFT: f32 = 28.0
 
@@ -32,7 +34,7 @@ pub fn App.follow(mut s: App) {
     let rows = s.b.list()
     let pins = (s.b.pins().len() + PINS - 1) / PINS
     let line = !s.problem.is_empty() || !s.binds.errors.is_empty() || !s.newer.is_empty()
-    let room = s.list.tall - 174.0 - pins.to_f32() * PIN_STEP - (if line { 40.0 } else { 0.0 })
+    let room = s.list.tall - TOP - 8.0 - pins.to_f32() * PIN_STEP - (if line { 40.0 } else { 0.0 }) - (if s.has_footer() { 36.0 } else { 0.0 })
     let was = s.list.y
     let tab = s.b.active() ?? 0
     // A row in the hand stays below the hand.
@@ -66,8 +68,17 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
     v.row("side", ui.Box { w: .Fixed { pt: SIDE_W * open }, h: .Fill, style: clip, justify: .End }) { mut v =>
         v.col("in", ui.Box { w: .Fixed { pt: SIDE_W }, h: .Fill, pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 8.0 } }) { mut v =>
             navigation(s, l, mut v)
+            let ix = (s.b.space_ix(s.b.space) ?? 0).to_f32()
+            // How far this space still has to come, and from which side. A jump over many spaces takes the same time.
+            let way = 0.0
+            for x in s.b.spaces {
+                let here = v.spring("at${x.id}", if x.id == s.b.space { 1.0 } else { 0.0 }, motion.GLIDE)
+                if x.id == s.b.space { way = 1.0 - here }
+            }
+            if ix < v.spring("ix", ix, motion.GLIDE) { way = -way }
+            head(s, l, way, mut v)
             address(s, l, mut v)
-            space(s, l, mut v)
+            space(s, l, way, mut v)
             // One line at a time. A problem comes before an update.
             let (first, act, icon): (str, Option<Action>, str) = if !s.problem.is_empty() { (s.problem.clone(), .None, "exclamationmark.triangle.fill") }
                 else if !s.binds.errors.is_empty() { ("Quick Words file, ${s.binds.errors[0]}", .Some(.EditBinds), "exclamationmark.triangle.fill") }
@@ -82,20 +93,72 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
                     v.text_box("t", fit(mut v, first, font(11.0), (IN - 45.0) * 1.8), .Fill, .Hug, st)
                 }
             }
-            footer(s, l, mut v)
+            if s.has_footer() { footer(s, l, mut v) }
         }
     }
 }
 
+/// The name of the space, and one dot for each space. The dot of this one is its icon. The mouse on a dot shows the name of that space.
+priv fn head(s: App, l: Look, way: f32, mut v: ui.View<Msg>) {
+    let n = s.b.spaces.len()
+    // Only the dot with the icon keeps its width when there are many.
+    let w = std.num.min(20.0, 80.0 / std.num.max(n.to_f32() - 1.0, 1.0))
+    let all = v.scope_id().child("head")
+    let at = s.b.space_ix(s.b.space) ?? return
+    let show = at
+    for i in 0..n { if v.hover_within(all.child("s${s.b.spaces[i].id}")) { show = i } }
+    // The first name fades in. From dot to dot the name changes at once.
+    let peek = v.spring("peek", if show == at { 0.0 } else { 1.0 }, motion.LEAD)
+    let seen = 0.3 + 0.7 * (if show == at { 1.0 - peek } else { peek })
+    v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, align: .Center, pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        let room = IN - 8.0 - (n.to_f32() - 1.0) * w - 20.0 - 28.0
+        let f = bold(if v.measure_text(s.b.spaces[show].name, bold(20.0)) > room - 6.0 { 16.0 } else { 20.0 })
+        v.row("name", ui.Box { w: .Fixed { pt: room }, h: .Fill }) { mut v => v.row("shift", ui.Box { w: .Fixed { pt: room + SHIFT * way }, h: .Fill, align: .Center, justify: .End }) { mut v =>
+            let st = v.style(ui.Style { font: f, color: .Some(l.ink(if show == at { MAIN } else { DIM })), opacity: seen * (1.0 - way * way) })
+            v.text_box("t", fit(mut v, s.b.spaces[show].name, f, room - 6.0), .Fixed { pt: room }, .Hug, st)
+        } }
+        more(mut v, .Space { id: s.b.space })
+        for i in 0..n { dot(s, i, w, mut v) }
+        // Quieter than the buttons above, because the dots are the main thing here.
+        let st = v.style(ui.Style { hover_bg: .Some(l.fill(0.09)), pressed_bg: .Some(l.fill(0.16)), radius: 8.0, squircle: true })
+        v.col("add", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+            v.on_click(.Do { action: .NewSpace })
+            v.describe_click_label("New space")
+            symbol(mut v, "i", "plus", 14.0, 10.5, l.ink(DIM))
+        }
+    }
+}
+
+/// The dot grows into the icon of the space, and back.
+priv fn dot(s: App, i: u64, narrow: f32, mut v: ui.View<Msg>) {
+    let id = s.b.spaces[i].id
+    let ink = Look.of(s.bits, s.b.spaces[i].hue).accent
+    let on = v.spring("on$id", if id == s.b.space { 1.0 } else { 0.0 }, motion.SNAP)
+    let w = narrow + (20.0 - narrow) * on
+    let over = v.spring("over$id", if v.hover_within(v.scope_id().child("s$id")) { 1.0 } else { 0.0 }, motion.LEAD)
+    v.stack("s$id", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 28.0 } }) { mut v =>
+        v.on_click(.Space { id })
+        v.describe_click_label(s.b.spaces[i].name)
+        if on < 0.99 {
+            v.canvas("dot", ui.Size { w, h: 28.0 }) { mut c, _ =>
+                c.line(ui.canvas.Pt.new(w / 2.0, 14.0), ui.canvas.Pt.new(w / 2.0, 14.01), ui.canvas.StrokeStyle { width: (std.num.min(7.0, narrow * 0.62) + 2.0 * over) * (1.0 - on), ink, caps: ui.CAP_ROUND })
+            }
+            v.decorative()
+        }
+        if on > 0.01 {
+            let st = v.style(ui.Style { opacity: on, scale: 0.6 + 0.4 * on })
+            v.col("icon", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v => symbol(mut v, "i", s.b.spaces[i].icon, 16.0, 12.5, ink) }
+        }
+    }
+    more(mut v, .Space { id })
+}
+
 /// All that belongs to one space. After a switch it comes from the side of the new space.
-priv fn space(s: App, l: Look, mut v: ui.View<Msg>) {
-    let ix = (s.b.space_ix(s.b.space) ?? 0).to_f32()
-    let way = std.num.max(-1.0, std.num.min(1.0, ix - v.spring("ix", ix, motion.GLIDE)))
+priv fn space(s: App, l: Look, way: f32, mut v: ui.View<Msg>) {
     v.row("shift", ui.Box { w: .Fixed { pt: IN + SHIFT * way }, h: .Fill, justify: .End }) { mut v =>
-        let st = v.style(ui.Style { opacity: 1.0 - std.f32.abs(way) })
+        let st = v.style(ui.Style { opacity: 1.0 - way * way })
         v.col("space", ui.Box { w: .Fixed { pt: IN }, h: .Fill, style: st }) { mut v =>
             pins(s, l, mut v)
-            space_name(s, l, mut v)
             // The list glides to the active tab. A wheel moves it at once.
             let y = s.list.y - s.list.jumps + v.spring("jumps", s.list.jumps, motion.GLIDE)
             v.list("tabs${s.b.space}", ui.Box { w: .Fill, h: .Fill }, ui.ListAt { first: 0, end: 1, anchor: 0, top: -y, sticky: .None, count: 1 }) { mut v => list(s, l, mut v) }
@@ -136,24 +199,25 @@ priv fn address(s: App, l: Look, mut v: ui.View<Msg>) {
     let over = v.hover_within(v.scope_id().child("address"))
     let off = url.starts_with("http") && !s.b.blocks(site(url)) && s.b.blocks("*")
     let n = if s.live.page_ix(s.b.active() ?? 0) is .Some(p) { s.live.pages[p].blocked } else { 0 }
-    let st = v.style(ui.Style { bg: .Some(l.field(false)), hover_bg: .Some(l.field(true)), radius: 12.0, squircle: true })
-    v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center, style: st, pad: ui.Insets { left: 10.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
+    let proven: Option<bool> = if s.live.page_ix(s.b.active() ?? 0) is .Some(p) { s.live.pages[p].proven } else { .None }
+    let risk = at_risk(url, proven)
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.07)), pressed_bg: .Some(l.fill(0.12)), radius: 9.0, squircle: true })
+    v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: 28.0 }, gap: 2.0, align: .Center, style: st, pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Do { action: .EditAddress })
-        let proven: Option<bool> = if s.live.page_ix(s.b.active() ?? 0) is .Some(p) { s.live.pages[p].proven } else { .None }
-        let risk = at_risk(url, proven)
-        let icon = if url.is_empty() { "magnifyingglass" } else if risk { "lock.slash.fill" } else if url.starts_with("https://") && proven == .Some(true) { "lock.fill" } else { "globe" }
-        symbol(mut v, "lock", icon, 16.0, if url.is_empty() || risk { 12.0 } else { 10.0 }, if risk { l.warn() } else { l.ink(BODY) })
-        if risk { v.describe_click_label("${site(url)}, not secure") }
-        v.spacer("gap", .Fixed { pt: 3.0 }, .Hug)
+        // Only a page that is not secure has a sign.
+        if risk {
+            symbol(mut v, "lock", "lock.slash.fill", 16.0, 12.0, l.warn())
+            v.describe_click_label("${site(url)}, not secure")
+        }
         let more = !s.b.own_extensions().is_empty()
         // The name of the site comes first. The number waits for the mouse when a long name needs its place.
         let count = if off { "" } else if n > 99 { "99+" } else { "$n" }
         let guard = 31.0 + v.measure_text(count, font(11.0))
-        let room = IN - 37.0 - (if more { 30.0 } else { 0.0 })
+        let room = IN - 14.0 - (if risk { 18.0 } else { 0.0 }) - (if more { 30.0 } else { 0.0 })
         let long = v.measure_text(site(url), font(13.0))
         let shows = off || n > 0 && (over || long <= room - guard)
         let f = font(if long > room { 12.0 } else { 13.0 })
-        let text = v.style(ui.Style { font: f, color: .Some(l.ink(if url.is_empty() { BODY } else { MAIN })) })
+        let text = v.style(ui.Style { font: f, color: .Some(l.ink(BODY)) })
         v.text_box("t", if url.is_empty() { "Search or enter address" } else { fit_site(mut v, url, f, room - (if over { 30.0 } else { 0.0 }) - (if shows { guard } else { 0.0 })) }, .Fill, .Hug, text)
         if over && !url.is_empty() { icon_button(mut v, l, "copy", "link", "Copy the address", true, .Do { action: .CopyAddress }) }
         // Last, so they stay in their places below the mouse.
@@ -176,7 +240,7 @@ priv fn shield(mut v: ui.View<Msg>, l: Look, off: bool, count: str, n: u32) {
     }
 }
 
-/// Pinned tabs, four in a row. A pinned tab is a place, so its icon is enough.
+/// Pinned tabs, six in a row. A pinned tab is a place, so its icon is enough. The active one has a piece of the line below it.
 priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
     let ids = s.b.pins()
     let drop = if s.held is .Some(d) { d.pins() } else { false }
@@ -188,9 +252,8 @@ priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
             let id = if i < ids.len() { ids[i] } else { 0 }
             let on = s.b.active() == .Some(id)
             let at = ui.Insets { left: (i % PINS).to_f32() * (PIN_W + PIN_GAP), top: (i / PINS).to_f32() * PIN_STEP, right: 0.0, bottom: 0.0 }
-            v.col("p$id", ui.Box { w: .Hug, h: .Hug, pad: at }) { mut v =>
-                let st = v.style(ui.Style { bg: .Some(if on { l.raised() } else { l.field(false) }), hover_bg: .Some(if on { l.raised() } else { l.field(true) }), pressed_bg: .Some(l.fill(0.16))
-                    radius: 12.0, squircle: true, animate: true, fade_enter: true, shadow_blur: if on { 6.0 } else { 0.0 }, shadow_dy: 1.0, shadow_alpha: if on { 0.14 } else { 0.0 }
+            v.col("p$id", ui.Box { w: .Hug, h: .Hug, align: .Center, pad: at }) { mut v =>
+                let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.07)), pressed_bg: .Some(l.fill(0.12)), radius: 10.0, squircle: true, animate: true, fade_enter: true
                     border_w: if id == 0 { 1.5 } else { 0.0 }, border: .Some(if id == 0 { l.accent } else { ui.Color.clear() }) })
                 v.row("tile", ui.Box { w: .Fixed { pt: PIN_W }, h: .Fixed { pt: PIN_H }, gap: 1.0, align: .Center, justify: .Center, style: st }) { mut v =>
                     // The place for the tab in the hand.
@@ -199,29 +262,19 @@ priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
                     v.on_click(.Show { id })
                     v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
                     v.describe_click_label(s.b.tabs[t].title)
-                    site_icon(s, l, mut v, s.b.tabs[t].url, s.busy.contains(id), 20.0, 1.0)
-                    if s.live.has_sound_sign(id) { sound_sign(s, l, id, mut v) }
+                    let sound = s.live.has_sound_sign(id)
+                    site_icon(s, l, mut v, s.b.tabs[t].url, s.busy.contains(id), if sound { 16.0 } else { 20.0 }, 1.0)
+                    if sound { sound_sign(s, l, id, mut v) }
                 }
                 if id != 0 { more(mut v, .Tab { id }) }
+                if on {
+                    let line = v.style(ui.Style { bg: .Some(l.accent), radius: 1.5, fade_enter: true })
+                    v.rect("line", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 3.0 }, style: line })
+                    v.decorative()
+                }
             }
         }
     }
-}
-
-priv fn space_name(s: App, l: Look, mut v: ui.View<Msg>) {
-    let .Some(i) = s.b.space_ix(s.b.space) else { return }
-    v.row("space", ui.Box { w: .Fill, h: .Fixed { pt: STEP }, gap: 9.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-        symbol(mut v, "i", s.b.spaces[i].icon, 16.0, 11.0, l.accent)
-        let st = v.style(ui.Style { font: bold(12.0), color: .Some(l.ink(DIM)) })
-        let profile = if s.b.spaces[i].profile == 0 { "" } else { fit(mut v, s.b.profile_name(s.b.spaces[i].profile), font(11.0), 80.0) }
-        v.text_box("t", fit(mut v, s.b.spaces[i].name, bold(12.0), IN - 60.0 - (if profile.is_empty() { 0.0 } else { 90.0 })), .Fill, .Hug, st)
-        if !profile.is_empty() {
-            let own = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)) })
-            symbol(mut v, "p", "person.crop.circle", 13.0, 10.5, l.ink(DIM))
-            v.text("profile", profile, own)
-        }
-    }
-    more(mut v, .Space { id: s.b.space })
 }
 
 /// Groups and tabs, with the line behind them.
@@ -260,7 +313,7 @@ priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let pair = s.b.split_of(id)
     let inset = s.b.tabs[i].place.inset()
     let over = v.hover_within(v.scope_id().child("t$id"))
-    let st = v.style(ui.Style { transition: .Curve(FLOW.enter), fade_enter: true, fade_exit: true })
+    let st = v.style(ui.Style { transition: .Curve(FLOW.enter), fade_enter: true })
     let sound = s.live.has_sound_sign(id)
     // A page in the background that asks for something.
     let mark = if s.live.questions.find_index({ q => q.tab == id }) is .Some(q) { s.live.questions[q].about().1 } else { "" }
@@ -327,7 +380,7 @@ priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let .Some(i) = s.b.group_ix(id) else { return }
     let open = s.b.groups[i].open
     let n = s.b.size(id)
-    let st = v.style(ui.Style { transition: .Curve(FLOW.enter), fade_enter: true, fade_exit: true })
+    let st = v.style(ui.Style { transition: .Curve(FLOW.enter), fade_enter: true })
     v.row("g$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, style: st, pad: ui.Insets { left: Place.Loose.inset(), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Fold { id })
         v.on_drag({ ev => .Some(.Drag { row: .Group { id }, ev }) })
@@ -337,31 +390,23 @@ priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
             let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if open { DIM } else { BODY })) })
             v.text_box("t", fit(mut v, s.b.groups[i].name, font(13.0), IN - 70.0), .Fill, .Hug, text)
             if open { return }
-            let small = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)), fade_enter: true, fade_exit: true })
+            let small = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)), fade_enter: true })
             v.text("n", "$n", small)
         }
     }
     more(mut v, .Group { id })
 }
 
+/// The footer is there only when it has something to say.
+priv fn App.has_footer(s: App) -> bool { !s.live.downloads.is_empty() || s.b.profile(s.b.space) != 0 }
+
 priv fn footer(s: App, l: Look, mut v: ui.View<Msg>) {
-    let n = s.b.spaces.len()
     v.row("foot", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center }) { mut v =>
-        if s.live.downloads.is_empty() { v.spacer("files", .Fixed { pt: 28.0 }, .Hug) } else { shelf_button(s, l, mut v) }
-        v.spacer("a", .Fill, .Hug)
-        let w = std.num.min(28.0, (IN - 68.0) / n.to_f32() - 2.0)
-        for i in 0..n {
-            let on = s.b.spaces[i].id == s.b.space
-            let a = Look.of(s.bits, s.b.spaces[i].hue).accent
-            let st = v.style(ui.Style { bg: .Some(if on { l.fill(0.1) } else { ui.Color.clear() }), hover_bg: .Some(l.fill(0.1)), pressed_bg: .Some(l.fill(0.16)), radius: 8.0, squircle: true, animate: true })
-            v.col("s${s.b.spaces[i].id}", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
-                v.on_click(.Space { id: s.b.spaces[i].id })
-                v.describe_click_label(s.b.spaces[i].name)
-                symbol(mut v, "i", s.b.spaces[i].icon, 16.0, 12.5, a)
-            }
-            more(mut v, .Space { id: s.b.spaces[i].id })
+        if !s.live.downloads.is_empty() { shelf_button(s, l, mut v) }
+        if s.b.profile(s.b.space) != 0 {
+            let st = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)) })
+            symbol(mut v, "p", "person.crop.circle", 28.0, 12.0, l.ink(DIM))
+            v.text_box("profile", fit(mut v, s.b.profile_name(s.b.profile(s.b.space)), font(11.0), IN - 80.0), .Fill, .Hug, st)
         }
-        v.spacer("b", .Fill, .Hug)
-        icon_button(mut v, l, "add", "plus", "New space", true, .Do { action: .NewSpace })
     }
 }

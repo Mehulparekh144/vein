@@ -11,6 +11,7 @@ colors:
   graphite: { dark: "#A0A5AC", light: "#6D727A" }
 typography:
   field: { family: "SF Pro", size: 19, weight: regular }
+  space: { family: "SF Pro", size: 20, weight: bold }
   title: { family: "SF Pro", size: 17, weight: semibold }
   body: { family: "SF Pro", size: 13, weight: medium }
   small: { family: "SF Pro", size: 11, weight: medium }
@@ -29,9 +30,9 @@ The scene: a person at a desk, day or night, with 30 tabs. So both light and dar
 ## Colors
 
 - **One color for each space.** Eight colors, all at the same lightness (OKLCH L 0.72 dark, 0.55 light), so no space is louder than another.
-- The color shows in few places: the wash on the glass with a soft light from above, the line beside the tabs, the icon of the space, the load line, the text cursor, and the one choice or button that is on. Without a page, the wash fills the whole window.
-- **Ink** is white on dark and near-black on light. Strengths: 94% main, 78% body, 66% secondary. Text never goes below 66%. Small text on a fill has 78%. A test checks 4.5:1 on all 16 washes, at the place with the most light.
-- **Fills** are ink at 7% hover and 12% pressed. Fields and pinned tiles are ink at 8% on dark and white at 45% on light. The active tab has no surface: the line is thick beside it and its name is heavier.
+- The color shows in few places: the wash on the glass with a soft light from above, the line beside the tabs, the dots of the spaces, the load line, the text cursor, and the one choice or button that is on. Without a page, the wash fills the whole window.
+- **Ink** is white on dark and near-black on light. Strengths: 94% main, 78% body, 66% secondary. Text never goes below 66%. Small text on a fill has 78%. A test checks 4.5:1 on all 16 washes, at the place with the most light, and 3:1 for the line of each group color on each wash.
+- **Fills** are ink at 7% hover and 12% pressed. The address and the pinned tabs have no box. They get a fill only below the mouse. The active tab has no surface: the line is thick beside it and its name is heavier.
 - The GPU mixes colors in linear light. Use `Look.fill` for a layer of ink and `Look.ink` for text, never a plain alpha.
 - A white site icon gets a dark plate on light. A black one gets a white plate on dark.
 - Something went wrong = `Look.warn` (`#FFB340` dark, `#B25000` light), with a triangle and text. Never the color of a space, because a space can be red or green. All other notices have an icon in ink.
@@ -43,12 +44,12 @@ SF Pro only, the system font. Body is 13 pt, as in every Mac sidebar. No capital
 ## Layout
 
 - Sidebar 248 pt. Page card inset 8 pt on three sides.
-- Rows 34 pt high, 2 pt apart. Icons 16 pt. All targets are 28 pt or more.
+- Rows 34 pt high, 2 pt apart. Icons 16 pt. All targets are 28 pt or more, only a dot of a space is 20 pt wide.
 - The corner of the page card has the same center as the window corner: 26 pt minus the inset of 8 pt = 18 pt on macOS 26, 12 pt before it.
-- Text in the address and the space name starts at 35 pt. Text in the settings starts at 28 pt.
+- The name of the space, the address and the first pinned icon start at 16 pt. Text in the settings starts at 28 pt.
 - The line is 10 pt from the left end of the rows. A row starts 4 pt after the line, or after the branch of its group. Text starts 8 pt after that, or after the icon.
-- Order in the sidebar: window buttons and navigation, address with the extensions button, pinned tiles, space name, groups, tabs, new tab, footer with downloads and spaces.
-- Pinned tabs are icon tiles, four in a row. A pinned tab is a place, so its icon is enough.
+- Order in the sidebar: window buttons and navigation, name of the space with a dot for each space, address with the extensions button, pinned tabs, groups, tabs, new tab. A footer comes only for downloads or for the name of a profile.
+- Pinned tabs are plain icons, six in a row. A pinned tab is a place, so its icon is enough.
 
 ## The line
 
@@ -73,11 +74,13 @@ Continuous corners in the window. Floating panels have round corners, because th
 
 | Component | States |
 |---|---|
+| Name of the space | 20 pt bold, 16 pt when it is long; with the mouse on a dot it shows the name of that space at 66%; a right click opens the menu of the space |
+| Dot of a space | 7 pt in the color of the space, 9 pt below the mouse; the dot of this space is its icon. The target is 20 x 28 pt. With more than five spaces the dots are smaller and closer |
 | Tab row | rest, hover (close button fades in), active (the thick part of the line, a heavier name), loading (ring replaces the icon), asleep (icon at 55%), dragged (lifts), playing (three bars after the site icon), muted (a crossed-out speaker in the same place). A click on the sign turns the sound off or on |
-| Pinned tile | rest, hover, active, loading, asleep, playing and muted (the same sign beside the icon) |
+| Pinned tab | rest, hover, active (a short piece of the line below the icon), loading, asleep, playing and muted (the same sign beside the icon) |
 | Icon button | 28 pt; rest 78% ink, hover fill, pressed fill, disabled 34% |
 | Text button | 28 pt, radius 8; 32 pt, radius 9 next to a field; round in a notice |
-| Address | rest shows the site only, in full when it fits; hover shows the copy button; click opens the full address in the command bar |
+| Address | a plain line below the name; it shows the site only, in full when it fits; a sign comes only when the page is not secure; hover shows the copy button; click opens the full address in the command bar |
 | Command bar | field 58, rows 44, the picked surface glides between rows, one right-hand hint on the picked row |
 | Extensions button | a puzzle piece at the end of the address row, 28 pt; only when the profile has extensions. A click opens a menu below it: one line with the icon and name for each extension (gray when off), "Manage" with options, on or off and remove for each one, and "Get Extensions…" |
 | Extension popup | below the address row, radius 12, the size of its page, on glass with a native shadow |
@@ -88,7 +91,7 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Web app window | a native window with a title bar and no sidebar; the title shows the address too when the page is not a part of the app; questions come as sheets |
 | Notice | one line, 2 s, or 6 s with its one action |
 | Question of a page | top left of the page; the site, what it wants, "Don’t Allow" and "Allow" |
-| Downloads | above the footer; a ring on the button shows the progress of all files |
+| Downloads | the list opens above its button in the footer; a ring on the button shows the progress of all files |
 | Settings | 720 x 520 glass panel, three parts at the left: General, Quick Words, Shortcuts |
 | Window without a page | the logo and three rows; the first time with one line of help for each row; a private space says what it keeps |
 
@@ -101,10 +104,11 @@ Springs with no bounce, except where a hand lets go. Every motion can be interru
 | Moment | Motion |
 |---|---|
 | Tab switch | The page changes in the same frame. The thick part flows along the line, also through a branch: its front end leads (150 ms), its back end follows (220 ms). With a key it is there at once. |
-| Tab opens or closes | The row fades. The rows below and the line move with one 300 ms spring, so they stay together |
+| Tab opens or closes | A new row fades in, and a closed one goes at once. The rows below and the line move with one 300 ms spring, so they stay together |
 | New active tab outside the visible list | The list glides to it (280 ms), with one more row above or below it. The wheel moves the list at once. |
-| Space switch | The list slides 28 pt in the direction of the space and fades. The wash blends. 280 ms |
-| Group fold | The branch goes back into the line and becomes a ring, or grows out of it. The rows fade and move with it |
+| Space switch | The name and the list slide 28 pt from the side of the space and fade in, 280 ms. The old ones go at once, and the wash blends. The dot grows into the icon of the space from 60% of its size, 250 ms |
+| Mouse on a dot | The dot grows, and the name fades to the name of that space, 150 ms. From dot to dot the name changes at once |
+| Group fold | The branch goes back into the line and becomes a ring, or grows out of it. The rows go at once, and the list closes the gap with the line |
 | Command bar, settings | Complete and ready for typing in the first frame. Only the shade behind fades in. All of it fades out. The picked surface glides between rows. |
 | Quick word | The search icon turns into the icon of the site (0.3 s), a thin line in its colors runs under the field (0.4 s), and the whole bar takes a little of the color. It all runs back when the word goes. |
 | Extension popup | Fades in after its page has a size (120 ms). It goes at once. |
@@ -136,4 +140,5 @@ Reduce Motion: no movement, only fades. Reduce Transparency: a solid wash.
 - Do show a shortcut where a person looks for the action.
 - Do not animate typing, scrolling or a tab switch.
 - Do not add a border and a wide shadow to the same element. Exception: on dark, a floating panel has a 0.5 pt light edge, because a shadow does not show there.
+- Do not animate what a person starts with a key and does many times a day: the next tab, the command bar, the settings.
 - Do not use color without an icon, text or position that says the same.

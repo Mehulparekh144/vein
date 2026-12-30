@@ -16,7 +16,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 
 | # | Feature | Behavior |
 |---|---|---|
-| 1 | Vertical tabs, groups, pins, spaces | From version 1. Pins are icon tiles. One line runs beside the tabs: groups are branches, and the thick part flows to the active tab. The list scrolls to a new active tab. |
+| 1 | Vertical tabs, groups, pins, spaces | From version 1. Pins are icons, six in a row. One line runs beside the tabs: groups are branches, and the thick part flows to the active tab. The list scrolls to a new active tab. |
 | 2 | Look | Glass window in the color of the space. Light and dark follow macOS. Reduce Motion and Reduce Transparency work. |
 | 3 | Site icons | Real icons, kept on disk. A site without an icon shows its first letter. |
 | 4 | Command bar | Finds tabs, history, addresses, word binds and actions. Shows the shortcut of an action. Fast typing loses no letter. |
@@ -24,7 +24,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 6 | Find and zoom | `cmd+f`, next, previous, count. `cmd+plus`, `cmd+minus`, `cmd+0`. |
 | 7 | Menus | macOS menu bar with all actions. Right-click menus for the page, tabs, groups and spaces. Each command has one name in all places. |
 | 8 | Drag | Move a tab in the list, into a group, or to the pins. |
-| 9 | Spaces | Name, color and icon for each space. |
+| 9 | Spaces | Name, color and icon for each space. The name is the title of the sidebar, with one dot for each space beside it. |
 | 10 | Downloads | Progress, stop, open, show in Finder. |
 | 11 | Permissions | Camera, microphone, location, notifications: one question for each site, the answer stays. |
 | 12 | Sign-in and errors | A panel for HTTP sign-in. An error page with a clear reason and "Try again". |

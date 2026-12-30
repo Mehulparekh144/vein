@@ -37,8 +37,8 @@ p.stdout.on("data", (d) => (out += d));
 p.stderr.on("data", (d) => (err += d));
 const done = new Promise((r) => p.on("exit", r));
 const send = async (...cmds) => { for (const c of cmds) { p.stdin.write(c + "\n"); await sleep(50); } };
-/// The middle of a list row, without and with one line of pinned tiles.
-const row = (i, pins = 0) => 147 + 50 * pins + 36 * i;
+/// The middle of a list row, without and with one line of pinned tabs.
+const row = (i, pins = 0) => 139 + 42 * pins + 36 * i;
 const drag = (x1, y1, x2, y2) => send(`press ${x1} ${y1}`, `drag ${x1 + (x2 - x1) / 2} ${(y1 + y2) / 2}`, `drag ${x2} ${y2}`, `release ${x2} ${y2}`);
 /// Where the line has color at the height `y`: the first and the last point of each part, from the left window edge.
 const line = async (y, wide = 40) => {
@@ -69,9 +69,9 @@ try {
   await drag(100, row(3, 1), 60, 90);
   await saved("*c *a G .d .b");
   // The first tile goes behind the second one, and then down into the list.
-  await drag(36, 116, 100, 116);
+  await drag(26, 140, 65, 140);
   await saved("*a *c G .d .b");
-  await drag(36, 116, 60, 420);
+  await drag(26, 140, 60, 420);
   await saved("*c G .d .b a");
   // The line runs beside all rows, a second one beside the tabs of the group, and it is thick at the active tab.
   await sleep(500);
@@ -113,15 +113,15 @@ try {
   await saved("*c Work .d .b New .a");
   assert.equal(state().groups[1].hue, 1);
   if (process.env.SHOTS) { await sleep(900); await send(`shot ${process.env.SHOTS}-groups.png`); await sleep(400); }
-  await menu(36, 116, "Unpin Tab");
+  await menu(26, 140, "Unpin Tab");
   await saved("Work .d .b New .a c");
   await menu(100, row(3), "Duplicate Tab");
   await saved("Work .d .b New .a c c");
   await send(`mclick 100 ${row(4)}`);
   await saved("Work .d .b New .a c");
-  // Spaces: the footer has the space and the plus button.
-  await menu(60, 109, "Color/Teal");
-  await menu(60, 109, "Icon/Music");
+  // Spaces: the name at the top is the space.
+  await menu(60, 68, "Color/Teal");
+  await menu(60, 68, "Icon/Music");
   await until("color and icon", () => state().spaces[0].hue === 3 && state().spaces[0].icon === "music.note");
   await send("key cmd+ctrl+n", "text My games", "key return");
   await until("icon by name", () => state().spaces[1]?.icon === "gamecontroller.fill");
@@ -136,6 +136,12 @@ try {
   await sleep(300);
   await send(...Array(8).fill("swipe 100 300 20"));
   await until("swipe back", home2);
+  // One dot for each space, at the right of the name. A click on it shows the space.
+  await send("click 202 68");
+  await until("the second dot", () => !home2());
+  await sleep(300);
+  await send("click 182 68");
+  await until("the first dot", home2);
   // The hidden sidebar comes above the page while the mouse is at the edge.
   // The window is not on the screen, so it draws only when an event comes.
   const mouse = async (x, y) => { for (let i = 0; i < 12; i++) await send(`move ${x} ${y + (i % 2)}`); };

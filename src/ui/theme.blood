@@ -66,12 +66,6 @@ pub const DIM: f32 = 0.66
 /// The light that falls on the glass, at its strongest.
 pub fn Look.glow(l: Look) -> ui.Color { l.accent.with_alpha(if l.dark { 0.1 } else { 0.16 }) }
 
-/// The address and the pinned tiles.
-pub fn Look.field(l: Look, hover: bool) -> ui.Color {
-    if l.dark { l.fill(if hover { 0.12 } else { 0.08 }) } else { ui.Color.from_rgb(0xFFFFFF, if hover { 0.7 } else { 0.45 }) }
-}
-/// The raised surface below the active tab.
-pub fn Look.raised(l: Look) -> ui.Color { if l.dark { l.fill(0.17) } else { ui.Color.from_rgb(0xFFFFFF, 0.9) } }
 /// The card below the page, and what shows before a page draws.
 pub fn Look.card(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0x1D1D20 } else { 0xFFFFFF }, 1.0) }
 /// A tile for an icon in the color of the space, on a card.
