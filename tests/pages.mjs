@@ -14,7 +14,7 @@ let broken = true;
 const body = {
   "/words": `<body style="margin:0"><a id="a" href="/words2" style="position:fixed;inset:0 0 50% 0">needle one</a><p style="margin-top:60vh">needle two <p>Needle three`,
   "/slow": `<p>slow`,
-  "/ads": `<body><script>for (const [tag, host] of [["script", "cdn.adnxs.com"], ["img", "adnxs.com"], ["iframe", "a.b.adnxs.com"], ["img", "fine.example"]]) {
+  "/ads": `<body><script>for (const [tag, host] of [["script", "cdn.adnxs.com"], ["img", "adnxs.com"], ["iframe", "a.b.adnxs.com."], ["img", "fine.example"]]) {
     const e = document.createElement(tag); e.src = "http://" + host + ":" + location.port + "/" + tag; document.body.append(e); }</script>`,
   "/hushqz-door": `<link rel="icon" href="/dot.png"><a href="/hushqz-next" target="_blank" style="position:fixed;inset:0">next</a>`,
   "/icon": `<link rel="icon" href="/dot.png">`,
@@ -73,7 +73,7 @@ async function until(what, f) {
 
 const port = 20000 + Math.floor(Math.random() * 20000);
 const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`, "--use-fake-device-for-media-stream",
-  "--host-resolver-rules=MAP *adnxs.com 127.0.0.1, MAP *.example 127.0.0.1"],
+  "--host-resolver-rules=MAP *adnxs.com 127.0.0.1, MAP *adnxs.com. 127.0.0.1, MAP *.example 127.0.0.1"],
   { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
 let out = "", err = "", mark = 0;
 p.stdout.on("data", (d) => (out += d));

@@ -103,9 +103,11 @@ bool ask_app(cef_browser_t *b, NSString *address, bool click) {
     NSAlert *a = [NSAlert new];
     a.messageText = [NSString stringWithFormat:@"Open this link in %@?", app.URLByDeletingPathExtension.lastPathComponent];
     a.informativeText = [NSString stringWithFormat:@"%@ asks for this.\n%@", who(b, nil), cut(address, 200)];
-    [a addButtonWithTitle:@"Open"];
-    // The user can type at the moment when the question comes.
-    if (!click) a.buttons[0].keyEquivalent = @"";
+    NSButton *yes = [a addButtonWithTitle:@"Open"];
+    // The user can type at the moment when the question comes. A page can also ask at the moment of a click.
+    if (!click) yes.keyEquivalent = @"";
+    yes.enabled = NO;
+    wake(yes);
     [a addButtonWithTitle:@"Cancel"];
     show_page(b, a, nil, ^(bool ok) { if (ok) [NSWorkspace.sharedWorkspace openURL:url]; });
     return true;

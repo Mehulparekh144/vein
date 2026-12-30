@@ -318,6 +318,25 @@ const checks = {
     await app.quit();
   },
 
+  async "a hidden tab"() {
+    const app = await start();
+    await app.open("/full");
+    await app.open("/type");
+    // It cannot fill the screen.
+    await app.js("/full", "d.requestFullscreen().catch(() => {}), 1");
+    await sleep(500);
+    assert.equal(await app.place(), SMALL);
+    await until("not in full screen", async () => !(await app.js("/full", "!!document.fullscreenElement")));
+    // Its new tab does not take the user, and the text, out of the private space.
+    await app.send("menu File/New Private Space");
+    await app.open("/type?private");
+    await app.js("/full", `window.open("/child") && 1`);
+    await until("the new tab", async () => (await app.paths()).includes("/child"));
+    await app.send("text abc");
+    await until("text in the private page", async () => (await app.js("/type?private", "i.value")) === "abc");
+    await app.quit();
+  },
+
   async "links to other apps"() {
     const app = await start();
     for (const path of ["/mail", "/call"]) {
@@ -329,6 +348,10 @@ const checks = {
       assert.doesNotMatch(app.out, /^open /m);
       await app.send("click 700 400");
       await app.sheet(/Open this link/);
+      // A key or a click at the moment when the question comes is not an answer.
+      await app.send("key return");
+      await app.sheet(/Open this link/);
+      await sleep(700);
       await app.send("key return");
       await until("open", () => app.out.match(/^open (.*)$/m));
       app.out = app.out.replace(/^open /gm, "opened ");

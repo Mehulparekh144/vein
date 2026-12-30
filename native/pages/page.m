@@ -306,6 +306,8 @@ static void tell_full(NSWindow *w, NSString *site) {
 }
 static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int full) {
     NSWindow *w = window_of(b);
+    // A tab that the user does not see must not come over the one on the screen.
+    if (full && is_hidden(b)) { cef_browser_host_t *h = b->get_host(b); h->exit_fullscreen(h, 1); REL(h); REL(b); return; }
     if (full && !is_full(b)) { leave_full(); g_full = b; b->base.add_ref(&b->base); }
     if (!full && is_full(b)) { REL(g_full); g_full = NULL; }
     layout();

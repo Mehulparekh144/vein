@@ -108,7 +108,7 @@ cef_permission_handler_t *CEF_CALLBACK get_ask(cef_client_t *s) { return &g_ask;
 void vein_permit(uint32_t ident, int32_t allow) { POOL; answer(@(ident), allow != 0); }
 
 /// A page can ask while the user clicks in it again and again. The button works after half a second without a click.
-static void wake(NSButton *b) {
+void wake(NSButton *b) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{
         if (CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventLeftMouseDown) < 0.5) wake(b); else b.enabled = YES;
     });

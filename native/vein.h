@@ -179,6 +179,7 @@ void local_forget(int ident);
 int CEF_CALLBACK on_sign_in(cef_request_handler_t *s, cef_browser_t *b, const cef_string_t *origin, int proxy, const cef_string_t *host, int port,
                             const cef_string_t *realm, const cef_string_t *scheme, cef_auth_callback_t *cb);
 cef_jsdialog_handler_t *CEF_CALLBACK get_dialog(cef_client_t *s);
+void wake(NSButton *b); // enables the button after half a second without a click
 void sheet_show(cef_browser_t *b, NSAlert *a, void (^done)(bool ok)); // `done` gets false when the page goes away
 void sheet_drop(int page);
 void sheet_forget(int page);

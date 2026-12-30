@@ -106,3 +106,21 @@ test "a tab without use goes to sleep, but not one that the user would miss" {
     l.event(ev(5, ids[0], 1), "")
     assert l.asleep.is_empty()
 }
+
+priv fn shown(s: App) -> str { if s.note is .Some(n) { "${n.site}|${n.text}" } else { "" } }
+
+test "nothing takes the place of the full screen warning" {
+    let s = App { b: Browser.new(), past: [], binds: Binds.load(""), paths: Paths.of_home("/nowhere"), busy: Set.new<u64>(), icons: Map.new<str, Icon>(), live: Live.new() }
+    let c = ui.Cmds.new<Msg>()
+    let warning = "fills the screen. Press Escape to leave."
+    s.say("doc", "Downloading a.pdf", .None, mut c)
+    s.warn_full("https://a.test/x", mut c)
+    s.say("doc", "Downloading b.pdf", .None, mut c)
+    assert shown(s) == "https://a.test/x|$warning"
+    // The next page in full screen has its own warning.
+    s.warn_full("https://b.test/", mut c)
+    assert shown(s) == "https://b.test/|$warning"
+    s.note = .None
+    s.say("doc", "Downloading c.pdf", .None, mut c)
+    assert shown(s) == "|Downloading c.pdf"
+}
