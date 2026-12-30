@@ -118,12 +118,11 @@ priv fn head(s: App, l: Look, way: f32, mut v: ui.View<Msg>) {
     v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: HEAD }, align: .Center, pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         let files = !s.live.downloads.is_empty()
         let room = IN - 8.0 - (n.to_f32() - 1.0) * w - 20.0 - 28.0 - (if files { 28.0 } else { 0.0 })
-        let f = bold(if v.measure_text(s.b.spaces[show].name, bold(16.0)) > room - 6.0 { 13.0 } else { 16.0 })
         let profile = s.b.spaces[show].profile
         v.row("name", ui.Box { w: .Fixed { pt: room }, h: .Fill }) { mut v => v.row("shift", ui.Box { w: .Fixed { pt: room + SHIFT * way }, h: .Fill, align: .Center, justify: .End }) { mut v =>
-            let st = v.style(ui.Style { font: f, color: .Some(l.ink(if show == at { MAIN } else { DIM })), opacity: seen * (1.0 - way * way) })
+            let st = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if show == at { BODY } else { DIM })), opacity: seen * (1.0 - way * way) })
             v.col("lines", ui.Box { w: .Fixed { pt: room }, h: .Hug }) { mut v =>
-                v.text_box("t", fit(mut v, s.b.spaces[show].name, f, room - 6.0), .Fixed { pt: room }, .Hug, st)
+                v.text_box("t", fit(mut v, s.b.spaces[show].name, font(13.0), room - 6.0), .Fixed { pt: room }, .Hug, st)
                 if profile == 0 { return }
                 let small = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(DIM)), opacity: seen * (1.0 - way * way) })
                 v.text_box("profile", fit(mut v, s.b.profile_name(profile), font(11.0), room - 6.0), .Fixed { pt: room }, .Hug, small)

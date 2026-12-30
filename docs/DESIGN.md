@@ -11,7 +11,6 @@ colors:
   graphite: { dark: "#A0A5AC", light: "#6D727A" }
 typography:
   field: { family: "SF Pro", size: 19, weight: regular }
-  space: { family: "SF Pro", size: 16, weight: bold }
   title: { family: "SF Pro", size: 17, weight: semibold }
   body: { family: "SF Pro", size: 13, weight: medium }
   small: { family: "SF Pro", size: 11, weight: medium }
@@ -74,7 +73,7 @@ Continuous corners in the window. Floating panels have round corners, because th
 
 | Component | States |
 |---|---|
-| Name of the space | at the bottom, 16 pt bold, 13 pt when it is long; the name of a profile is below it in 11 pt; with the mouse on a dot it shows the name of that space at 66%; a right click opens the menu of the space |
+| Name of the space | at the bottom, 13 pt medium as a tab; the name of a profile is below it in 11 pt; with the mouse on a dot it shows the name of that space at 66%; a right click opens the menu of the space |
 | Dot of a space | 7 pt in the color of the space, 9 pt below the mouse; the dot of this space is its icon. The target is 20 x 28 pt. With more than five spaces the dots are smaller and closer |
 | Tab row | rest, hover (close button fades in), active (the thick part of the line, a heavier name), loading (ring replaces the icon), asleep (icon at 55%), dragged (lifts), playing (three bars after the site icon), muted (a crossed-out speaker in the same place). A click on the sign turns the sound off or on |
 | Pinned tab | rest, hover, active (a short piece of the line below the icon), loading, asleep, playing and muted (the same sign beside the icon) |
