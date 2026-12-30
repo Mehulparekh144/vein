@@ -10,6 +10,8 @@ APP=build/Vein.app; C=$APP/Contents; F=$C/Frameworks
 FW='Chromium Embedded Framework.framework'
 VERSION=$(sed -n 's/^ *version: "\(.*\)"$/\1/p' package.blood)
 rm -rf "$APP" && mkdir -p "$C/MacOS" "$F" "$C/Resources"
+# A new Mac does not have the packages of package.lock yet.
+blood --frozen pkg fetch >/dev/null
 blood --frozen build --release vein.main -o ./build/vein-bin
 mv build/vein-bin "$C/MacOS/Vein"
 cp -R assets/Vein.icns assets/mark.rgba assets/block.txt assets/icons assets/helper assets/player assets/vein-tabs.js "$C/Resources/"

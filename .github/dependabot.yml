@@ -1,0 +1,7 @@
+# New versions of the actions in .github/workflows, one time a month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
