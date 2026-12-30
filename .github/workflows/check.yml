@@ -36,10 +36,8 @@ jobs:
       - run: blood check && blood lint
       - run: blood test
       - run: node tests/crx.mjs
+      # The other tests with a window do not work on this machine yet: its screen has fewer pixels, and it is slower.
       - run: node tests/e2e.mjs
-      - name: Try the rest
-        if: always()
-        run: for t in start settings panels sidebar shell pages; do echo "== $t"; node tests/$t.mjs 2>&1 | tail -15; done
 
   # One name for the rule. It is red when a job above fails, stops or does not run.
   all:
