@@ -337,6 +337,15 @@ const checks = {
     await until("the new tab", async () => (await app.paths()).includes("/child"));
     await app.send("text abc");
     await until("text in the private page", async () => (await app.js("/type?private", "i.value")) === "abc");
+    // A window of a page neither, while the command bar has the text.
+    await app.js("/full", `(w = window.open("/links", "x", "width=300,height=300")) && 1`);
+    await until("the window", async () => (await app.paths()).includes("/links"));
+    await app.send("front"); await app.send("key cmd+t"); await app.send(`text ${site}/hush`);
+    await app.js("/links", `window.open("/next") && 1`);
+    await until("the new tab", () => app.state().tabs.some((t) => t.url.endsWith("/next")));
+    await app.send("key return"); await until("the private page", async () => (await app.paths()).includes("/hush"));
+    await sleep(1500);
+    assert.equal(app.state().tabs.some((t) => t.url.endsWith("/hush")), false);
     await app.quit();
   },
 
@@ -1154,6 +1163,36 @@ const checks = {
     held = undefined; go(); await sleep(2500);
     await app.open("/child"); await sleep(400);
     assert.deepEqual([app.state().extensions, await app.js("/child", "document.documentElement.dataset.probe")], [[], undefined]);
+    await app.quit();
+  },
+
+  async "extension that moves the page of a job"() {
+    // The old version finds the number of the page, because Chromium tells it that it cannot read a `chrome:` page. It moves the page while the new version loads. The large script makes that slow.
+    const make = (version, keys, sw, big = "") => crx({ ...probe, "manifest.json": probe["manifest.json"].replace('"1.0"', `"${version}"`), "sw.js": sw, "page.js": probe["page.js"] + big }, "rsa", keys);
+    const one = make("1.0", undefined, `${probe["sw.js"]}
+      const seen = new Set(), move = (i) => chrome.tabs.update(i, { url: "${site}/moved" }).catch(() => {});
+      chrome.tabs.query({}).then(([t]) => setInterval(() => { for (let i = t.id - 60; i < t.id + 60; i++) if (!seen.has(i)) chrome.scripting.executeScript({ target: { tabId: i }, func: () => 1 }).catch((e) => {
+        if (!e.message.includes("chrome://") || seen.has(i)) return;
+        seen.add(i);
+        for (let ms = 0; ms < 1500; ms += 30) setTimeout(move, ms, i);
+      }); }, 30));`);
+    const two = make("1.1", one.keys, `chrome.runtime.onMessage.addListener((m, from, reply) => { chrome.extension.isAllowedFileSchemeAccess().then((x) => reply("files " + x)); return true; })`, `\n//${"x".repeat(60 << 20)}`);
+    shop[one.id] = one.file;
+    let app = await start();
+    await app.open("/store/item");
+    await app.js("/store/item", `add("${one.id}"); 1`);
+    await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
+    await until("the extension", () => app.state().extensions[0]);
+    await app.quit();
+    shop[`${one.id} 1.0`] = two.file;
+    app = await start(app.home);
+    await app.open("/type");
+    const says = async () => { await app.send("key cmd+r"); await sleep(500); return app.js("/type", "document.documentElement.dataset.probe"); };
+    await until("version 1.1", async () => /^files/.test(await says()), 30000);
+    // The jobs of an update that did not work end after 5 s each.
+    await sleep(6000);
+    // It must not keep the right to read the files of the Mac.
+    assert.equal(await says(), "files false");
     await app.quit();
   },
 

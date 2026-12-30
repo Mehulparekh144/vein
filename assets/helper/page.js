@@ -62,7 +62,7 @@ async function serve(m, from) {
   if (m.what === "open") {
     const url = new URL(m.url || "about:blank", `chrome-extension://${from}/`);
     // An extension opens only sites and its own pages.
-    if (!/^https?:$/.test(url.protocol) && url.href !== "about:blank" && url.host !== from) throw new Error(`Vein does not open ${url.protocol} pages`);
+    if (!/^https?:$/.test(url.protocol) && url.href !== "about:blank" && !url.href.startsWith(`chrome-extension://${from}/`)) throw new Error(`Vein does not open ${url.protocol} pages`);
     return tabs({ what: "open", url: url.href, back: !!m.back });
   }
   if (m.what === "show" || m.what === "close") { const tab = await find(); return tabs(tab ? { what: m.what, tab } : { what: "list" }); }

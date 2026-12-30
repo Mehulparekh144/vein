@@ -94,9 +94,9 @@ NSString *ext_text(NSString *dir, NSDictionary *m, NSString *what) {
 /// The texts in a list. A manifest can have any content.
 static NSArray<NSString *> *texts(id list) { return [list isKindOfClass:NSArray.class] ? [list filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id x, NSDictionary *b) { return [x isKindOfClass:NSString.class]; }]] : @[]; }
 
-/// What the extension can do, in words for the user.
+/// What the extension can do, in words for the user. An optional permission counts: the extension can ask Chromium for it later, and Vein does not see that.
 NSArray<NSString *> *ext_powers(NSDictionary *m) {
-    NSMutableOrderedSet *sites = [NSMutableOrderedSet orderedSetWithArray:texts(m[@"host_permissions"])], *out = [NSMutableOrderedSet new];
+    NSMutableOrderedSet *sites = [NSMutableOrderedSet orderedSetWithArray:[texts(m[@"host_permissions"]) arrayByAddingObjectsFromArray:texts(m[@"optional_host_permissions"])]], *out = [NSMutableOrderedSet new];
     if ([m[@"content_scripts"] isKindOfClass:NSArray.class]) for (NSDictionary *c in m[@"content_scripts"]) if ([c isKindOfClass:NSDictionary.class]) [sites addObjectsFromArray:texts(c[@"matches"])];
     bool all = false;
     NSMutableOrderedSet *hosts = [NSMutableOrderedSet new];
@@ -122,7 +122,7 @@ NSArray<NSString *> *ext_powers(NSDictionary *m) {
         @"scripting", @"search", @"sidePanel", @"storage", @"system.cpu", @"system.display", @"system.memory", @"tts", @"unlimitedStorage", @"webRequest", @"webRequestAuthProvider"];
     // Chromium knows no permission with other characters, and the question must not show a text of the extension.
     NSPredicate *known = [NSPredicate predicateWithFormat:@"SELF MATCHES '[A-Za-z0-9.]{1,40}'"];
-    for (NSString *p in texts(m[@"permissions"])) if (![quiet containsObject:p] && [known evaluateWithObject:p]) [out addObject:words[p] ?: [NSString stringWithFormat:@"Use the function “%@”", p]];
+    for (NSString *p in [texts(m[@"permissions"]) arrayByAddingObjectsFromArray:texts(m[@"optional_permissions"])]) if (![quiet containsObject:p] && [known evaluateWithObject:p]) [out addObject:words[p] ?: [NSString stringWithFormat:@"Use the function “%@”", p]];
     return out.array;
 }
 
@@ -162,6 +162,13 @@ static bool only_files(NSString *dir) {
     return ok;
 }
 
+/// The patterns without the files of the Mac: `<all_urls>` has them too. Chromium lets an extension from a folder read them until Vein takes that right away.
+static NSArray<NSString *> *sites(id list) {
+    NSMutableArray *out = [NSMutableArray new];
+    for (NSString *p in texts(list)) if (![p.lowercaseString hasPrefix:@"file:"]) [out addObject:[p isEqualToString:@"<all_urls>"] ? @"*://*/*" : p];
+    return out;
+}
+
 /// Unpacks the archive to `dir` and changes the manifest, so that Chromium loads the folder with the id of the store. No archive = the files are there already. nil = Vein cannot use this extension.
 NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir) {
     NSFileManager *fm = NSFileManager.defaultManager;
@@ -185,6 +192,16 @@ NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir) {
     [m removeObjectForKey:@"update_url"];
     // Chrome gives such an extension one site at the moment of a click. Vein cannot do that, so it asks for all sites, and the user sees that before the yes.
     if ([texts(m[@"permissions"]) containsObject:@"activeTab"]) m[@"host_permissions"] = [texts(m[@"host_permissions"]) arrayByAddingObject:@"<all_urls>"];
+    for (NSString *k in @[@"host_permissions", @"optional_host_permissions"]) if (m[k]) m[k] = sites(m[k]);
+    if ([m[@"content_scripts"] isKindOfClass:NSArray.class]) {
+        NSMutableArray *code = [NSMutableArray new];
+        for (NSDictionary *c in m[@"content_scripts"]) {
+            NSMutableDictionary *d = [c isKindOfClass:NSDictionary.class] ? [c mutableCopy] : nil;
+            d[@"matches"] = sites(d[@"matches"]);
+            if ([d[@"matches"] count]) [code addObject:d];
+        }
+        m[@"content_scripts"] = code;
+    }
     add_tabs(dir, m);
     // The events for tabs come from the helper extension. Without this list, all extensions can send messages.
     if ([m[@"externally_connectable"] isKindOfClass:NSDictionary.class]) { NSMutableDictionary *d = [m[@"externally_connectable"] mutableCopy]; d[@"ids"] = [texts(d[@"ids"]) arrayByAddingObject:HELPER]; m[@"externally_connectable"] = d; }
