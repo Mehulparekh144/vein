@@ -2,7 +2,7 @@
 // Run: node tests/daily.mjs [part of a check name]
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -611,7 +611,7 @@ const checks = {
     await app.sheet(/Add “Probe”/);
     await app.send("button Add Extension"); await answer(/^answer:$/);
     await until("the list", () => app.state().extensions[0]);
-    assert.deepEqual(app.state().extensions, [{ id: good.id, profile: 0, name: "Probe", popup: "popup.html", options: "options.html", off: false }]);
+    assert.deepEqual(app.state().extensions, [{ id: good.id, profile: 0, name: "Probe", popup: "popup.html", options: "options.html", off: false, plugin: false }]);
     assert.ok(!existsSync(join(data, "Extensions", good.id, "link.txt")) && !existsSync(join(data, "Extensions", good.id, "_metadata", "verified_contents.json")));
     const works = (path) => until("the extension works", async () => (await app.js(path, "document.documentElement.dataset.probe")) === "worker heard");
     await app.open("/type"); await works("/type");
@@ -675,6 +675,42 @@ const checks = {
     assert.deepEqual(readdirSync(files), [good.id]);
     await app.quit();
     assert.deepEqual(readdirSync(files), []);
+  },
+
+  async "plugin from a folder"() {
+    const folder = mkdtempSync(join(tmpdir(), "vein-plugin-")), page = (code) => `document.documentElement.dataset.clock = "${code}"`;
+    const write = (name, text) => writeFileSync(join(folder, name), text), runs = (path) => app.js(path, "document.documentElement.dataset.clock");
+    const app = await start(undefined, true, { VEIN_TEST_PLUGIN: folder }), pane = async () => { await app.send("menu Vein/Settings…"); await app.send("click 370 260"); }, add = () => app.send("menu Vein/Add Plugin…");
+    // A folder without a plugin.
+    await add();
+    await until("the note", () => /^event 51 0 0 This folder has no plugin that Vein can use$/m.test(app.out));
+    write("manifest.json", `{ "manifest_version": 3, "name": "Clock", "version": "1", "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["page.js"] }] }`);
+    write("page.js", page("one"));
+    symlinkSync("/etc/hosts", join(folder, "link.txt"));
+    // The user says no, then yes.
+    await add(); await app.sheet(/Add “Clock” to Vein\?.*Read and change your data on 127\.0\.0\.1/); await app.send("button Cancel"); await app.sheet(/^$/);
+    assert.deepEqual(readdirSync(join(app.home, "Library/Application Support/Vein/Extensions")), []);
+    await add(); await app.sheet(/Add “Clock”/); await app.send("button Add Plugin");
+    const [{ id, ...rest }] = await until("the plugin", () => app.state().extensions[0] && app.state().extensions);
+    assert.deepEqual(rest, { profile: 0, name: "Clock", popup: "", options: "", off: false, plugin: true });
+    const files = join(app.home, "Library/Application Support/Vein/Extensions");
+    assert.deepEqual([readdirSync(files), existsSync(join(files, id, "link.txt")), existsSync(join(folder, "vein-tabs.js"))], [[id], false, false]);
+    await app.open("/type"); await until("the plugin runs", async () => (await runs("/type")) === "one");
+    // The same folder again brings the new files, and no second plugin.
+    write("page.js", page("two"));
+    await add(); await app.sheet(/Add “Clock”/); await app.send("button Add Plugin"); await app.sheet(/^$/);
+    await until("the new files", async () => { await app.send("key cmd+r"); await sleep(300); return (await runs("/type")) === "two"; });
+    assert.equal(app.state().extensions.length, 1);
+    // The settings turn it off, on, and remove it.
+    await pane();
+    if (process.env.SHOTS) { await sleep(400); await app.send(`shot ${process.env.SHOTS}-plugins.png`); }
+    await app.send("click 958 237"); await until("off", () => app.state().extensions[0].off);
+    await app.send("click 958 237"); await until("on", () => !app.state().extensions[0].off);
+    await app.send("click 908 237");
+    await app.sheet(/Remove “Clock”\?/); await app.send("button Remove");
+    await until("no plugin", () => app.state().extensions.length === 0);
+    await app.quit();
+    assert.deepEqual([readdirSync(files), readFileSync(join(folder, "page.js"), "utf8")], [[], page("two")]);
   },
 
   async "extension that does not go"() {

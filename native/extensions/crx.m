@@ -20,7 +20,7 @@ static bool field(NSData *d, NSUInteger *at, uint64_t *what, NSData **value) {
 }
 
 /// The id of an extension is the start of the hash of its key, with the letters a to p.
-static NSString *id_of(NSData *key) {
+NSString *id_of(NSData *key) {
     uint8_t h[CC_SHA256_DIGEST_LENGTH];
     CC_SHA256(key.bytes, (CC_LONG)key.length, h);
     char s[33] = "";
@@ -134,18 +134,20 @@ static void add_tabs(NSString *dir, NSMutableDictionary *m) {
     m[@"background"] = back;
 }
 
-/// Unpacks the archive to `dir` and changes the manifest, so that Chromium loads the folder with the id of the store. nil = Vein cannot use this extension.
+/// Unpacks the archive to `dir` and changes the manifest, so that Chromium loads the folder with the id of the store. No archive = the files are there already. nil = Vein cannot use this extension.
 NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *file = [dir stringByAppendingString:@".zip"], *at = [dir stringByAppendingPathComponent:@"manifest.json"];
     [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-    [zip writeToFile:file atomically:NO];
-    NSTask *t = [NSTask new];
-    t.executableURL = [NSURL fileURLWithPath:@"/usr/bin/unzip"]; // It keeps all files in the folder.
-    t.arguments = @[@"-qq", @"-o", file, @"-d", dir];
-    t.standardError = t.standardOutput = NSFileHandle.fileHandleWithNullDevice;
-    if ([t launchAndReturnError:nil]) [t waitUntilExit];
-    [fm removeItemAtPath:file error:nil];
+    if (zip) {
+        [zip writeToFile:file atomically:NO];
+        NSTask *t = [NSTask new];
+        t.executableURL = [NSURL fileURLWithPath:@"/usr/bin/unzip"]; // It keeps all files in the folder.
+        t.arguments = @[@"-qq", @"-o", file, @"-d", dir];
+        t.standardError = t.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+        if ([t launchAndReturnError:nil]) [t waitUntilExit];
+        [fm removeItemAtPath:file error:nil];
+    }
     // A link could give the extension a file of the user.
     for (NSString *f in [fm enumeratorAtPath:dir].allObjects) {
         NSString *p = [dir stringByAppendingPathComponent:f];

@@ -14,6 +14,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Sleeping tabs:** a tab without use for 4 hours gives its memory back. A switch is in the settings. The rules are in `docs/PERFORMANCE.md`.
 - **Profiles:** each space can have its own cookies, sign-ins and history. Right click on a space → Profile.
 - **Extensions** of the Chrome Web Store: install, one menu in the address row, popups, new versions each day.
+- **Plugins:** an extension of your own, from a folder. Vein copies the folder to `Extensions/<id>`. The path of the folder gives the id, so the same folder again brings the new files.
 - **Local development:** `native/pages/local.m` finds the servers of the user, waits for one that does not run, and accepts the certificates of this Mac.
 - **Web apps:** "Install as App…" (File menu, tab menu, command bar) writes a small app to `~/Applications/Vein Apps`. `native/mac/install.m` makes it, `native/mac/webapp.m` opens it.
 - **Google Chrome:** import of bookmarks and history, export of the tabs as a bookmarks file.

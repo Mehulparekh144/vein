@@ -448,6 +448,10 @@ test "a profile has its own extensions" {
     assert b.extension_lines() == "abc\t0\t$work\nxyz\t$work"
     b.extensions[0].off = true
     assert b.extension_lines() == "abc\t$work\nxyz\t$work"
+    // The store does not know a plugin.
+    let own = b.add_extension(0, "own\tClock\t\t\t1") ?? 9
+    assert b.extensions[own].plugin && !b.extensions[0].plugin && b.extension_lines() == "abc\t$work\nxyz\t$work"
+    let _ = b.extensions.remove(own)?
     b.extensions[0].off = false
     b.extensions.retain { e => e.id != "xyz" }
     assert b.extensions.len() == 2 && b.extensions[1].name == "Reader 2" && b.extensions[1].options == "o.html"

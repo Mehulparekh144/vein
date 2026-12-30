@@ -27,8 +27,8 @@ pub struct Space { pub id: u64, pub name: str, pub active: Option<u64> = .None, 
 pub struct Profile { pub id: u64, pub name: str }
 
 @derive(Eq, std.Json)
-/// An extension of Chrome in one profile. `popup` and `options` are pages of it, "" = none.
-pub struct Extension { pub id: str, pub profile: u64, pub name: str, pub popup: str = "", pub options: str = "", pub off: bool = false }
+/// An extension of Chrome in one profile. `popup` and `options` are pages of it, "" = none. `plugin` = the user added it from a folder.
+pub struct Extension { pub id: str, pub profile: u64, pub name: str, pub popup: str = "", pub options: str = "", pub off: bool = false, pub plugin: bool = false }
 
 @derive(Copy, Eq, Show, std.Json)
 /// Two tabs that show side by side. `part` = how much of the width the left one has.
@@ -468,21 +468,21 @@ pub fn Browser.remove_profile(mut b: Browser, id: u64) {
     b.gone.push(id)
 }
 
-/// Adds an extension, or takes its new version, and gives its number. `text` = "id, name, popup page, options page" with tab characters between them.
+/// Adds an extension, or takes its new version, and gives its number. `text` = "id, name, popup page, options page, 1 for a plugin" with tab characters between them.
 pub fn Browser.add_extension(mut b: Browser, profile: u64, text: str) -> Option<u64> {
     let f = text.split("\t")
     if f.len() < 4 { return .None }
-    let e = Extension { id: f[0].clone(), profile, name: f[1].clone(), popup: f[2].clone(), options: f[3].clone() }
+    let e = Extension { id: f[0].clone(), profile, name: f[1].clone(), popup: f[2].clone(), options: f[3].clone(), plugin: f.len() > 4 && f[4] == "1" }
     if b.extensions.find_index({ x => x.id == e.id && x.profile == profile }) is .Some(i) { b.extensions[i] = move e; return .Some(i) }
     b.extensions.push(move e)
     .Some(b.extensions.len() - 1)
 }
 
-/// The extensions that are on: "id, profile, profile…" with tab characters, one line each. All profiles use the same files.
+/// The extensions of the store that are on: "id, profile, profile…" with tab characters, one line each. All profiles use the same files.
 pub fn Browser.extension_lines(b: Browser) -> str {
     let out: Vec<str> = []
     for i in 0..b.extensions.len() {
-        let homes = [x.profile for x in b.extensions if x.id == b.extensions[i].id && !x.off]
+        let homes = [x.profile for x in b.extensions if x.id == b.extensions[i].id && !x.off && !x.plugin]
         if !homes.is_empty() && homes[0] == b.extensions[i].profile { out.push("${b.extensions[i].id}\t${std.text.join(["$h" for h in homes], "\t")}") }
     }
     std.text.join(out, "\n")
