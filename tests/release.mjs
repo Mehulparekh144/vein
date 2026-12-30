@@ -59,12 +59,13 @@ function start(home) {
     data: (x) => join(home, "Library/Application Support/Vein", x),
     async send(...cmds) { for (const c of cmds) { const at = app_.out.length; p.stdin.write(c + "\n"); await until(c, () => app_.out.slice(at).includes(`ok ${c}\n`)); await sleep(80); } },
     line: (re) => until(re, () => app_.out.match(re)),
-    async quit() { p.stdin.write("quit\n"); assert.equal(await Promise.race([app_.done, sleep(8000)]), 0); },
+    async end() { assert.equal(await Promise.race([app_.done, sleep(10000)]), 0, `Vein did not end\n${app_.out.slice(-1500)}`); },
+    async quit() { p.stdin.write("quit\n"); await app_.end(); },
   });
   return run;
 }
 const home = () => mkdtempSync(join(dir, "home-"));
-const FRAME = "frame 0 0 1000 640", LINE = "click 120 576"; // the line at the bottom of the sidebar
+const FRAME = "frame 0 0 1000 640", LINE = "click 120 576"; // the line at the bottom of the sidebar. The end of the input follows: a thread that waits for it blocks the end of Vein
 
 try {
   // A file that is not the promised one, answers that are no release, and a release that is not newer change nothing.
@@ -91,8 +92,8 @@ try {
   await v.send(FRAME, "key cmd+t", `text ${site}/mine`, "key return");
   await v.line(/^event 1 \d+ 0 T \/mine$/m);
   if (pics) { await sleep(500); await v.send(`shot ${join(pics, "release.png")}`); }
-  v.p.stdin.write(LINE + "\n");
-  assert.equal(await Promise.race([v.done, sleep(10000)]), 0);
+  v.p.stdin.end(LINE + "\n");
+  await v.end();
   await until("the new version starts", () => existsSync(log) && readFileSync(log, "utf8") === `${app}\n`);
   assert.equal(version(app), "99.0.0");
   execFileSync("codesign", ["--verify", "--deep", "--strict", app]);
@@ -110,8 +111,8 @@ try {
   await v.line(/^event 44 0 0 Update to/m);
   await v.send(FRAME);
   await sleep(400);
-  v.p.stdin.write(LINE + "\n");
-  assert.equal(await Promise.race([v.done, sleep(10000)]), 0);
+  v.p.stdin.end(LINE + "\n");
+  await v.end();
   await until("the old version starts", () => readFileSync(log, "utf8") === `${app}\n${app}\n`);
   assert.notEqual(version(app), "99.0.0");
   const files = got;
