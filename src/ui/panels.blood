@@ -179,7 +179,7 @@ priv fn file_icon(name: str) -> str {
     "doc"
 }
 
-/// The button in the footer. A ring shows how much of all running files is there.
+/// The button beside the dots of the spaces. A ring shows how much of all running files is there.
 pub fn shelf_button(s: App, l: Look, mut v: ui.View<Msg>) {
     let (got, total, busy) = (0u64, 0u64, false)
     for d in s.live.downloads { if d.state == DownloadState.Running { got += d.got; total += d.total; busy = true } }

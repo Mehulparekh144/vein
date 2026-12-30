@@ -539,7 +539,7 @@ const checks = {
     await sleep(1200);
     await sheet(/^$/);
     // The two tabs are the only ones. A middle click in the list closes the first.
-    await send(`mclick 100 ${139 + 36 * session().tabs.findIndex((t) => t.id === Number(id))}`);
+    await send(`mclick 100 ${111 + 36 * session().tabs.findIndex((t) => t.id === Number(id))}`);
     await until("the tab closed", () => !session().tabs.some((t) => t.id === Number(id)));
     await sheet(/^$/);
     await send("key cmd+w");
@@ -695,7 +695,7 @@ const checks = {
     assert.ok(!hits.some((h) => h.headers.host.includes("adnxs")), "an ad host got a request");
 
     // The number in the address row opens a menu that says what it is. The hidden window draws it only when an event comes.
-    const shield = async (item, menu) => { for (let i = 0; i < 8; i++) await send(`move 223 ${98 + (i % 2)}`); await send(`choose ${item} on ${site.slice(7)}`, "click 223 100"); await line(menu); };
+    const shield = async (item, menu) => { for (let i = 0; i < 8; i++) await send(`move 220 ${66 + (i % 2)}`); await send(`choose ${item} on ${site.slice(7)}`, "click 220 67"); await line(menu); };
     await shield("Allow Ads", /^item 3 ads and trackers blocked on this page\|\|disabled/m);
     await event(29, id, 0);
     await until("ads", () => got("cdn.adnxs.com") && got("adnxs.com") && got("a.b.adnxs.com"));
@@ -720,10 +720,10 @@ const checks = {
     await send("key cmd+shift+n", "key cmd+t", `text ${secret}/hush-door`, "key return");
     const id = (await line(/^event 1 (\d+) 0 T \/hush-door$/m))[1];
     await js(`${secret}/hush-door`, `document.cookie = "a=hush; max-age=9999"; localStorage.x = "hush"; 0`);
-    await send("choose Mute Tab", "rclick 100 139");
+    await send("choose Mute Tab", "rclick 100 111");
     await event(28, id, 1);
     assert.doesNotMatch(out.slice(mark), /Move to Space/, "a private tab must not leave its space");
-    await send("choose Unmute Tab", "rclick 100 139");
+    await send("choose Unmute Tab", "rclick 100 111");
     await event(28, id, 0);
     // A link in the page stays private, and a link from another app does not become private.
     await send("click 700 300");

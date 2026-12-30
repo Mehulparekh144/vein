@@ -65,7 +65,7 @@ const web = createServer(async (q, r) => {
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
 /// The button of the extensions in the address row.
-const MENU = "click 226 100";
+const MENU = "click 223 67";
 const site = `http://127.0.0.1:${web.address().port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f, ms = 10000) {
@@ -476,7 +476,7 @@ const checks = {
     await wide("/full", 1024);
     // A tab that the user drops on the left half of the page goes there.
     await look();
-    for (const c of ["press 100 139", "drag 180 170", "drag 400 300"]) await app.send(c);
+    for (const c of ["press 100 111", "drag 180 142", "drag 400 300"]) await app.send(c);
     await wide("/full", 1024);
     if (process.env.SHOTS) { for (let i = 0; i < 12; i++) await app.send(`drag ${400 + (i % 2)} 300`); await app.send(`shot ${process.env.SHOTS}-land.png`); }
     await app.send("release 400 300");
@@ -494,7 +494,7 @@ const checks = {
     let app = await start();
     const data = join(app.home, "Library/Application Support/Vein"), space = (n) => app.state().spaces.find((x) => x.name === n);
     const cookie = (path, code = "document.cookie") => app.js(path, code);
-    const pick = async (item) => { await app.send(`choose ${item}`); await app.send("rclick 60 68"); };
+    const pick = async (item) => { await app.send(`choose ${item}`); await app.send("rclick 60 794"); };
     await app.open("/type");
     await cookie("/type", `document.cookie = "who=home;max-age=9999", localStorage.x = "home", 1`);
     // The command makes a space with a new profile.
@@ -737,7 +737,7 @@ const checks = {
     await app.open("/store/item"); await app.js("/store/item", `add("${other.id}"); 1`); await app.sheet(/Add “Clock”/); await app.send("button Add Extension");
     await until("the extension", () => app.state().extensions[0]);
     const news = (path) => until(`the card of ${path}`, () => app.out.includes(`"title":"Card of ${path}"`));
-    await app.open("/links"); await news("/links"); await app.send("click 58 791"); await sleep(300);
+    await app.open("/links"); await news("/links"); await app.send("click 58 755"); await sleep(300);
     assert.equal(await said("/links"), undefined);
     // The card is at the bottom of the sidebar, and each part of it answers.
     await app.send("menu Vein/Add Plugin…"); await app.sheet(/Add “Clock”/); await app.send("button Add Plugin");
@@ -745,22 +745,22 @@ const checks = {
     const page = await app.open("/type"), now = () => app.state().spaces[0].active, last = () => JSON.parse(app.out.match(/^event 52 0 0 (.*)$/gm).filter((l) => l.includes(id)).at(-1).slice(13));
     await until("the picture", () => app.out.split("\n").some((l) => l.includes(id) && /"picture":"[^"]{27648}"/.test(l)));
     await sleep(500); // The card rises.
-    for (const [at, x] of [["28 791", "back"], ["58 791", "go"], ["150 791", "mute"], ["124 767", "progress 0.50"], ["182 791", "volume 0.25"]]) { await app.send(`click ${at}`); await hears("/type", x); }
+    for (const [at, x] of [["28 755", "back"], ["58 755", "go"], ["150 755", "mute"], ["124 731", "progress 0.50"], ["182 755", "volume 0.25"]]) { await app.send(`click ${at}`); await hears("/type", x); }
     // A line goes with the hand. The page hears the last place.
-    await app.send("press 60 767"); await app.send("drag 100 767"); await app.send("drag 177 700"); await sleep(200);
+    await app.send("press 60 731"); await app.send("drag 100 731"); await app.send("drag 177 700"); await sleep(200);
     assert.equal(await said("/type"), "volume 0.25");
     await app.send("release 177 700"); await hears("/type", "progress 0.75");
     if (process.env.SHOTS) { await sleep(400); await app.send(`shot ${process.env.SHOTS}-card.png`); }
     // The newest card is on top. When its page goes, the one before it comes back. A click on its text shows its tab.
     await app.open("/child"); await until("the new card", () => last().face.title === "Card of /child");
-    await app.send("click 58 791"); await hears("/child", "go");
+    await app.send("click 58 755"); await hears("/child", "go");
     await app.send("key cmd+w"); await until("the old card", () => last().face.title === "Card of /type");
     await app.open("/post"); await until("a card", () => last().face.title === "Card of /post"); await app.send("key cmd+w"); await until("the old card", () => last().face.title === "Card of /type");
     await app.send("key cmd+alt+down"); await until("another tab", () => now() !== +page);
-    await app.send("click 120 736"); await until("its tab", () => now() === +page);
+    await app.send("click 120 700"); await until("its tab", () => now() === +page);
     // Off: no card, so a click in its place goes nowhere.
     await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await app.send("click 958 291"); await until("off", () => app.state().extensions.find((e) => e.plugin).off);
-    await app.send("key escape"); await sleep(500); await app.send("click 58 791"); await sleep(300);
+    await app.send("key escape"); await sleep(500); await app.send("click 58 755"); await sleep(300);
     assert.equal(await said("/type"), "progress 0.75");
     await app.quit();
   },
@@ -776,12 +776,12 @@ const checks = {
     await app.js("/talk", "a.muted = false; 1");
     const first = await shows("the card", (f) => f.title === "T /talk" && f.detail === "127.0.0.1" && f.progress < 0.2 && f.volume === 1 && signs(f) === "gobackward.10 pause.fill goforward.10");
     await sleep(500);
-    await app.send("click 88 791"); await is("/talk", "a.currentTime > 10");
-    await app.send("click 124 767"); await is("/talk", "a.currentTime > 29"); await app.send("click 28 791"); await is("/talk", "a.currentTime < 28");
-    await app.send("click 58 791"); await is("/talk", "a.paused"); await shows("the pause", (f) => signs(f).includes("play.fill"));
-    await app.send("click 58 791"); await is("/talk", "!a.paused"); await shows("the play", (f) => signs(f).includes("pause.fill"));
-    await app.send("click 182 791"); await is("/talk", "Math.abs(a.volume - 0.25) < 0.02"); await shows("the volume", (f) => Math.abs(f.volume - 0.25) < 0.02);
-    await app.send("click 150 791"); await is("/talk", "a.muted"); await shows("no sound", (f) => f.volume === 0); await app.send("click 150 791"); await is("/talk", "!a.muted && a.volume > 0.2");
+    await app.send("click 88 755"); await is("/talk", "a.currentTime > 10");
+    await app.send("click 124 731"); await is("/talk", "a.currentTime > 29"); await app.send("click 28 755"); await is("/talk", "a.currentTime < 28");
+    await app.send("click 58 755"); await is("/talk", "a.paused"); await shows("the pause", (f) => signs(f).includes("play.fill"));
+    await app.send("click 58 755"); await is("/talk", "!a.paused"); await shows("the play", (f) => signs(f).includes("pause.fill"));
+    await app.send("click 182 755"); await is("/talk", "Math.abs(a.volume - 0.25) < 0.02"); await shows("the volume", (f) => Math.abs(f.volume - 0.25) < 0.02);
+    await app.send("click 150 755"); await is("/talk", "a.muted"); await shows("no sound", (f) => f.volume === 0); await app.send("click 150 755"); await is("/talk", "!a.muted && a.volume > 0.2");
     // A music site: its own names, picture and functions. The newest sound is on top.
     const song = await app.open("/talk?song"), on = (path, x) => is(path, `did.at(-1) === "${x}"`);
     await app.js("/talk?song", `const m = navigator.mediaSession; m.metadata = new MediaMetadata({ title: "Night Drive", artist: "The Tests", artwork: [{ src: location.origin + "/art.png" }] });
@@ -789,16 +789,16 @@ const checks = {
     const second = await shows("the song", (f) => f.title === "Night Drive" && f.detail === "The Tests" && signs(f) === "backward.end.fill pause.fill forward.end.fill");
     assert.ok(second.n > first.n && second.tab === +song && first.tab === +talk);
     await until("the picture", () => all().some((x) => x.picture?.length === 27648)); await sleep(500);
-    for (const [at, x] of [["28 791", "previoustrack"], ["88 791", "nexttrack"], ["58 791", "pause"], ["124 767", "seekto 3"]]) { await app.send(`click ${at}`); await on("/talk?song", x); }
+    for (const [at, x] of [["28 755", "previoustrack"], ["88 755", "nexttrack"], ["58 755", "pause"], ["124 731", "seekto 3"]]) { await app.send(`click ${at}`); await on("/talk?song", x); }
     if (process.env.SHOTS) { await sleep(600); await app.send(`shot ${process.env.SHOTS}-player.png`); }
     // The tab goes, so the talk comes back. The settings hide the card, and show it again.
     await app.send("key cmd+w"); await shows("the talk", (f) => f.title === "T /talk");
     await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await sleep(400);
     if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-settings.png`);
     await app.send("click 958 247"); await until("off", () => app.state().player === false); await app.send("key escape"); await sleep(500);
-    await app.send("click 58 791"); await sleep(300); assert.equal(await app.js("/talk", "a.paused"), false);
+    await app.send("click 58 755"); await sleep(300); assert.equal(await app.js("/talk", "a.paused"), false);
     await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await sleep(400); await app.send("click 958 247"); await until("on", () => app.state().player); await app.send("key escape"); await sleep(500);
-    await app.send("click 58 791"); await is("/talk", "a.paused");
+    await app.send("click 58 755"); await is("/talk", "a.paused");
     // The page takes its media away: the card goes. The private space has no plugins.
     await app.send("key cmd+w"); await until("no card", () => !all().at(-1).face);
     const before = all().length;
@@ -930,7 +930,7 @@ const checks = {
     await app.js("/tone", "c.suspend()"); await said(a, 0);
     assert.doesNotMatch(app.out, new RegExp(`^event 30 ${b} 0`, "m"));
     // A click on the sign turns the sound off, and the next one on.
-    for (const muted of [1, 0]) { await app.send("click 64 175"); await until(`mute ${muted}`, () => new RegExp(`^event 28 ${b} ${muted} $`, "m").test(app.out)); }
+    for (const muted of [1, 0]) { await app.send("click 64 147"); await until(`mute ${muted}`, () => new RegExp(`^event 28 ${b} ${muted} $`, "m").test(app.out)); }
     // Later it plays again.
     app.out = ""; await app.js("/tone", "c.resume()"); await said(a, 1);
     await app.send("key cmd+w"); await app.js("/tone", "c.close()"); await said(a, 0);
@@ -1158,23 +1158,23 @@ const checks = {
     await settle();
     await shot("last");
     // The list is at its end: New Tab, tab 60, tab 59.
-    await app.send("click 100 721");
+    await app.send("click 100 685");
     await active(59);
     // The wheel moves the list and stops at its ends.
     await app.send("swipe 100 300 0 9000");
     await settle();
-    await app.send("click 100 139");
+    await app.send("click 100 111");
     await active(1);
     await app.send("swipe 100 300 0 -360");
     await settle();
     await shot("wheel");
-    await app.send("click 100 139");
+    await app.send("click 100 111");
     await active(11);
     // A new tab opens at the end.
     await app.open("/new");
     await settle();
     await shot("new");
-    await app.send("click 100 721");
+    await app.send("click 100 685");
     await active(60);
     await app.quit();
   },

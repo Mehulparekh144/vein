@@ -11,7 +11,7 @@ test "text is readable on every space color, also where the light from above is 
             let l = Look.of(bits, hue)
             for ink in [l.ink(DIM), l.ink(BODY), l.ink(MAIN)] { assert contrast(ink, layer(l.glow(), l.base)) >= 4.5 }
             // The address, with the mouse on it.
-            assert contrast(l.ink(BODY), layer(l.fill(0.07), layer(l.glow(), l.base))) >= 4.5
+            assert contrast(l.ink(BODY), layer(l.fill(FIELD_OVER), layer(l.glow(), l.base))) >= 4.5
             // The line of a group in the color of the group, on the color of the space.
             for other in 0..hues().len() { assert contrast(Look.of(bits, other).accent, l.base) >= 3.0 }
             // An icon needs 3:1.
