@@ -1,8 +1,9 @@
 // Test driver. It runs only in a test copy with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX [DY] | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
-//   download ID WHAT | permit ID ALLOW | sheet | button TITLE | show TAB PRIVATE URL | drop TAB
+//   nudge X Y | download ID WHAT | permit ID ALLOW | sheet | button TITLE | show TAB PRIVATE URL | drop TAB
 //   front TITLE | close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png | record ON | views | fullscreen | dropfile X Y FILE
+// `nudge` moves the mouse by this distance, but not the pointer: this is what macOS sends while a page holds the mouse.
 // `click X Y cmd` holds the command key. `views` prints the size of the page container, its number of pages, the number of glass panels and who has the keyboard.
 // `dropfile` lets go of a file above the page. No open panel comes: `choose FILE` picks the file for the next one.
 // `key cmd+w repeat` is a repeat of a held key. `key ctrl+tab hold` does not let go of the modifiers. `letgo` does that.
@@ -251,6 +252,15 @@ static void run(NSString *line) {
         for (NSNumber *type in page ? mouse_types(@"move") : mouse_types(w[0]))
             [NSApp postEvent:[NSEvent mouseEventWithType:type.unsignedIntegerValue location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                 windowNumber:g_win.windowNumber context:nil eventNumber:0 clickCount:type.intValue != NSEventTypeMouseMoved pressure:0] atStart:NO];
+    } else if ([w[0] isEqualToString:@"nudge"]) {
+        CGEventRef c = CGEventCreateMouseEvent(NULL, kCGEventMouseMoved, CGPointZero, kCGMouseButtonLeft);
+        // The number without the speed-up is different, so a test can tell which one the page got.
+        CGEventSetIntegerValueField(c, kCGMouseEventDeltaX, 2 * w[1].intValue);
+        CGEventSetIntegerValueField(c, kCGMouseEventDeltaY, 2 * w[2].intValue);
+        CGEventSetIntegerValueField(c, kCGEventUnacceleratedPointerMovementX, w[1].intValue);
+        CGEventSetIntegerValueField(c, kCGEventUnacceleratedPointerMovementY, w[2].intValue);
+        [NSApp postEvent:[NSEvent eventWithCGEvent:c] atStart:NO];
+        CFRelease(c);
     } else if ([w[0] isEqualToString:@"swipe"]) {
         // Two fingers on the trackpad. AppKit has no function that makes this event for a window, so the window goes in the private fields.
         CGEventRef c = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, w.count > 4 ? w[4].intValue : 0, w[3].intValue);

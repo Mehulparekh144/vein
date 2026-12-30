@@ -94,6 +94,7 @@ static bool recorded(NSEvent *e, NSString *chord) {
 @end
 @implementation VeinApp
 - (void)sendEvent:(NSEvent *)e {
+    if (pointer_moves(e)) return;
     BOOL was = self.handlingSendEvent;
     self.handlingSendEvent = YES;
     [super sendEvent:e];
