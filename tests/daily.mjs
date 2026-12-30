@@ -43,7 +43,7 @@ const probe = {
     return true;
   })`,
   "page.js": `chrome.runtime.sendMessage("heard").then((x) => (document.documentElement.dataset.probe = x))`,
-  "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><p>Popup of Probe`, "options.html": "<title>options</title>", "icon.png": readFileSync(new URL("../assets/mark.png", import.meta.url)),
+  "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><p>Popup of Probe`, "options.html": "<title>options</title>", "icon.png": readFileSync(new URL("../site/img/icon.png", import.meta.url)),
 };
 const shop = {}, arts = new Set();
 let held; // the store waits with a new version
