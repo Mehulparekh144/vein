@@ -129,6 +129,8 @@ pub struct App {
     pub peek: bool = false
     /// Counts the changes of the sidebar without motion.
     pub cuts: u64 = 0
+    /// Counts the steps of the active tab that a key made. The line does not flow for these.
+    pub hops: u64 = 0
     pub swipe: Swipe = Swipe {}
     pub list: Scroll = Scroll {}
     pub note: Option<Note> = .None
@@ -443,10 +445,10 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .NewProfile => s.ask(.Profile { space: 0 }, "", mut c)
         .NewPrivateSpace => { let _ = s.b.add_private(); s.sync() }
         .DeleteSpace => s.delete_space(s.b.space)
-        .NextTab => { s.b.step(true); s.sync() }
-        .PreviousTab => { s.b.step(false); s.sync() }
-        .SwitchTab => { s.turn_on(true, mut c); s.land(mut c) }
-        .SwitchTabBack => { s.turn_on(false, mut c); s.land(mut c) }
+        .NextTab => { s.hops += 1; s.b.step(true); s.sync() }
+        .PreviousTab => { s.hops += 1; s.b.step(false); s.sync() }
+        .SwitchTab => { s.hops += 1; s.turn_on(true, mut c); s.land(mut c) }
+        .SwitchTabBack => { s.hops += 1; s.turn_on(false, mut c); s.land(mut c) }
         .NextSpace => { s.b.step_space(true); s.sync() }
         .PreviousSpace => { s.b.step_space(false); s.sync() }
         .ToggleSidebar => {

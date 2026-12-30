@@ -29,9 +29,9 @@ The scene: a person at a desk, day or night, with 30 tabs. So both light and dar
 ## Colors
 
 - **One color for each space.** Eight colors, all at the same lightness (OKLCH L 0.72 dark, 0.55 light), so no space is louder than another.
-- The color shows in few places: the wash on the glass with a soft light from above, the icon of the space, the load line, the text cursor, and the one choice or button that is on. Without a page, the wash fills the whole window.
+- The color shows in few places: the wash on the glass with a soft light from above, the line beside the tabs, the icon of the space, the load line, the text cursor, and the one choice or button that is on. Without a page, the wash fills the whole window.
 - **Ink** is white on dark and near-black on light. Strengths: 94% main, 78% body, 66% secondary. Text never goes below 66%. Small text on a fill has 78%. A test checks 4.5:1 on all 16 washes, at the place with the most light.
-- **Fills** are ink at 7% hover and 12% pressed. Fields and pinned tiles are ink at 8% on dark and white at 45% on light. The active tab is a raised surface: ink at 17% on dark, white at 90% with a soft shadow on light.
+- **Fills** are ink at 7% hover and 12% pressed. Fields and pinned tiles are ink at 8% on dark and white at 45% on light. The active tab has no surface: the line is thick beside it and its name is heavier.
 - The GPU mixes colors in linear light. Use `Look.fill` for a layer of ink and `Look.ink` for text, never a plain alpha.
 - A white site icon gets a dark plate on light. A black one gets a white plate on dark.
 - Something went wrong = `Look.warn` (`#FFB340` dark, `#B25000` light), with a triangle and text. Never the color of a space, because a space can be red or green. All other notices have an icon in ink.
@@ -45,9 +45,21 @@ SF Pro only, the system font. Body is 13 pt, as in every Mac sidebar. No capital
 - Sidebar 248 pt. Page card inset 8 pt on three sides.
 - Rows 34 pt high, 2 pt apart. Icons 16 pt. All targets are 28 pt or more.
 - The corner of the page card has the same center as the window corner: 26 pt minus the inset of 8 pt = 18 pt on macOS 26, 12 pt before it.
-- Text in the sidebar starts at 35 pt: address, space name and rows. Text in the settings starts at 28 pt. A row surface starts 8 pt before its text.
+- Text in the address and the space name starts at 35 pt. Text in the settings starts at 28 pt.
+- The line is 10 pt from the left end of the rows. A row starts 4 pt after the line, or after the branch of its group. Text starts 8 pt after that, or after the icon.
 - Order in the sidebar: window buttons and navigation, address with the extensions button, pinned tiles, space name, groups, tabs, new tab, footer with downloads and spaces.
 - Pinned tabs are icon tiles, four in a row. A pinned tab is a place, so its icon is enough.
+
+## The line
+
+One line runs down beside the tabs, in the color of the space. It is the sign of Vein: a vein with branches.
+
+- An open group is a branch: the line swings out 14 pt with two round arcs, runs beside the tabs of the group in the color of the group, and comes back.
+- A closed group is a ring on the line, with the number of its tabs at the end of its row.
+- The active tab is the thick part, 6 pt. The other half of a split view is 3 pt. All else is 1.5 pt.
+- The line ends in the plus of "New Tab".
+- With the sidebar hidden, the line stays in the strip at the window edge.
+- The branch, the ring and the thick part say the same as the colors, so nobody needs the colors.
 
 ## Elevation and depth
 
@@ -61,7 +73,7 @@ Continuous corners in the window. Floating panels have round corners, because th
 
 | Component | States |
 |---|---|
-| Tab row | rest, hover (close button fades in), active (raised), loading (ring replaces the icon), asleep (icon at 55%), dragged (lifts), playing (three bars after the site icon), muted (a crossed-out speaker in the same place). A click on the sign turns the sound off or on |
+| Tab row | rest, hover (close button fades in), active (the thick part of the line, a heavier name), loading (ring replaces the icon), asleep (icon at 55%), dragged (lifts), playing (three bars after the site icon), muted (a crossed-out speaker in the same place). A click on the sign turns the sound off or on |
 | Pinned tile | rest, hover, active, loading, asleep, playing and muted (the same sign beside the icon) |
 | Icon button | 28 pt; rest 78% ink, hover fill, pressed fill, disabled 34% |
 | Text button | 28 pt, radius 8; 32 pt, radius 9 next to a field; round in a notice |
@@ -71,7 +83,7 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Extension popup | below the address row, radius 12, the size of its page, on glass with a native shadow |
 | Tab switcher | cards on one glass panel in the order of last use; the picked card is raised |
 | Split view | two page cards with a gap of 8 pt; the active one has a line in the color of the space |
-| Tab group | folder icon and a line beside its tabs in the color of the group |
+| Tab group | open: a branch of the line; closed: a ring and the number of its tabs. Both have the color of the group |
 | Ad counter | a shield and a number in the address row; a click opens a menu that tells what it blocked and lets ads load on this site; the shield is crossed out when they can; next to a long name the shield waits for the mouse |
 | Web app window | a native window with a title bar and no sidebar; the title shows the address too when the page is not a part of the app; questions come as sheets |
 | Notice | one line, 2 s, or 6 s with its one action |
@@ -88,11 +100,11 @@ Springs with no bounce, except where a hand lets go. Every motion can be interru
 
 | Moment | Motion |
 |---|---|
-| Tab switch | The page changes in the same frame. The raised surface flows to the new row: its front edge leads (150 ms), its back edge follows (220 ms). |
-| Tab opens or closes | The row fades, the rows below move with a 300 ms spring |
+| Tab switch | The page changes in the same frame. The thick part flows along the line, also through a branch: its front end leads (150 ms), its back end follows (220 ms). With a key it is there at once. |
+| Tab opens or closes | The row fades. The rows below and the line move with one 300 ms spring, so they stay together |
 | New active tab outside the visible list | The list glides to it (280 ms), with one more row above or below it. The wheel moves the list at once. |
 | Space switch | The list slides 28 pt in the direction of the space and fades. The wash blends. 280 ms |
-| Group fold | The arrow turns, the rows fade and close |
+| Group fold | The branch goes back into the line and becomes a ring, or grows out of it. The rows fade and move with it |
 | Command bar, settings | Complete and ready for typing in the first frame. Only the shade behind fades in. All of it fades out. The picked surface glides between rows. |
 | Quick word | The search icon turns into the icon of the site (0.3 s), a thin line in its colors runs under the field (0.4 s), and the whole bar takes a little of the color. It all runs back when the word goes. |
 | Extension popup | Fades in after its page has a size (120 ms). It goes at once. |

@@ -64,7 +64,7 @@ All `.blood` files share the namespace `vein`. A folder is only a place, so no f
 | Quick words, shortcuts, the table of all commands | `src/core/binds.blood` |
 | Ranking in the command bar, address or search, history | `src/core/suggest.blood` |
 | Session and history on disk, icons | `src/core/store.blood` |
-| Window, sidebar, drag | `src/ui/view.blood`, `sidebar.blood`, `drag.blood` |
+| Window, sidebar, the line beside the tabs, drag | `src/ui/view.blood`, `sidebar.blood`, `line.blood`, `drag.blood` |
 | Command bar, find bar and load line, floating cards | `src/ui/bar.blood`, `page.blood`, `panels.blood` |
 | Settings, tab switcher, window without a page | `src/ui/settings.blood`, `switch.blood`, `start.blood` |
 | Menu bar, right-click menus | `src/ui/menus.blood`, `context.blood`, `native/mac/shell.m` |

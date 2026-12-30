@@ -1,5 +1,5 @@
 // Integration test of the sidebar: drives the real Vein.app with the mouse and reads the saved session. Run: node tests/sidebar.mjs
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,8 +38,23 @@ p.stderr.on("data", (d) => (err += d));
 const done = new Promise((r) => p.on("exit", r));
 const send = async (...cmds) => { for (const c of cmds) { p.stdin.write(c + "\n"); await sleep(50); } };
 /// The middle of a list row, without and with one line of pinned tiles.
-const row = (i, pins = 0) => 141 + 50 * pins + 36 * i;
+const row = (i, pins = 0) => 147 + 50 * pins + 36 * i;
 const drag = (x1, y1, x2, y2) => send(`press ${x1} ${y1}`, `drag ${x1 + (x2 - x1) / 2} ${(y1 + y2) / 2}`, `drag ${x2} ${y2}`, `release ${x2} ${y2}`);
+/// Where the line has color at the height `y`: the first and the last point of each part, from the left window edge.
+const line = async (y, wide = 40) => {
+  const png = join(home, "shot.png"), bmp = join(home, "shot.bmp");
+  for (let i = 0; i < 12; i++) await send(`move 600 ${600 + (i % 2)}`);
+  out = ""; await send(`shot ${png}`);
+  for (let i = 0; i < 100 && !out.includes("ok shot"); i++) await sleep(30);
+  execFileSync("sips", ["-s", "format", "bmp", png, "--out", bmp], { stdio: "ignore" });
+  const b = readFileSync(bmp), at = b.readUInt32LE(10), w = b.readInt32LE(18), h = b.readInt32LE(22), by = b.readUInt16LE(28) / 8, step = Math.ceil(w * by / 4) * 4, parts = [];
+  for (let x = 0; x < wide * 2; x++) {
+    const p = at + (h > 0 ? h - 1 - y * 2 : y * 2) * step + x * by, c = [b[p], b[p + 1], b[p + 2]];
+    if (Math.max(...c) - Math.min(...c) < 60) continue;
+    if (parts.at(-1)?.[1] === x / 2 - 0.5) parts.at(-1)[1] = x / 2; else parts.push([x / 2, x / 2]);
+  }
+  return parts;
+};
 
 try {
   for (let i = 0; i < 400 && !/^ready/m.test(out); i++) await sleep(30);
@@ -58,10 +73,17 @@ try {
   await saved("*a *c G .d .b");
   await drag(36, 116, 60, 420);
   await saved("*c G .d .b a");
+  // The line runs beside all rows, a second one beside the tabs of the group, and it is thick at the active tab.
+  await sleep(500);
+  const near = (parts, ...want) => assert.ok(parts.length === want.length && parts.every(([a, b], i) => Math.abs((a + b) / 2 - want[i][0]) < 1 && Math.abs(b - a - want[i][1]) < 1.5), `${JSON.stringify(parts)} is not ${JSON.stringify(want)}`);
+  near(await line(row(1, 1)), [18, 1], [32, 1]);
+  near(await line(row(3, 1)), [18, 5.5]);
   // A press without a move folds the group and shows a tab.
   await send(`press 100 ${row(0, 1)}`, `release 100 ${row(0, 1)}`);
   await sleep(1300);
   assert.equal(JSON.parse(readFileSync(file, "utf8")).groups[0].open, false);
+  // Now the group is a ring on the line.
+  near(await line(row(0, 1)), [12.5, 1.5], [23.5, 1.5]);
 
   // Menus. No menu opens in a test: the driver prints it and takes the line that `choose` named.
   const menu = async (x, y, line) => {
@@ -121,6 +143,7 @@ try {
   await send("key cmd+s");
   await mouse(700, 400);
   await buttons(0);
+  near(await line(600, 8), [4, 1]);
   const folds = async () => { const was = state().groups[0].open; await send(`click 100 ${row(0)}`); await sleep(1300); return state().groups[0].open !== was; };
   assert.equal(await folds(), false, "the page has the click");
   await mouse(4, 300);

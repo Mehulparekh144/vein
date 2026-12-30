@@ -1,0 +1,117 @@
+/// The line of the sidebar. It runs down beside the tabs, swings out beside the tabs of an open group, and is thick beside the active tab.
+namespace vein
+
+/// The middle of the line, seen from the left edge of a row.
+pub const LINE_X: f32 = 10.0
+/// How far the line of a group is from it.
+pub const SWING: f32 = 14.0
+/// The height of one curve. It ends where the thick part of the next tab starts.
+priv const CURVE: f32 = 23.0
+/// A curve is two arcs with this radius, so it has no corner.
+priv const ARC: f32 = (CURVE * CURVE + SWING * SWING) / (4.0 * SWING)
+/// The middle of a row, and half of the thick part without its round ends.
+priv const MID: f32 = ROW / 2.0
+priv const HALF: f32 = 7.0
+/// The rows and the line move with this spring, so they stay together.
+pub const FLOW: motion.Token = motion.Token { enter: motion.SETTLE.enter, exit: motion.SETTLE.enter }
+
+/// The line of one group: the top of its row, how many of its tabs show, and how closed it is. All are on their way while the group opens.
+@derive(Copy)
+pub struct Branch { pub id: u64 = 0, pub top: f32, pub rows: f32, pub shut: f32 = 0.0, pub ink: ui.Color = ui.Color.clear() }
+
+/// Where a row starts: right of the line that is beside it.
+pub fn Place.inset(p: Place) -> f32 { if p is .Group { .. } { LINE_X + SWING + 4.0 } else { LINE_X + 4.0 } }
+
+/// How far a curve is to the side at `y`, from 0 to `SWING`.
+priv fn curve(y: f32) -> f32 {
+    if y <= 0.0 { 0.0 } else if y >= CURVE { SWING } else if y > CURVE / 2.0 { SWING - curve(CURVE - y) } else { ARC - std.f32.sqrt(ARC * ARC - y * y) }
+}
+
+priv fn Branch.from(b: Branch) -> f32 { b.top + MID + 2.0 }
+priv fn Branch.to(b: Branch) -> f32 { b.top + b.rows * STEP + MID + 8.0 + CURVE }
+/// How far the line is from the main line at `y`. A group that closes pulls its line in.
+pub fn Branch.at(b: Branch, y: f32) -> f32 { std.num.min(b.rows, 1.0) * std.num.min(curve(y - b.from()), curve(b.to() - y)) }
+
+/// The point of the line at `y`, and its color there. The colors of the space and of the group mix in the curve.
+priv fn spot(all: Vec<Branch>, y: f32, ink: ui.Color) -> (ui.canvas.Pt, ui.Color) {
+    for b in all {
+        let x = b.at(y)
+        if x > 0.0 { return (ui.canvas.Pt.new(LINE_X + x, y), ui.Color.mix_srgb(ink, b.ink, x / SWING)) }
+    }
+    (ui.canvas.Pt.new(LINE_X, y), ink)
+}
+
+/// Draws the line from `start` to `end` in steps that are short enough for a curve.
+priv fn run(mut c: ui.canvas.Ctx, all: Vec<Branch>, start: f32, end: f32, width: f32, ink: ui.Color, by: f32) {
+    let (at, _) = spot(all, start, ink)
+    let y = start
+    while y < end {
+        y = std.num.min(y + by, end)
+        let (to, tone) = spot(all, y, ink)
+        c.line(at, to, ui.canvas.StrokeStyle { width, ink: tone, caps: ui.CAP_ROUND })
+        at = to
+    }
+}
+
+/// The line behind the rows.
+pub fn line(s: App, l: Look, rows: Vec<Row>, mut v: ui.View<Msg>) {
+    let all: Vec<Branch> = []
+    for i in 0..rows.len() {
+        let .Group { id } = rows[i] else { continue }
+        // A closed group still shows its active tab.
+        let open = s.b.groups[s.b.group_ix(id) ?? 0].open
+        let n = if open { s.b.size(id) } else if s.b.tabs.any({ t => t.place == (Place.Group { id }) && s.b.active() == .Some(t.id) }) { 1 } else { 0 }
+        all.push(Branch { id, top: v.spring("top$id", i.to_f32() * STEP, FLOW), rows: v.spring("rows$id", n.to_f32(), FLOW), shut: v.spring("shut$id", if open { 0.0 } else { 1.0 }, FLOW), ink: s.group_ink(l, id) })
+    }
+    // It ends in the plus of the new tab.
+    let end = v.spring("end", rows.len().to_f32() * STEP, FLOW) + MID + 5.0
+    v.canvas("main", ui.Size { w: LINE_X * 2.0, h: end + 1.0 }) { mut c, _ =>
+        let y = 1.0
+        for b in all {
+            // A closed group is a ring on the line. It closes to a point when the group opens.
+            let r = 5.5 * b.shut
+            let at = ui.canvas.Pt.new(LINE_X, b.top + MID)
+            if r < 0.75 { continue }
+            c.line(ui.canvas.Pt.new(LINE_X, y), ui.canvas.Pt.new(LINE_X, at.y - r), ui.canvas.StrokeStyle { width: 1.5, ink: l.accent })
+            c.arc(at, r, 0.0, motion.TAU, ui.canvas.StrokeStyle { width: 1.75, ink: b.ink })
+            y = at.y + r
+        }
+        let st = ui.canvas.StrokeStyle { width: 1.5, ink: l.accent, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(LINE_X, y), ui.canvas.Pt.new(LINE_X, end), st)
+        c.line(ui.canvas.Pt.new(LINE_X - 5.0, end - 5.0), ui.canvas.Pt.new(LINE_X + 5.0, end - 5.0), st)
+    }
+    v.decorative()
+    for b in all {
+        if b.rows < 0.01 { continue }
+        // Each group has its own canvas, because one canvas holds 256 strokes. It starts at the row of the group.
+        let own: Vec<Branch> = [Branch { top: 0.0, ..b }]
+        let (from, to) = (own[0].from(), own[0].to())
+        let half = std.num.min(CURVE, (to - from) / 2.0)
+        v.col("b${b.id}", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 0.0, top: b.top, right: 0.0, bottom: 0.0 } }) { mut v =>
+            v.canvas("line", ui.Size { w: LINE_X * 2.0 + SWING, h: to }) { mut c, _ =>
+                // The branch of a closed group starts below its ring.
+                run(mut c, own, std.num.max(from, MID + 5.5 * b.shut), from + half, 1.5, l.accent, 1.5)
+                c.line(ui.canvas.Pt.new(LINE_X + own[0].at(from + half), from + half), ui.canvas.Pt.new(LINE_X + own[0].at(to - half), to - half), ui.canvas.StrokeStyle { width: 1.5, ink: b.ink })
+                run(mut c, own, to - half, to, 1.5, l.accent, 1.5)
+            }
+            v.decorative()
+        }
+    }
+    let id = s.b.active() ?? 0
+    let .Some(i) = rows.find_index({ r => r == (Row.Tab { id }) }) else { return }
+    let y = i.to_f32() * STEP + MID
+    // The end in the direction of travel leads, and the other end follows. A key does not wait for that.
+    let (a, b) = (v.spring("a${s.hops}", y, motion.LEAD), v.spring("b${s.hops}", y, motion.TRAIL))
+    let (from, to) = (std.num.min(a, b) - HALF, std.num.max(a, b) + HALF)
+    v.canvas("thick", ui.Size { w: LINE_X * 2.0 + SWING, h: to + 4.0 }) { mut c, _ =>
+        // The other half of a split view.
+        if s.b.split_of(id) is .Some(p) {
+            if rows.find_index({ r => r == (Row.Tab { id: p.other(id) }) }) is .Some(o) {
+                let at = o.to_f32() * STEP + MID
+                run(mut c, all, at - HALF, at + HALF, 3.0, l.accent, HALF)
+            }
+        }
+        run(mut c, all, from, to, 6.0, l.accent, std.num.max(2.0, (to - from) / 100.0))
+    }
+    v.decorative()
+}

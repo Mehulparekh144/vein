@@ -16,7 +16,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 
 | # | Feature | Behavior |
 |---|---|---|
-| 1 | Vertical tabs, groups, pins, spaces | From version 1. Pins are icon tiles. The raised surface flows to the active row. The list scrolls to a new active tab. |
+| 1 | Vertical tabs, groups, pins, spaces | From version 1. Pins are icon tiles. One line runs beside the tabs: groups are branches, and the thick part flows to the active tab. The list scrolls to a new active tab. |
 | 2 | Look | Glass window in the color of the space. Light and dark follow macOS. Reduce Motion and Reduce Transparency work. |
 | 3 | Site icons | Real icons, kept on disk. A site without an icon shows its first letter. |
 | 4 | Command bar | Finds tabs, history, addresses, word binds and actions. Shows the shortcut of an action. Fast typing loses no letter. |

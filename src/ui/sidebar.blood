@@ -224,24 +224,11 @@ priv fn space_name(s: App, l: Look, mut v: ui.View<Msg>) {
     more(mut v, .Space { id: s.b.space })
 }
 
-/// Groups and tabs. The raised surface is one box behind the rows, so it can flow from row to row.
+/// Groups and tabs, with the line behind them.
 priv fn list(s: App, l: Look, mut v: ui.View<Msg>) {
     let rows = s.b.list()
     v.stack("list", ui.Box { w: .Fill, h: .Hug }) { mut v =>
-        if s.b.active() is .Some(id) {
-            if rows.find_index({ r => r == (Row.Tab { id }) }) is .Some(i) {
-                let y = i.to_f32() * STEP
-                // The edge in the direction of travel leads. The other edge follows.
-                let a = v.spring("a${s.b.space}", y, motion.LEAD)
-                let b = v.spring("b${s.b.space}", y, motion.TRAIL)
-                let empty = s.holds(rows[i])
-                let st = v.style(ui.Style { bg: .Some(if empty { l.fill(0.06) } else { l.raised() }), radius: 9.0, squircle: true, shadow_blur: 5.0, shadow_dy: 1.0, shadow_alpha: if empty { 0.0 } else if l.dark { 0.2 } else { 0.12 } })
-                v.col("pill", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 0.0, top: std.num.min(a, b), right: 0.0, bottom: 0.0 } }) { mut v =>
-                    v.rect("p", ui.Box { w: .Fill, h: .Fixed { pt: ROW + std.f32.abs(a - b) }, style: st })
-                    v.decorative()
-                }
-            }
-        }
+        line(s, l, rows, mut v)
         v.col("rows", ui.Box { w: .Fill, h: .Hug, gap: STEP - ROW }) { mut v =>
             for r in rows {
                 match r {
@@ -249,51 +236,51 @@ priv fn list(s: App, l: Look, mut v: ui.View<Msg>) {
                     .Group { id } => group_row(s, l, id, mut v)
                 }
             }
-            let add = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.07)), pressed_bg: .Some(l.fill(0.12)), radius: 9.0, squircle: true, animate: true })
-            v.row("new", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: add, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            let add = v.style(ui.Style { transition: .Curve(FLOW.enter) })
+            v.row("new", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, align: .Center, style: add, pad: ui.Insets { left: Place.Loose.inset(), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
                 v.on_click(.Do { action: .CommandBar })
-                symbol(mut v, "i", "plus", 16.0, 12.0, l.ink(DIM))
-                let st = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(DIM)) })
-                v.text("t", "New Tab", st)
+                surface(l, false, 8.0, mut v) { mut v =>
+                    let st = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(DIM)) })
+                    v.text("t", "New Tab", st)
+                }
             }
         }
     }
+}
+
+/// What is right of the line. It shows the mouse of the whole row.
+priv fn surface(l: Look, held: bool, right: f32, mut v: ui.View<Msg>, body: |mut ui.View<Msg>|) {
+    let st = v.style(ui.Style { bg: .Some(if held { l.fill(0.06) } else { ui.Color.clear() }), hover_bg: .Some(l.fill(0.07)), pressed_bg: .Some(l.fill(0.12)), inherit_hover: true, radius: 9.0, squircle: true, animate: true })
+    v.row("s", ui.Box { w: .Fill, h: .Fill, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: 8.0, top: 0.0, right, bottom: 0.0 } }) { mut v => body(mut v) }
 }
 
 priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let .Some(i) = s.b.tab_ix(id) else { return }
     let on = s.b.active() == .Some(id)
     let pair = s.b.split_of(id)
-    // The other half of the split view on the screen.
-    let half = if pair is .Some(p) { s.b.active() == .Some(p.other(id)) } else { false }
-    // The tabs of a group hang on a line in its color.
-    let tint: Option<ui.Color> = if s.b.tabs[i].place is .Group { id: g } { .Some(s.group_ink(l, g)) } else { .None }
-    let inset: f32 = if tint is .Some(_) { 18.0 } else { 0.0 }
+    let inset = s.b.tabs[i].place.inset()
     let over = v.hover_within(v.scope_id().child("t$id"))
-    let st = v.style(ui.Style { bg: .Some(if half { l.fill(0.07) } else { ui.Color.clear() }), hover_bg: .Some(l.fill(if on { 0.0 } else { 0.07 })), pressed_bg: .Some(l.fill(if on { 0.0 } else { 0.12 })), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
+    let st = v.style(ui.Style { transition: .Curve(FLOW.enter), fade_enter: true, fade_exit: true })
     let sound = s.live.has_sound_sign(id)
     // A page in the background that asks for something.
     let mark = if s.live.questions.find_index({ q => q.tab == id }) is .Some(q) { s.live.questions[q].about().1 } else { "" }
     if mark.is_empty() && pair is .Some(_) { mark = "rectangle.split.2x1" }
-    v.row("t$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: if inset > 0.0 { 17.0 } else { 10.0 }, top: 0.0, right: if over || mark.is_empty() { 3.0 } else { 9.0 }, bottom: 0.0 } }) { mut v =>
+    v.row("t$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, style: st, pad: ui.Insets { left: inset, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Show { id })
         v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
-        if s.holds(.Tab { id }) { return }
-        if tint is .Some(ink) {
-            // As high as the row and the space below it, so the line has no holes.
-            let line = v.style(ui.Style { bg: .Some(ink.with_alpha(0.5)), radius: 1.0, animate: true })
-            v.rect("line", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: ROW + 2.0 }, style: line })
-            v.decorative()
+        surface(l, s.holds(.Tab { id }), if over || mark.is_empty() { 3.0 } else { 9.0 }, mut v) { mut v =>
+            if s.holds(.Tab { id }) { return }
+            let ink = v.spring("awake", if s.live.asleep.contains(id) { 0.4 } else { 1.0 }, motion.SETTLE)
+            site_icon(s, l, mut v, s.b.tabs[i].url, s.busy.contains(id), 16.0, ink)
+            // On this side, so the close button does not move it away from the mouse.
+            if sound { sound_sign(s, l, id, mut v) }
+            let f = if on { bold(13.0) } else { font(13.0) }
+            let text = v.style(ui.Style { font: f, color: .Some(l.ink(if on { MAIN } else { BODY })) })
+            let room = IN - inset - 33.0 - (if over { 36.0 } else { 10.0 }) - (if mark.is_empty() { 0.0 } else { 25.0 }) - (if sound { 27.0 } else { 0.0 })
+            v.text_box("title", fit(mut v, s.b.tabs[i].title, f, room), .Fill, .Hug, text)
+            if !mark.is_empty() { symbol(mut v, "mark", mark, 16.0, 11.0, if mark.starts_with("rect") { l.ink(DIM) } else { l.accent }) }
+            if over { icon_button(mut v, l, "close", "xmark", "Close the tab", true, .Close { id }) }
         }
-        let ink = v.spring("awake", if s.live.asleep.contains(id) { 0.4 } else { 1.0 }, motion.SETTLE)
-        site_icon(s, l, mut v, s.b.tabs[i].url, s.busy.contains(id), 16.0, ink)
-        // On this side, so the close button does not move it away from the mouse.
-        if sound { sound_sign(s, l, id, mut v) }
-        let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if on { MAIN } else { BODY })) })
-        let room = IN - 10.0 - inset - 16.0 - 9.0 - (if over { 36.0 } else { 10.0 }) - (if mark.is_empty() { 0.0 } else { 25.0 }) - (if sound { 27.0 } else { 0.0 })
-        v.text_box("title", fit(mut v, s.b.tabs[i].title, font(13.0), room), .Fill, .Hug, text)
-        if !mark.is_empty() { symbol(mut v, "mark", mark, 16.0, 11.0, if mark.starts_with("rect") { l.ink(DIM) } else { l.accent }) }
-        if over { icon_button(mut v, l, "close", "xmark", "Close the tab", true, .Close { id }) }
     }
     more(mut v, .Tab { id })
 }
@@ -330,38 +317,31 @@ priv fn bars(mut c: ui.canvas.Ctx, tall: [f32; 3], ink: ui.Color) {
     }
 }
 
-/// The color of a group: of its folder and of the line beside its tabs.
+/// The color of the line and the ring of a group. Without its own color it has that of the space.
 pub fn App.group_ink(s: App, l: Look, id: u64) -> ui.Color {
     if s.b.group_ix(id) is .Some(i) { if s.b.groups[i].hue is .Some(h) { return Look.of(s.bits, h).accent } }
-    l.ink(DIM)
+    l.accent
 }
 
 priv fn group_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let .Some(i) = s.b.group_ix(id) else { return }
     let open = s.b.groups[i].open
-    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.07)), pressed_bg: .Some(l.fill(0.12)), radius: 9.0, squircle: true, animate: true, fade_enter: true, fade_exit: true })
-    v.row("g$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, gap: 9.0, align: .Center, style: st, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+    let n = s.b.size(id)
+    let st = v.style(ui.Style { transition: .Curve(FLOW.enter), fade_enter: true, fade_exit: true })
+    v.row("g$id", ui.Box { w: .Fill, h: .Fixed { pt: ROW }, style: st, pad: ui.Insets { left: Place.Loose.inset(), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         v.on_click(.Fold { id })
         v.on_drag({ ev => .Some(.Drag { row: .Group { id }, ev }) })
-        if s.holds(.Group { id }) { return }
-        symbol(mut v, "i", if open { "folder.fill" } else { "folder" }, 16.0, 12.5, s.group_ink(l, id))
-        let text = v.style(ui.Style { font: bold(13.0), color: .Some(l.ink(BODY)) })
-        v.text_box("t", fit(mut v, s.b.groups[i].name, bold(13.0), IN - 70.0), .Fill, .Hug, text)
-        let turn = v.spring("turn", if open { 90.0 } else { 0.0 }, motion.SETTLE)
-        v.canvas("arrow", ui.Size { w: 14.0, h: 14.0 }) { mut c, _ => chevron(mut c, turn, l.ink(DIM)) }
-        v.decorative()
+        v.describe_click_label("${s.b.groups[i].name}, ${if open { "open" } else { "closed" }} group, $n ${if n == 1 { "tab" } else { "tabs" }}")
+        surface(l, s.holds(.Group { id }), 10.0, mut v) { mut v =>
+            if s.holds(.Group { id }) { return }
+            let text = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(if open { DIM } else { BODY })) })
+            v.text_box("t", fit(mut v, s.b.groups[i].name, font(13.0), IN - 70.0), .Fill, .Hug, text)
+            if open { return }
+            let small = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)), fade_enter: true, fade_exit: true })
+            v.text("n", "$n", small)
+        }
     }
     more(mut v, .Group { id })
-}
-
-/// `>` that turns to `v` by `turn` degrees.
-priv fn chevron(mut c: ui.canvas.Ctx, turn: f32, ink: ui.Color) {
-    let a = turn * motion.TAU / 360.0
-    let (sin, cos) = (std.f32.sin(a), std.f32.cos(a))
-    let tip = ui.canvas.Pt.new(7.0 + 1.8 * cos, 7.0 + 1.8 * sin)
-    let st = ui.canvas.StrokeStyle { width: 1.5, ink, caps: ui.CAP_ROUND }
-    c.line(ui.canvas.Pt.new(7.0 - 1.8 * cos + 3.6 * sin, 7.0 - 1.8 * sin - 3.6 * cos), tip, st)
-    c.line(tip, ui.canvas.Pt.new(7.0 - 1.8 * cos - 3.6 * sin, 7.0 - 1.8 * sin + 3.6 * cos), st)
 }
 
 priv fn footer(s: App, l: Look, mut v: ui.View<Msg>) {
