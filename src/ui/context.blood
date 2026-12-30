@@ -33,7 +33,7 @@ pub fn icon_for(name: str) -> str {
     "circle.fill"
 }
 
-/// The lines of a menu. The format of a line is in `native/shell.m`.
+/// The lines of a menu. The format of a line is in `native/mac/shell.m`.
 pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
     let out: Vec<(str, Choice)> = []
     match of {

@@ -1,5 +1,5 @@
 // Takes the pictures of the website and the README: the real Vein.app in the background, with the demo pages of showcase.html.
-// Run: node tests/showcase.mjs FOLDER [scene]. It writes FOLDER/SCENE-dark.png and FOLDER/SCENE-light.png.
+// Run: node tools/showcase.mjs FOLDER [scene]. It writes FOLDER/SCENE-dark.png and FOLDER/SCENE-light.png.
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:https";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

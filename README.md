@@ -108,11 +108,11 @@ key cmd+shift+d   split-view
 | 252 ms | Chromium runs | A tab from yesterday sleeps until you open it. |
 | 363 ms | The first text of the page | |
 
-These are medians with 100 tabs in the sidebar. Mac with M4 and 16 GB, pages from the same Mac, 2026-12-29. The first start after an install takes about 2 seconds. `node tests/speed.mjs` measures your Mac.
+These are medians with 100 tabs in the sidebar. Mac with M4 and 16 GB, pages from the same Mac, 2026-12-29. The first start after an install takes about 2 seconds. `node bench/speed.mjs` measures your Mac.
 
 ### Compared with other browsers
 
-The same page, an empty profile, one tab, 20 starts for each browser. `node tests/compare.mjs` measures it again.
+The same page, an empty profile, one tab, 20 starts for each browser. `node bench/compare.mjs` measures it again.
 
 | Browser | Start to the first text: median (range) | Memory | On the disk |
 |---|---|---|---|
@@ -163,8 +163,8 @@ node tests/e2e.mjs       # drives the real app, behind all other windows
 
 | Document | Content |
 |---|---|
-| [PRODUCT.md](PRODUCT.md) | For whom Vein is, and why |
-| [DESIGN.md](DESIGN.md) | Look and motion |
+| [docs/PRODUCT.md](docs/PRODUCT.md) | For whom Vein is, and why |
+| [docs/DESIGN.md](docs/DESIGN.md) | Look and motion |
 | [docs/SPEC.md](docs/SPEC.md) | Features, speed and limits |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Sources and their critique |
 | [docs/AUDIT.md](docs/AUDIT.md) | Known defects |

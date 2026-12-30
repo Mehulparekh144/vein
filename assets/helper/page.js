@@ -1,4 +1,4 @@
-// This page never shows. There is one for each profile, and it is the link between the extensions and Vein: `vein-tabs.js` in an extension asks here, and native/serve.m answers with `heard`.
+// This page never shows. There is one for each profile, and it is the link between the extensions and Vein: `vein-tabs.js` in an extension asks here, and native/extensions/serve.m answers with `heard`.
 let turn = 0;
 const waits = new Map();
 globalThis.heard = (n, x) => { waits.get(n)?.(x); waits.delete(n); };

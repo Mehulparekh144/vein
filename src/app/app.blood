@@ -59,7 +59,7 @@ pub extern service Web {
     fn picture(name: [u8], mut px: [u8]) -> i32 = "vein_picture";
     /// Native glass below a panel. A width of 0 removes it.
     fn glass(ident: u32, x: f32, y: f32, w: f32, h: f32, radius: f32, dark: u32) = "vein_glass";
-    /// The line format is in `native/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
+    /// The line format is in `native/mac/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
     fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
     /// Takes the rows of `menu_text()`. A chosen item sends event 40 with the action name as text.
     fn menubar(rows: [u8]) = "vein_menubar";

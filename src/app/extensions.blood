@@ -1,4 +1,4 @@
-/// The tabs of Vein for the extensions of Chrome. `native/serve.m` and `assets/helper` bring the questions.
+/// The tabs of Vein for the extensions of Chrome. `native/extensions/serve.m` and `assets/helper` bring the questions.
 namespace vein
 
 /// `what` = "list", "open", "show", "close", or "menu" for the extension with the id in `url`. `back` = the new tab stays in the background.

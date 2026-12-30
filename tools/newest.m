@@ -1,5 +1,5 @@
 // Reads the list of CEF builds from stdin. Prints the name of a build that is newer than vendor/cef, or an empty line. `newest beta` takes a beta too.
-#import "../native/update.h"
+#import "../native/mac/update.h"
 
 int main(int n, char **arg) {
     @autoreleasepool {

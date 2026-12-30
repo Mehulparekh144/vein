@@ -25,7 +25,7 @@ export function crx(files, kind = "rsa", keys = generateKeyPairSync(kind, { modu
 
 if (process.argv[1] === import.meta.filename) {
   const home = mkdtempSync(join(tmpdir(), "vein-crx-test-")), root = new URL("..", import.meta.url).pathname, tool = join(home, "crx");
-  const made = spawnSync("clang", ["-fobjc-arc", "-w", "-DCEF_API_VERSION=15800", `-I${root}vendor/cef`, "-framework", "AppKit", "-framework", "Security", `${root}tests/crx.m`, `${root}native/crx.m`, "-o", tool], { encoding: "utf8" });
+  const made = spawnSync("clang", ["-fobjc-arc", "-w", "-DCEF_API_VERSION=15800", `-I${root}vendor/cef`, `-I${root}native`, "-framework", "AppKit", "-framework", "Security", `${root}tests/crx.m`, `${root}native/extensions/crx.m`, "-o", tool], { encoding: "utf8" });
   assert.equal(made.status, 0, made.stderr);
   let n = 0;
   const run = (file, id) => { writeFileSync(join(home, "x.crx"), file); const dir = join(home, `out${++n}`); return { dir, out: spawnSync(tool, [join(home, "x.crx"), id, dir], { encoding: "utf8" }).stdout }; };

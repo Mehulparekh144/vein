@@ -1,6 +1,6 @@
 # Vein: Spec, version 2
 
-Last updated: 2026-12-29. `PRODUCT.md` says for whom and why. `DESIGN.md` says how it looks and moves. `docs/RESEARCH.md` has the sources and the critique.
+Last updated: 2026-12-29. `docs/PRODUCT.md` says for whom and why. `docs/DESIGN.md` says how it looks and moves. `docs/RESEARCH.md` has the sources and the critique.
 
 A finished, fast macOS browser. Blood holds the logic and the native UI. Chromium draws the pages. It needs macOS 15 and Apple silicon.
 
@@ -70,7 +70,7 @@ key cmd+t command-bar
 2. The sidebar and the command bar are native. They use no renderer process.
 3. An animation never delays typing or a tab switch.
 
-Measured on 2026-12-29 with `node tests/speed.mjs`: M4, 16 GB, 100 tabs in the sidebar, 5000 history rows, local pages.
+Measured on 2026-12-29 with `node bench/speed.mjs`: M4, 16 GB, 100 tabs in the sidebar, 5000 history rows, local pages.
 
 | Metric | Target | Median (worst) |
 |---|---|---|

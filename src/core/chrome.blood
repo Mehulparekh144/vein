@@ -5,7 +5,7 @@ namespace vein
 @derive(std.Json)
 pub struct Link { pub folder: str, pub title: str, pub url: str }
 
-/// What `native/chrome.m` read from one profile of Chrome. `first` = the profile that Chrome made itself.
+/// What `native/mac/chrome.m` read from one profile of Chrome. `first` = the profile that Chrome made itself.
 @derive(std.Json)
 pub struct Chrome { pub name: str, pub first: bool, pub links: Vec<Link>, pub visits: Vec<Visit> }
 
