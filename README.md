@@ -4,7 +4,7 @@
 
 **A better browser for the Mac, and it is open source. Written in [Blood](https://blood-lang.org), on Chromium.**
 
-**[Download Vein.dmg](https://github.com/Mehulparekh144/vein/releases/latest/download/Vein.dmg)** (107 MB, macOS 15 or later, Apple silicon)
+**[Download Vein.dmg](https://github.com/Mehulparekh144/vein/releases/latest/download/Vein.dmg)** (106 MB, macOS 15 or later, Apple silicon)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/img/bar-dark.webp">
