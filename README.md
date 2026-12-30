@@ -159,10 +159,11 @@ blood check && blood test
 node tests/e2e.mjs       # drives the real app, behind all other windows
 ```
 
-`HANDOFF.md` lists all tests and files.
+`HANDOFF.md` lists all tests.
 
 | Document | Content |
 |---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | How the code works, and where to look |
 | [docs/PRODUCT.md](docs/PRODUCT.md) | For whom Vein is, and why |
 | [docs/DESIGN.md](docs/DESIGN.md) | Look and motion |
 | [docs/SPEC.md](docs/SPEC.md) | Features, speed and limits |
