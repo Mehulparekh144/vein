@@ -119,11 +119,11 @@ The same page, an empty profile, one tab, 20 starts for each browser. `node benc
 
 | Browser | Start to the first text: median (range) | Memory | On the disk |
 |---|---|---|---|
-| **Vein 1.0.0** | **412 ms** (384 to 539) | 310 MB | **351 MB** |
-| Chrome 159 | 438 ms (420 to 470) | **250 MB** | 1,508 MB |
-| Brave 159 | 461 ms (438 to 485) | 264 MB | 620 MB |
+| **Vein 1.1.0** | **407 ms** (356 to 459) | 306 MB | **285 MB** |
+| Chrome 159 | 417 ms (380 to 465) | 235 MB | 1,508 MB |
+| Brave 159 | 415 ms (378 to 583) | **225 MB** | 620 MB |
 
-Vein starts a little faster and is the smallest. It uses more memory. The script starts each browser with the command `open`, which adds time, so Vein has 412 ms here and 363 ms above.
+Vein is the smallest. It had the fastest start in each of three measurements, but the times are close. It uses more memory. The script starts each browser with the command `open`, which adds time, so Vein has 407 ms here and 363 ms above. `tools/update.sh` also compresses the installed app, and then it needs 148 MB.
 
 ## Written in Blood
 
