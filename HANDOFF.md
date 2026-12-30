@@ -44,7 +44,7 @@ Tests, rules for changes and old bugs that must not come back: `CONTRIBUTING.md`
 
 ## Security: accepted limits
 
-A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These points stay open on purpose:
+A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), and a second audit before 1.1.0 (`[sec 1/4]` to `[sec 4/4]`). These points stay open on purpose:
 
 - A program of the same user can change `/Applications/Vein.app`. Only a signature of an Apple developer stops that.
 - CEF does not sign its builds. The hash comes from the same server as the build. After the first check, the build trusts `vendor/cef`.
@@ -54,11 +54,12 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These
 - An exception of the blocker for `site:port` works for all ports of the site.
 - After a step back to an older Chromium, cookies can be lost.
 - A private download that still runs stays in the list after the private space closes.
+- A device of the network that has a certificate gets a request when a page names it as the picture of its card.
 - An extension with `activeTab` gets all sites. Chrome gives it one site at the moment of a click. The question before the install says that.
 
 ## Known issues
 
-- `docs/AUDIT.md` lists the open defects. The first ones to fix: 9 (quit with an open popup), 10 (a page that breaks off), 11 (delete a space without a question).
+- `docs/AUDIT.md` lists the open defects. The first ones to fix: 10 (a page that breaks off), 11 (delete a space without a question).
 - With the find bar open, the page gets the keyboard when an extension closes a tab.
 - **No H.264 and no AAC.** The free CEF build has only VP9, AV1 and Opus. Some videos, for example on X and nytimes.com, do not play. YouTube plays. A CEF build with codecs needs Xcode, about 100 GB and many hours.
 - **No Widevine.** Netflix and similar sites do not play.
@@ -88,7 +89,7 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 
 ## Next steps
 
-0. The security audit is done: 0 critical, 0 high, and all 9 medium findings are fixed. About 34 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-1/FINAL-REPORT.md`.
+0. The security audit before 1.1.0 is done: 0 critical, 0 high, and all 12 medium findings are fixed. 22 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-2/FINAL-REPORT.md`. The next audit reads only what changed: give it `run-2/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
 1. Less work for the processor: change 4 in `docs/PERFORMANCE.md` (a slower main loop at rest, frozen pages).
 2. Use the app for a day. Write down what is missing.
 3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.

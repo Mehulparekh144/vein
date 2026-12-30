@@ -7,10 +7,9 @@ How sure: **test** = a test in a test copy showed it. **read** = seen in the cod
 
 | # | Group | Finding | Place | Smallest fix | How sure |
 |---|---|---|---|---|---|
-| 9 | Should | A quit with an open extension popup does not end Chromium cleanly | `native/pages/page.m:579-584`, `native/extensions/popup.m` | `popup_drop()` at the start of `drop_all` | test |
 | 10 | Should | A page that breaks off is replaced by the error page | `native/pages/fail.m:41-63` | Run the script only when `location.protocol === "chrome-error:"` | test |
 | 11 | Should | "Delete Space" and a quit with a running download do not ask | `src/app/app.blood:400-414`, `src/app/main.blood:58` | `Web.sure(…)`, and `applicationShouldTerminate:` with `downloads_run(0)` | read |
-| 12 | Should | `cmd+W` leaves the window in full screen; the full screen notice is cut | `native/pages/page.m:382`, `src/app/app.blood:563`, `src/ui/panels.blood:145` | Toggle `g_wide` back; shorten the site name at its start | test, read |
+| 12 | Should | `cmd+W` leaves the window in full screen | `native/pages/page.m:382` | Toggle `g_wide` back | test |
 | 14 | Should | The sidebar builds all rows in each frame | `src/ui/sidebar.blood:105, 247-280` | Build only the rows in view | test |
 | 15 | Should | A half unpacked update replaces a good extension | `native/extensions/crx.m:141`, `native/extensions/ext.m:208` | Stop when `unzip` ends with an error | read |
 | 16 | Should | "Ads are blocked" is false when the blocker is off for all sites | `src/app/live.blood:122-129, 175-179` | Make the text after `set_block`, from `s.b.blocks(host)` | read |
@@ -32,7 +31,6 @@ One reader found each of these in the code. Confirm it before the fix.
 7. `assets/vein-tabs.js:46-54`: an extension cannot find or focus a window that it opened, and gets no `windows.onRemoved`.
 8. `src/app/extensions.blood:12-41`: the wrong space is "now" when the user is in another profile; a background tab becomes the active tab of a hidden space.
 9. `native/extensions/crx.m:93-103`: `file:///*` gives an empty site name, fewer sites look like new rights.
-10. `native/extensions/serve.m:78`: the bridge checks the browser of the helper, not the address of its page.
 11. `native/extensions/serve.m:62`: the helper gets 60 tries for all profiles together, and the count never starts again.
 12. `native/pages/page.m:104`: `on_home` does not release its context.
 13. `src/app/app.blood:355`: "Open Beside" for a tab of another space changes the space and makes no split.
