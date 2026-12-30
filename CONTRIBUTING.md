@@ -47,7 +47,7 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `node tests/shell.mjs` | Menus, window, links from other apps, About |
 | `node tests/daily.mjs` | Defects that a daily user would find: full screen, close, quit, links, many tabs |
 | `node tests/crx.mjs` | Files of the Chrome Web Store: signature, unpack, manifest. No window. |
-| `node tests/update.mjs` | The update script with a false server. No window. It leaves no test copy, so run `tools/bundle.sh` after it. |
+| `node tests/update.mjs` | The update script with a false server. It builds Vein and runs `tests/e2e.mjs`. It leaves no test copy, so run `tools/bundle.sh` after it. |
 | `node bench/speed.mjs` | Speed and memory, about one minute. |
 | `node bench/compare.mjs` | No test: start, memory and size of Vein, Chrome and Brave, about 5 minutes. The browsers use empty profiles in a temporary folder. |
 | `node tests/site.mjs` | Website and README: files, words and address rules. No window. |
