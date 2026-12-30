@@ -4,7 +4,7 @@
 
 **A better browser for the Mac, and it is open source. Written in [Blood](https://blood-lang.org), on Chromium.**
 
-**[Download Vein.dmg](https://github.com/Mehulparekh144/vein/releases/latest/download/Vein.dmg)** (157 MB, macOS 15 or later, Apple silicon)
+**[Download Vein.dmg](https://github.com/Mehulparekh144/vein/releases/latest/download/Vein.dmg)** (107 MB, macOS 15 or later, Apple silicon)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/img/bar-dark.webp">
@@ -53,6 +53,7 @@ tools/update.sh
 | **Tabs** | Vertical, in groups with a name and a color. Pinned tabs become icons. `ctrl` `tab` goes through the last tabs. |
 | **Spaces** | A separate sidebar with its own icon and color. A wheel gives any color, and you set the transparency and the grain. With a profile, it has its own cookies, sign-ins and history. |
 | **Command bar** | Tabs, history, addresses, searches, actions and your own words. |
+| **Sleeping tabs** | A tab without use for 4 hours gives its memory back. A click loads it again. |
 | **Split view** | Two pages side by side. Drag a tab to a half of the page. |
 | **Sound** | Small bars show which tab plays. One click mutes it. |
 | **Media Player** | A card in the sidebar for the media that plays, with play, skip, place and volume. |
@@ -118,18 +119,18 @@ The same page, an empty profile, one tab, 20 starts for each browser. `node benc
 
 | Browser | Start to the first text: median (range) | Memory | On the disk |
 |---|---|---|---|
-| **Vein 1.0.0** | **412 ms** (384 to 539) | 310 MB | **351 MB** |
-| Chrome 159 | 438 ms (420 to 470) | **250 MB** | 1,508 MB |
-| Brave 159 | 461 ms (438 to 485) | 264 MB | 620 MB |
+| **Vein 1.1.0** | **417 ms** (381 to 458) | 310 MB | **285 MB** |
+| Chrome 159 | 462 ms (394 to 544) | **241 MB** | 1,508 MB |
+| Brave 159 | 459 ms (396 to 996) | 244 MB | 620 MB |
 
-Vein starts a little faster and is the smallest. It uses more memory. The script starts each browser with the command `open`, which adds time, so Vein has 412 ms here and 363 ms above.
+Vein is the smallest. It had the fastest start in each of four measurements, but the times are close. It uses more memory. The script starts each browser with the command `open`, which adds time, so Vein has 417 ms here and 363 ms above. `tools/update.sh` also compresses the installed app, and then it needs 148 MB.
 
 ## Written in Blood
 
 [Blood](https://blood-lang.org) is a young programming language. It compiles to native code and has no garbage collector. Its authors call it "early pre-alpha".
 
-- About 4,400 lines of Blood are the sidebar, the command bar, the settings and the menus. The `ui` package of Blood draws them on the GPU.
-- About 4,200 lines of Objective-C connect Blood with macOS and with Chromium.
+- About 5,000 lines of Blood are the sidebar, the command bar, the settings and the menus. The `ui` package of Blood draws them on the GPU.
+- About 4,400 lines of Objective-C connect Blood with macOS and with Chromium.
 - There is no HTML in the browser itself. So the window needs no web process of its own.
 
 This sorts the tab switcher. It is all of the code for it:
