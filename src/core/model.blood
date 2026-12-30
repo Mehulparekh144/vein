@@ -239,6 +239,9 @@ pub fn Browser.rows(b: Browser) -> Vec<Row> {
 /// The rows below the pinned tabs.
 pub fn Browser.list(b: Browser) -> Vec<Row> { [r for r in b.rows() if !(r is .Tab { id } && b.is_pinned(id))] }
 
+/// The number of tabs in a group.
+pub fn Browser.size(b: Browser, group: u64) -> u64 { [t.id for t in b.tabs if t.place == (Place.Group { id: group })].len() }
+
 /// The pinned tabs of the current space.
 pub fn Browser.pins(b: Browser) -> Vec<u64> { [t.id for t in b.tabs if t.space == b.space && t.place == Place.Pinned] }
 

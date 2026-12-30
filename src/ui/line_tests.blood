@@ -1,0 +1,22 @@
+namespace vein
+
+/// The middle of row `i`.
+priv fn mid(i: f32) -> f32 { i * STEP + ROW / 2.0 }
+
+test "the line is beside the tabs of a group, and back on the main line at the rows around it" {
+    let b = Branch { top: 2.0 * STEP, rows: 3.0 }
+    assert b.at(mid(2.0)) == 0.0
+    for i in [0.0f32, 1.0f32, 6.0f32, 7.0f32] { for d in [-7.0f32, 0.0f32, 7.0f32] { assert b.at(mid(i) + d) < 0.5 } }
+    // The full thick part of each tab in the group is on the straight part.
+    for i in [3.0f32, 4.0f32, 5.0f32] { for d in [-7.0f32, 0.0f32, 7.0f32] { assert std.f32.abs(b.at(mid(i) + d) - SWING) < 0.5 } }
+}
+
+test "a group that closes pulls its line in" {
+    let last = SWING
+    for rows in [1.0f32, 0.75f32, 0.5f32, 0.25f32, 0.0f32] {
+        let now = Branch { top: 0.0, rows }.at(35.0)
+        assert now < last
+        last = now
+    }
+    assert last == 0.0
+}

@@ -800,7 +800,7 @@ const checks = {
     await app.js("/tone", "c.suspend()"); await said(a, 0);
     assert.doesNotMatch(app.out, new RegExp(`^event 30 ${b} 0`, "m"));
     // A click on the sign turns the sound off, and the next one on.
-    for (const muted of [1, 0]) { await app.send("click 52 183"); await until(`mute ${muted}`, () => new RegExp(`^event 28 ${b} ${muted} $`, "m").test(app.out)); }
+    for (const muted of [1, 0]) { await app.send("click 64 177"); await until(`mute ${muted}`, () => new RegExp(`^event 28 ${b} ${muted} $`, "m").test(app.out)); }
     // Later it plays again.
     app.out = ""; await app.js("/tone", "c.resume()"); await said(a, 1);
     await app.send("key cmd+w"); await app.js("/tone", "c.close()"); await said(a, 0);

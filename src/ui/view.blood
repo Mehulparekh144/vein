@@ -59,7 +59,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
                 v.stack("card", ui.Box { w: .Fill, h: .Fill, style: card }) { mut v => if none { start(s, l, mut v) } }
             }
         }
-        if !s.side { edge(mut v) }
+        if !s.side { edge(l, mut v) }
         if peek < 0.004 { held(s, l, mut v) }
         if pair is .Some(_) { ring(l, from, to, mut v) }
         over_page(s, l, from, to, mut v)
@@ -121,10 +121,13 @@ priv fn glow(s: App, l: Look, mut v: ui.View<Msg>) {
     v.decorative()
 }
 
-/// The mouse at the left window edge shows the hidden sidebar.
-priv fn edge(mut v: ui.View<Msg>) {
-    v.rect("edge", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill })
-    v.decorative()
+/// The mouse at the left window edge shows the hidden sidebar. The line of the space stays there.
+priv fn edge(l: Look, mut v: ui.View<Msg>) {
+    v.row("edge", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill, justify: .Center }) { mut v =>
+        let st = v.style(ui.Style { bg: .Some(l.accent), fade_enter: true, fade_exit: true })
+        v.rect("line", ui.Box { w: .Fixed { pt: 1.5 }, h: .Fill, style: st })
+        v.decorative()
+    }
     v.on_input({ move e => if e.kind is .Move { .Send(.Peek { on: true }) } else { .Pass } })
 }
 
