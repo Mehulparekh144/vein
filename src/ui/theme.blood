@@ -20,21 +20,56 @@ pub fn hues() -> Vec<Hue> {
 /// The color as a number, for a native menu.
 pub fn Hue.dot(h: Hue, bits: u32) -> u32 { if bits & 1 != 0 { h.dark } else { h.light } }
 
+/// A color of the user is a place on the wheel: an angle from 0 to 359 and a strength from 0 to 100. The colors of `hues()` have the strength 50.
+/// It is one number, so it goes where a number of `hues()` goes.
+pub const OWN: u64 = 1000
+pub fn own_hue(angle: u64, strength: u64) -> u64 { OWN * (strength + 1) + angle }
+/// Where a color is on the wheel, with the strength from 0 to 1.
+pub fn on_wheel(hue: u64) -> (f32, f32) {
+    if hue >= OWN { return ((hue % OWN).to_f32(), std.num.min((hue / OWN - 1).to_f32() / 100.0, 1.0)) }
+    let at: [f32; 8] = [20.0, 62.0, 145.0, 195.0, 245.0, 278.0, 330.0, 260.0]
+    (at[hue % HUES], if hue % HUES == HUES - 1 { 0.04 } else { 0.5 })
+}
+
+/// A color with this lightness in OKLCH. A screen cannot show each strength, so a color that is too strong loses some of it.
+pub fn oklch(light: f32, strength: f32, angle: f32) -> ui.Color {
+    let (x, y) = (std.f32.cos(angle * std.f32.TAU / 360.0), std.f32.sin(angle * std.f32.TAU / 360.0))
+    let (low, high, at) = (0.0f32, strength, strength)
+    let c = ui.Color.clear()
+    for _ in 0..12 {
+        let (u, v, w) = (light + at * (0.396338 * x + 0.215804 * y), light - at * (0.105561 * x + 0.063854 * y), light - at * (0.089484 * x + 1.291486 * y))
+        let (l, m, s) = (u * u * u, v * v * v, w * w * w)
+        let (r, g, b) = (4.076742 * l - 3.307712 * m + 0.23097 * s, 2.609757 * m - 1.268438 * l - 0.341319 * s, 1.707615 * s - 0.004196 * l - 0.703419 * m)
+        c = ui.Color { r: std.f32.clamp(r, 0.0, 1.0), g: std.f32.clamp(g, 0.0, 1.0), b: std.f32.clamp(b, 0.0, 1.0), a: 1.0 }
+        if std.num.min(r, std.num.min(g, b)) > -0.001 && std.num.max(r, std.num.max(g, b)) < 1.001 { if at == high { break }; low = at } else { high = at }
+        at = (low + high) / 2.0
+    }
+    c
+}
+
 /// The colors for one frame.
 @derive(Copy)
 pub struct Look { pub dark: bool, pub accent: ui.Color, pub wash: ui.Color, pub base: ui.Color, pub solid: bool, pub page_r: f32 }
 
-/// `bits` comes from `vein_look`.
-pub fn Look.of(bits: u32, hue: u64) -> Look {
-    let list = hues()
-    let i = hue % list.len()
+/// How much of the glass shows, in percent. More than `CLEAREST` is hard to read on a picture.
+pub const CLEAREST: u64 = 65
+pub fn Look.clear(l: Look, own: Option<u64>) -> u64 { std.num.min(own ?? (if l.dark { 30 } else { 38 }), CLEAREST) }
+
+/// `bits` comes from `vein_look`, `clear` from the space.
+pub fn Look.of(bits: u32, hue: u64, clear: Option<u64> = .None) -> Look {
     let dark = bits & 1 != 0
     let solid = bits & 4 != 0
-    let wash = ui.Color.from_rgb(if dark { list[i].deep } else { list[i].pale }, 1.0)
+    let (accent, wash) = if hue >= OWN {
+        let (angle, s) = on_wheel(hue)
+        if dark { (oklch(0.72, 0.29 * s, angle), oklch(0.24, 0.09 * s, angle)) } else { (oklch(0.55, 0.34 * s, angle), oklch(0.93, 0.07 * s, angle)) }
+    } else {
+        let list = hues()
+        let i = hue % list.len()
+        if dark { (ui.Color.from_rgb(list[i].dark, 1.0), ui.Color.from_rgb(list[i].deep, 1.0)) } else { (ui.Color.from_rgb(list[i].light, 1.0), ui.Color.from_rgb(list[i].pale, 1.0)) }
+    }
     Look {
-        dark, solid
-        accent: ui.Color.from_rgb(if dark { list[i].dark } else { list[i].light }, 1.0)
-        wash: if solid { wash } else { over(wash, if dark { 0.7 } else { 0.62 }) }
+        dark, solid, accent
+        wash: if solid { wash } else { over(wash, 1.0 - Look.clear(Look { dark, solid, accent, wash, base: wash, page_r: 0.0 }, clear).to_f32() / 100.0) }
         base: wash
         page_r: if bits & 8 != 0 { 18.0 } else { 12.0 }
     }
@@ -47,7 +82,7 @@ pub fn over(c: ui.Color, a: f32) -> ui.Color {
     ui.Color { r: m.r / a, g: m.g / a, b: m.b / a, a }
 }
 
-priv fn Look.full(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0xFFFFFF } else { 0x16161A }, 1.0) }
+pub fn Look.full(l: Look) -> ui.Color { ui.Color.from_rgb(if l.dark { 0xFFFFFF } else { 0x16161A }, 1.0) }
 /// Text and icons. Keep text at 0.66 or more for a contrast of 4.5:1.
 pub fn Look.ink(l: Look, a: f32) -> ui.Color { ui.Color.mix_srgb(l.base, l.full(), a) }
 /// A thin layer of ink that looks as strong on light as on dark.

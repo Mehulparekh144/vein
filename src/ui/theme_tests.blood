@@ -7,7 +7,9 @@ priv fn layer(c: ui.Color, on: ui.Color) -> ui.Color { ui.Color { r: c.r * c.a +
 
 test "text is readable on every space color, also where the light from above is strongest" {
     for bits in [4u32, 5u32] {
-        for hue in 0..hues().len() {
+        let all = [h for h in 0..HUES]
+        for angle in 0..36u64 { for strength in 0..6u64 { all.push(own_hue(angle * 10, strength * 20)) } }
+        for hue in all {
             let l = Look.of(bits, hue)
             for ink in [l.ink(DIM), l.ink(BODY), l.ink(MAIN)] { assert contrast(ink, layer(l.glow(), l.base)) >= 4.5 }
             // The address, with the mouse on it.

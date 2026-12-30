@@ -686,7 +686,7 @@ const checks = {
   async "plugin from a folder"() {
     const folder = mkdtempSync(join(tmpdir(), "vein-plugin-")), page = (code) => `document.documentElement.dataset.clock = "${code}"`;
     const write = (name, text) => writeFileSync(join(folder, name), text), runs = (path) => app.js(path, "document.documentElement.dataset.clock");
-    const app = await start(undefined, true, { VEIN_TEST_PLUGIN: folder }), pane = async () => { await app.send("menu Vein/Settings…"); await app.send("click 370 260"); }, add = () => app.send("menu Vein/Add Plugin…");
+    const app = await start(undefined, true, { VEIN_TEST_PLUGIN: folder }), pane = async () => { await app.send("menu Vein/Settings…"); await app.send("click 370 296"); }, add = () => app.send("menu Vein/Add Plugin…");
     // A folder without a plugin.
     await add();
     await until("the note", () => /^event 51 0 0 This folder has no plugin that Vein can use$/m.test(app.out));
@@ -759,7 +759,7 @@ const checks = {
     await app.send("key cmd+alt+down"); await until("another tab", () => now() !== +page);
     await app.send("click 120 700"); await until("its tab", () => now() === +page);
     // Off: no card, so a click in its place goes nowhere.
-    await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await app.send("click 958 291"); await until("off", () => app.state().extensions.find((e) => e.plugin).off);
+    await app.send("menu Vein/Settings…"); await app.send("click 370 296"); await app.send("click 958 291"); await until("off", () => app.state().extensions.find((e) => e.plugin).off);
     await app.send("key escape"); await sleep(500); await app.send("click 58 755"); await sleep(300);
     assert.equal(await said("/type"), "progress 0.75");
     await app.quit();
@@ -793,11 +793,11 @@ const checks = {
     if (process.env.SHOTS) { await sleep(600); await app.send(`shot ${process.env.SHOTS}-player.png`); }
     // The tab goes, so the talk comes back. The settings hide the card, and show it again.
     await app.send("key cmd+w"); await shows("the talk", (f) => f.title === "T /talk");
-    await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await sleep(400);
+    await app.send("menu Vein/Settings…"); await app.send("click 370 296"); await sleep(400);
     if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-settings.png`);
     await app.send("click 958 247"); await until("off", () => app.state().player === false); await app.send("key escape"); await sleep(500);
     await app.send("click 58 755"); await sleep(300); assert.equal(await app.js("/talk", "a.paused"), false);
-    await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await sleep(400); await app.send("click 958 247"); await until("on", () => app.state().player); await app.send("key escape"); await sleep(500);
+    await app.send("menu Vein/Settings…"); await app.send("click 370 296"); await sleep(400); await app.send("click 958 247"); await until("on", () => app.state().player); await app.send("key escape"); await sleep(500);
     await app.send("click 58 755"); await is("/talk", "a.paused");
     // The page takes its media away: the card goes. The private space has no plugins.
     await app.send("key cmd+w"); await until("no card", () => !all().at(-1).face);
