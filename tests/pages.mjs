@@ -33,6 +33,7 @@ const body = {
     addEventListener("click", () => { if (!document.pointerLockElement) lock(); });
     for (const t of ["pointerlockchange", "pointerlockerror"]) document.addEventListener(t, () => log.push(t + " " + (document.pointerLockElement === c)));
     addEventListener("blur", () => log.push("blur"));
+    addEventListener("mousemove", () => (window.under = true));
     c.addEventListener("mousemove", (e) => log.push("move " + e.movementX + " " + e.movementY));
     c.addEventListener("mousedown", () => log.push("shot"));</script>`,
   "/arcade": `<iframe style="position:fixed;inset:0;width:100%;height:100%;border:0" allow="fullscreen"></iframe><script>document.querySelector("iframe").src = "http://game.example:" + location.port + "/aim"</script>`,
@@ -135,7 +136,8 @@ const checks = {
       const tab = await open(path);
       const log = () => js(game, "log.join()");
       const next = async (what, ...cmds) => { await js(game, "log.length = 0"); await send(...cmds); assert.equal(await until(what, log), what); };
-      await until("the game", async () => (await js(game, "document.readyState")) === "complete");
+      // Chromium drops a click on a frame that is not on the screen yet.
+      await until("the game under the pointer", async () => { await send("move 700 400"); return js(game, "window.under"); });
       await next("pointerlockchange true,yes", "click 700 400");
       await event(45, tab, 1); // the notice
       // The first sound opens the page for the extensions, which nobody sees. It must not take the keyboard from the game.
@@ -152,11 +154,16 @@ const checks = {
       await send("nudge 7 -3");
       assert.equal(await log(), "pointerlockchange false");
       await next("pointerlockchange true,yes", "click 700 400");
-      await next("pointerlockchange false", "blur");
-      await next("pointerlockchange true,yes", "click 700 400");
       await send("key cmd+t");
       await until("the mouse for the command bar", async () => /pointerlockchange false/.test(await log()));
-      await send("key escape", "key cmd+w");
+      await send("key escape");
+      if (path === "/arcade") {
+        // At the end of the last round, because the driver cannot give the keyboard back to the window.
+        await next("pointerlockchange true,yes", "click 700 400");
+        await send("blur");
+        await until("the mouse for another app", async () => /pointerlockchange false/.test(await log()));
+      }
+      await send("key cmd+w");
     }
   },
   async "trust: address of a page that never came"() {
