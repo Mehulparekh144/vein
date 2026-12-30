@@ -285,6 +285,8 @@ static void run(NSString *line) {
         vein_permit(w[1].intValue, w[2].intValue);
     } else if ([w[0] isEqualToString:@"show"]) {
         vein_show(w[1].longLongValue, (const uint8_t *)w[3].UTF8String, strlen(w[3].UTF8String), w[2].intValue);
+    } else if ([w[0] isEqualToString:@"rest"]) {
+        push(EV_MEMORY, 0, w[1].intValue, nil);
     } else if ([w[0] isEqualToString:@"drop"]) {
         vein_drop(w[1].longLongValue);
     } else if ([w[0] isEqualToString:@"sheet"]) {

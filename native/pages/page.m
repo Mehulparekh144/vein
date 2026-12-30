@@ -12,6 +12,7 @@
 @property NSString *address; // of a page that has no tab yet
 @property NSString *app, *scope; // of a page in the window of a web app: the path of its bundle, and the start of all its addresses
 @property bool opens, closing;
+@property bool typed, records, rests; // the user typed in a field, the page uses the camera or the microphone, `vein_rest` closes it
 @end
 @implementation Page
 @end
@@ -319,11 +320,13 @@ static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int
 /// Escape always leaves full screen. Chromium has this only for its own windows.
 static int CEF_CALLBACK on_key(cef_input_handler_t *s, cef_browser_t *b, const cef_keyboard_input_event_t *e, const cef_input_event_context_t *x, int *shortcut) {
     cef_browser_host_t *h = b->get_host(b);
+    if (x->focus_on_editable_field) page_with(b).typed = true;
     bool leave = e->windows_key_code == 27 && e->type == KEYEVENT_RAWKEYDOWN && h->is_fullscreen(h);
     if (leave) h->exit_fullscreen(h, 1);
     REL(h); REL(b);
     return leave;
 }
+static void CEF_CALLBACK on_record(cef_display_handler_t *s, cef_browser_t *b, int camera, int microphone) { page_with(b).records = camera || microphone; REL(b); }
 static void CEF_CALLBACK on_loading(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
     if (!loading) { fail_fill(b); ext_hook(b); }
     push(EV_LOADING, tab_of(b), (loading ? 1 : 0) | (back ? 2 : 0) | (fwd ? 4 : 0), nil);
@@ -333,6 +336,7 @@ static void CEF_CALLBACK on_progress(cef_display_handler_t *s, cef_browser_t *b,
 static void CEF_CALLBACK on_status(cef_display_handler_t *s, cef_browser_t *b, const cef_string_t *text) { push(EV_LINK, tab_of(b), 0, str(text)); REL(b); }
 static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_transition_type_t how) {
     if (f->is_main(f)) { // a new page is in the tab
+        page_with(b).typed = false;
         asks_drop(b->get_identifier(b));
         local_forget(b->get_identifier(b));
         page_blocked(b->get_identifier(b), PAGE_HERE);
@@ -405,7 +409,8 @@ static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b
     if (tab && g_pages[@(tab)]) {
         g_dying[@(b->get_identifier(b))] = g_pages[@(tab)];
         [g_pages removeObjectForKey:@(tab)];
-        push(EV_GONE, tab, 0, nil);
+        push(page_with(b).rests ? EV_SLEPT : EV_GONE, tab, 0, nil);
+        stir();
     }
     Page *p = page_with(b);
     p.closing = true;
@@ -440,7 +445,7 @@ static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b)
 }
 // ---- Handlers
 
-static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full, .on_loading_progress_change = on_progress, .on_status_message = on_status, .on_favicon_urlchange = on_icons, .on_console_message = on_console, .on_auto_resize = on_size};
+static cef_display_handler_t g_display = {.base = BASE(cef_display_handler_t), .on_title_change = on_title, .on_address_change = on_address, .on_fullscreen_mode_change = on_full, .on_loading_progress_change = on_progress, .on_status_message = on_status, .on_favicon_urlchange = on_icons, .on_console_message = on_console, .on_auto_resize = on_size, .on_media_access_change = on_record};
 static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loading, .on_load_error = on_error, .on_load_start = on_start};
 static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_before_popup = on_popup, .on_after_created = on_created, .do_close = on_do_close, .on_before_close = on_closed};
 static cef_display_handler_t *CEF_CALLBACK get_display(cef_client_t *s) { return &g_display; }
@@ -615,10 +620,40 @@ int32_t vein_close(uint64_t tab) {
     // shortcut: a page with a running download closes without a question. `vein_drop` keeps it until the download ends.
     // A page that waits for the answer to its dialog cannot answer here.
     if (!p || downloads_run(p.ident) || sheet_waits(p.ident)) return 0;
+    p.rests = false;
     cef_browser_host_t *h = host_of(tab);
     h->close_browser(h, 0);
     REL(h);
     return g_pages[@(tab)] != nil;
+}
+
+/// The page of a site that can send notifications must stay, or they stop.
+static bool notifies(cef_browser_host_t *h, NSString *url) {
+    NSData *d = utf16(url);
+    cef_string_t u = cstr(d);
+    cef_request_context_t *x = h->get_request_context(h);
+    bool yes = x->get_content_setting(x, &u, &u, CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS) == CEF_CONTENT_SETTING_VALUE_ALLOW;
+    REL(&x->base);
+    return yes;
+}
+
+/// Closes the page of a tab that nobody uses. The tab stays, and EV_SLEPT comes. Nothing happens when the user could lose something.
+// shortcut: a box or a list that the user changed with the mouse does not count, and the page must ask about it itself (`beforeunload`). Ask the page when users lose such a change.
+void vein_rest(uint64_t tab) {
+    POOL;
+    Page *p = g_pages[@(tab)];
+    if (!p || !is_hidden(p.browser) || p.typed || p.records || downloads_run(p.ident) || sheet_waits(p.ident)) return;
+    for (NSWindow *w in NSApp.windows) if (w.visible && [w.title isEqualToString:@"Picture in Picture"]) return;
+    cef_browser_host_t *h = host_of(tab);
+    cef_frame_t *f = p.browser->get_main_frame(p.browser);
+    if (f && !h->has_dev_tools(h) && !notifies(h, take(f->get_url(f)))) { p.rests = true; h->close_browser(h, 0); }
+    REL(f); REL(h);
+}
+bool stays_awake(cef_browser_t *b) {
+    Page *p = page_with(b);
+    if (!p.rests) return false;
+    p.rests = false;
+    return p.typed = true;
 }
 
 /// Closes the private windows that pages opened. Their tabs are gone already.
