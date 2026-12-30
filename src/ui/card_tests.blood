@@ -1,0 +1,42 @@
+namespace vein
+
+priv fn app() -> App {
+    let s = App { b: Browser.new(), past: [], binds: Binds.load(""), paths: Paths.of_home("/nowhere"), busy: Set.new<u64>(), icons: Map.new<str, Icon>(), live: Live.new() }
+    let work = s.b.add_profile("Work")
+    for (home, text) in [(0u64, "own\tClock\t\t\t1"), (work, "own\tClock\t\t\t1"), (0, "shop\tReader\t\t\t")] { let _ = s.b.add_extension(home, text) }
+    move s
+}
+
+test "only a plugin that is on has a card" {
+    let s = app()
+    s.news(0, "not JSON")
+    s.news(0, "{\"id\":\"shop\",\"n\":1,\"face\":{\"title\":\"A\"}}")
+    s.news(7, "{\"id\":\"own\",\"n\":1,\"face\":{\"title\":\"A\"}}")
+    assert s.cards.is_empty() && s.cards_tall() == 0.0
+    s.news(0, "{\"id\":\"own\",\"n\":1,\"tab\":3,\"face\":{\"title\":\"A\"},\"picture\":\"AAAA\"}")
+    // The picture has a wrong size.
+    assert s.cards.len() == 1 && s.cards_tall() == 64.0 && s.cards[0].tab == 3 && s.cards[0].arts == 0 && s.cards[0].px.is_empty()
+    s.b.extensions[0].off = true
+    assert s.cards_tall() == 0.0
+    s.b.extensions[0].off = false
+    s.news(0, "{\"id\":\"\"}")
+    assert s.cards_tall() == 0.0 && s.cards[0].face.title == "A"
+}
+
+test "the newest card of a plugin shows, from each profile" {
+    let s = app()
+    let work = s.b.extensions[1].profile
+    s.news(work, "{\"id\":\"own\",\"n\":5,\"face\":{\"title\":\"Work\",\"progress\":0.5,\"buttons\":[{\"id\":\"go\",\"symbol\":\"play\"}]}}")
+    s.news(0, "{\"id\":\"own\",\"n\":4,\"face\":{\"title\":\"Old\"}}")
+    assert s.cards[0].face.title == "Work" && s.cards_tall() == 112.0
+    // The user moves the line, so it stays. The symbol of the button changes.
+    s.pulls = true
+    s.news(work, "{\"id\":\"own\",\"n\":5,\"face\":{\"title\":\"Work\",\"progress\":0.6,\"buttons\":[{\"id\":\"go\",\"symbol\":\"pause\"}]}}")
+    assert s.cards[0].face.progress == .Some(0.5) && s.cards[0].face.buttons[0].was == "play" && s.cards[0].face.buttons[0].turns == 1
+    // A profile ends only its own card. Then the older one can come.
+    s.news(0, "{\"id\":\"own\"}")
+    assert s.cards[0].open
+    s.news(work, "{\"id\":\"own\"}")
+    s.news(0, "{\"id\":\"own\",\"n\":4,\"face\":{\"title\":\"Old\"}}")
+    assert s.cards[0].face.title == "Old" && s.cards[0].home == 0 && s.cards_tall() == 64.0
+}

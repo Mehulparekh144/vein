@@ -74,6 +74,7 @@ All `.blood` files share the namespace `vein`. A folder is only a place, so no f
 | Blocker, rights, sign-in and dialogs, error pages | `native/pages/block.m`, `ask.m`, `sheet.m`, `fail.m` |
 | Servers on this Mac | `native/pages/local.m` |
 | Extensions: file check, install, popup, tabs for them | `native/extensions/crx.m`, `ext.m`, `popup.m`, `serve.m` |
+| Cards of the plugins in the sidebar | `assets/helper/page.js`, `src/ui/card.blood` |
 | Web apps | `native/mac/install.m`, `webapp.m` |
 | The driver of the tests | `native/drive.m` |
 

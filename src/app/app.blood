@@ -89,6 +89,8 @@ pub extern service Web {
     fn served(home: u64, n: u32, json: [u8]) = "vein_served";
     /// The user picked an extension without a popup.
     fn clicked(home: u64, id: [u8]) = "vein_clicked";
+    /// Tells the helper what the user did with a card: the JSON of `Press`.
+    fn pressed(home: u64, json: [u8]) = "vein_pressed";
     /// Shows the small page of an extension at this point of the window, or closes it.
     fn popup(url: [u8], home: u64, x: f32, y: f32, dark: u32) = "vein_popup";
     /// 1 = the user wants to clear the browsing data.
@@ -152,6 +154,9 @@ pub struct App {
     pub busy: Set<u64>
     pub live: Live
     pub held: Option<Drag> = .None
+    pub cards: Vec<Card> = []
+    /// The user moves a line of a card now.
+    pub pulls: bool = false
     /// What each line of the open menu does.
     pub menu: Vec<Choice> = []
     /// The state changed after the last save.
@@ -179,6 +184,7 @@ pub enum Msg {
     TurnShow, TurnEnd, Part { x: f32 }, Rest, Awake
     /// Does what a menu line does.
     Choose { choice: Choice }
+    Press { ix: u64, id: str, value: Option<f32>, end: bool }
 }
 
 pub const SIDE_W: f32 = 248.0
@@ -296,6 +302,7 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Look { mode } => { s.b.look = mode; Web.appearance(mode); s.touch(mut c) }
         .Edit { msg } => s.edit_msg(move msg, mut c)
         .Choose { choice } => { s.menu = [move choice]; s.choose(0, mut c) }
+        .Press { ix, id, value, end } => s.press(ix, id, value, end)
         .Engine { url } => s.edit_binds({ t => set_word(t, "?", url) })
         .Live { msg } => s.live_msg(move msg, mut c)
         .TurnShow => { let t = std.mem.take(mut s.turn) ?? return; t.shown = true; s.turn = .Some(move t) }

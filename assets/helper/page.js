@@ -71,3 +71,48 @@ chrome.runtime.onMessageExternal.addListener((m, from, reply) => {
   serve(m, from.id).then(({ now, made, list }) => reply({ now, made, list: list.map(short) }), (e) => reply({ error: e.message }));
   return true;
 });
+
+/// The cards of the plugins, the newest one last. A plugin opens a port for a card, and the card shows as long as the port is open. `docs/PLUGINS.md` has the rules.
+const cards = new Map(), sent = {}, SIZE = 72;
+let newest = 0;
+const number = () => (newest = Math.max(newest + 1, Date.now()));
+const news = (x) => console.debug(`vein 0 ${JSON.stringify(x)}`);
+// The cards of the page before this one are gone.
+news({ id: "" });
+/// Vein shows one card for each plugin: the newest one.
+function show(id) {
+  const [n, c] = [...cards].findLast(([, c]) => c.id === id && c.face) ?? [];
+  news({ id, n, tab: c?.tab, face: c?.face, picture: c && sent[id] !== c.picture ? (sent[id] = c.picture) : undefined });
+}
+const words = (x) => String(x ?? "").slice(0, 200), part = (x) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : undefined);
+/// Reads a picture and cuts its middle out, with round corners. The address can come from a page, so a file of this Mac is no picture.
+async function pixels(url) {
+  if (!/^(https?|data):/.test(url)) return "";
+  const r = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10000) });
+  const b = await createImageBitmap(await r.blob()), side = Math.min(b.width, b.height), c = new OffscreenCanvas(SIZE, SIZE).getContext("2d");
+  c.imageSmoothingQuality = "high";
+  c.roundRect(0, 0, SIZE, SIZE, 14);
+  c.clip();
+  c.drawImage(b, (b.width - side) / 2, (b.height - side) / 2, side, side, 0, 0, SIZE, SIZE);
+  return new Uint8Array(c.getImageData(0, 0, SIZE, SIZE).data.buffer).toBase64();
+}
+chrome.runtime.onConnectExternal.addListener((port) => {
+  const page = port.sender.tab?.id, c = { port, id: port.sender.id, picture: "" };
+  let n = number();
+  cards.set(n, c);
+  const tab = page === undefined ? 0 : tabs({ what: "list" }).then((x) => x.list.find((t) => t.id === page)?.tab ?? 0);
+  port.onMessage.addListener(async (x) => {
+    c.tab = await tab;
+    if (!cards.has(n)) return;
+    if (x?.top) { cards.delete(n); cards.set((n = number()), c); }
+    c.face = { title: words(x?.title), detail: words(x?.detail), progress: part(x?.progress), volume: part(x?.volume), buttons: [].concat(x?.buttons ?? []).slice(0, 4).map((b) => ({ id: words(b?.id), symbol: words(b?.symbol), label: words(b?.label) })) };
+    show(c.id);
+    if (c.url === x?.picture) return;
+    const url = (c.url = x?.picture), picture = await pixels(url).catch(() => "");
+    if (c.url !== url || !cards.has(n)) return;
+    c.picture = picture;
+    show(c.id);
+  });
+  port.onDisconnect.addListener(() => { cards.delete(n); show(c.id); });
+});
+globalThis.pressed = ({ n, id, value }) => cards.get(n)?.port.postMessage({ id, value });

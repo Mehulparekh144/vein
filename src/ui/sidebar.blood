@@ -34,7 +34,7 @@ pub fn App.follow(mut s: App) {
     let rows = s.b.list()
     let pins = (s.b.pins().len() + PINS - 1) / PINS
     let line = !s.problem.is_empty() || !s.binds.errors.is_empty() || !s.newer.is_empty()
-    let room = s.list.tall - TOP - 8.0 - pins.to_f32() * PIN_STEP - (if line { 40.0 } else { 0.0 }) - (if s.has_footer() { 36.0 } else { 0.0 })
+    let room = s.list.tall - TOP - 8.0 - pins.to_f32() * PIN_STEP - (if line { 40.0 } else { 0.0 }) - (if s.has_footer() { 36.0 } else { 0.0 }) - s.cards_tall()
     let was = s.list.y
     let tab = s.b.active() ?? 0
     // A row in the hand stays below the hand.
@@ -79,6 +79,7 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
             head(s, l, way, mut v)
             address(s, l, mut v)
             space(s, l, way, mut v)
+            cards(s, l, mut v)
             // One line at a time. A problem comes before an update.
             let (first, act, icon): (str, Option<Action>, str) = if !s.problem.is_empty() { (s.problem.clone(), .None, "exclamationmark.triangle.fill") }
                 else if !s.binds.errors.is_empty() { ("Quick Words file, ${s.binds.errors[0]}", .Some(.EditBinds), "exclamationmark.triangle.fill") }

@@ -25,8 +25,9 @@ pub fn Browser.served(b: Browser, home: u64, made: u64) -> Served {
     move out
 }
 
-/// Does what an extension of the profile `home` asks for. It cannot reach the tabs of another profile.
+/// Does what an extension of the profile `home` asks for. It cannot reach the tabs of another profile. Question 0 is no question, it is a card.
 pub fn App.serve(mut s: App, home: u64, n: u32, text: str, mut c: ui.Cmds<Msg>) needs { Web } {
+    if n == 0 { s.news(home, text); return }
     let w = try { std.json.decode<Wish>(text)? } catch { std.json.Bad { .. } => return }
     let list = s.b.served(home, 0)
     let own = list.tabs.any({ t => t.tab == w.tab })

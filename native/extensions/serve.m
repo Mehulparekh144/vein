@@ -58,6 +58,9 @@ void stir(void) {
 /// The user clicked the button of this extension.
 void vein_clicked(uint64_t home, const uint8_t *p, size_t n) { POOL; tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"clicked('%@')", utf8(p, n)]); }
 
+/// The user pressed a part of a card. `p` = JSON, so it can stand in the code.
+void vein_pressed(uint64_t home, const uint8_t *p, size_t n) { POOL; tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"pressed(%@)", utf8(p, n)]); }
+
 /// The page did not open or it crashed. At its start, Chromium opens pages before it has read its extensions. True = it was the helper.
 bool serve_again(cef_browser_t *b) {
     static int tries;
@@ -74,7 +77,7 @@ void serve_forget(cef_browser_t *b) {
     dispatch_async(dispatch_get_main_queue(), ^{ send_ready(); });
 }
 
-/// The helper asks: "vein 7 {JSON}". No other page can do that. True = it was the helper.
+/// The helper asks: "vein 7 {JSON}". With the number 0 it only tells about a card. No other page can do that. True = it was the helper.
 bool serve(cef_browser_t *b, NSString *text) {
     NSNumber *home = home_with(b);
     if (!home) return false;

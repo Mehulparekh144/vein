@@ -1,0 +1,179 @@
+/// The cards of the plugins, at the bottom of the sidebar. `docs/PLUGINS.md` tells what a card can have, and `assets/helper` brings the cards here.
+namespace vein
+
+/// `was` = the symbol before this one. `turns` counts the changes of the symbol, for the motion from one to the other.
+@derive(std.Json)
+pub struct Button { pub id: str, pub symbol: str, pub label: str = "", pub was: str = "", pub turns: u64 = 0 }
+
+/// `progress` and `volume` go from 0 to 1. `.None` = the card does not have it.
+@derive(std.Json)
+pub struct Face { pub title: str = "", pub detail: str = "", pub buttons: Vec<Button> = [], pub progress: Option<f32> = .None, pub volume: Option<f32> = .None }
+
+/// One message of the helper: the card number `n` of the plugin `id`. No face = the plugin has no card now. `picture` comes only when it is new, "" = no picture. No id = the helper started again, so all its cards are gone.
+@derive(std.Json)
+priv struct News { id: str, n: u64 = 0, tab: u64 = 0, face: Option<Face> = .None, picture: Option<str> = .None }
+
+/// The last card of a plugin. When it is not `open`, it stays for its last motion. `tab` = the page that shows it, 0 = none. `px` = a picture that is not in `art` yet. `arts` counts the pictures, 0 = none.
+pub struct Card { pub id: str, pub home: u64 = 0, pub n: u64 = 0, pub tab: u64 = 0, pub face: Face = Face {}, pub open: bool = false, pub px: Vec<u8> = [], pub art: ui.ImageId = ui.ImageId.none(), pub arts: u64 = 0 }
+
+/// The answer to a card. The user pressed `id`, or moved it to `value`.
+@derive(std.Json)
+priv struct Press { n: u64, id: str, value: Option<f32> }
+
+/// The width and the height of a picture in pixels. `assets/helper/page.js` has the same number.
+pub const ART: u64 = 72
+priv const WIDE: f32 = IN - 20.0
+
+pub fn Card.tall(c: Card) -> f32 { 56.0 + (if c.face.progress is .Some(_) { 18.0 } else { 0.0 }) + (if c.face.buttons.is_empty() && c.face.volume is .None { 0.0 } else { 30.0 }) }
+
+/// The plugins that can have a card, each one time.
+priv fn Browser.plugins(b: Browser) -> Vec<str> {
+    let out: Vec<str> = []
+    for e in b.extensions { if e.plugin && !out.contains(e.id) { out.push(e.id.clone()) } }
+    move out
+}
+
+/// Only a plugin has a card, because the user trusts what the sidebar says.
+priv fn Browser.may_show(b: Browser, home: u64, id: str) -> bool { b.extensions.any({ e => e.plugin && !e.off && e.id == id && e.profile == home }) }
+
+/// The card of a plugin that shows now.
+priv fn App.card_ix(s: App, id: str) -> Option<u64> { s.cards.find_index({ c => c.id == id && c.open && s.b.may_show(c.home, id) }) }
+
+/// The height of all cards.
+pub fn App.cards_tall(s: App) -> f32 {
+    let sum = 0.0
+    for id in s.b.plugins() { if s.card_ix(id) is .Some(i) { sum += s.cards[i].tall() + 8.0 } }
+    sum
+}
+
+/// Takes one message of the helper of a profile.
+pub fn App.news(mut s: App, home: u64, text: str) {
+    let x = try { std.json.decode<News>(text)? } catch { std.json.Bad { .. } => return }
+    if x.id.is_empty() { for c in mut s.cards { if c.home == home { c.open = false } }; return }
+    let i = s.cards.find_index({ c => c.id == x.id }) ?? s.cards.len()
+    let (n, tab, picture) = (x.n, x.tab, x.picture)
+    let .Some(f) = move x.face else { if i < s.cards.len() && s.cards[i].home == home { s.cards[i].open = false }; return }
+    if !s.b.may_show(home, x.id) { return }
+    if i == s.cards.len() { s.cards.push(Card { id: x.id.clone() }) }
+    // Two profiles can have a card of the same plugin. The newer one shows.
+    if s.cards[i].open && s.cards[i].home != home && s.cards[i].n > n { return }
+    for b in mut f.buttons {
+        let .Some(k) = s.cards[i].face.buttons.find_index({ o => o.id == b.id }) else { continue }
+        let same = s.cards[i].face.buttons[k].symbol == b.symbol
+        b.was = if same { s.cards[i].face.buttons[k].was.clone() } else { s.cards[i].face.buttons[k].symbol.clone() }
+        b.turns = s.cards[i].face.buttons[k].turns + (if same { 0 } else { 1 })
+    }
+    // The line stays below the hand, but not when this is another card.
+    if s.cards[i].n != n || !s.cards[i].open { s.pulls = false }
+    if s.pulls { f.progress = s.cards[i].face.progress; f.volume = s.cards[i].face.volume }
+    s.cards[i].home = home; s.cards[i].n = n; s.cards[i].tab = tab; s.cards[i].open = true
+    s.cards[i].face = move f
+    if picture is .Some(p) {
+        s.cards[i].px = try { std.enc.base64_decode_vec(p, .Standard)? } catch { std.Malformed { .. } => [] }
+        if s.cards[i].px.len() != ART * ART * 4 { s.cards[i].px = []; s.cards[i].arts = 0 }
+    }
+}
+
+/// The user pressed a part of a card, or moves one of its lines. The line goes with the hand at once.
+pub fn App.press(mut s: App, ix: u64, id: str, value: Option<f32>, end: bool) needs { Web } {
+    if value is .Some(_) {
+        s.pulls = !end
+        if id == "volume" { s.cards[ix].face.volume = value } else { s.cards[ix].face.progress = value }
+        // A page can need time for a new place, so it hears only the last one.
+        if id == "progress" && !end { return }
+    }
+    Web.pressed(s.cards[ix].home, std.json.encode(Press { n: s.cards[ix].n, id: id.clone(), value }))
+}
+
+/// Brings new pictures to the window.
+pub fn App.paint(mut s: App, mut w: ui.Window) needs { ui.WindowHost } {
+    for c in mut s.cards { if !c.px.is_empty() { c.art = w.replace_image(c.art, c.px, ART, ART); c.arts += 1; c.px = [] } }
+}
+
+pub fn cards(s: App, l: Look, mut v: ui.View<Msg>) {
+    for id in s.b.plugins() {
+        let now = s.card_ix(id)
+        let open = v.spring("card$id", if now is .Some(_) { 1.0 } else { 0.0 }, motion.GLIDE)
+        let ix = now ?? s.cards.find_index({ c => c.id == id }) ?? continue
+        if open < 0.01 { continue }
+        // It rises from the lower edge of the window, and the list makes room.
+        let clip = v.style(ui.Style { clip_children: true, opacity: open })
+        v.col("c$id", ui.Box { w: .Fill, h: .Fixed { pt: (s.cards[ix].tall() + 8.0) * open }, pad: ui.Insets { left: 0.0, top: 8.0 * open, right: 0.0, bottom: 0.0 }, style: clip }) { mut v => face(s, l, ix, mut v) }
+    }
+}
+
+priv fn face(s: App, l: Look, ix: u64, mut v: ui.View<Msg>) {
+    let st = v.style(ui.Style { bg: .Some(l.fill(0.06)), radius: 12.0, squircle: true })
+    v.col("card", ui.Box { w: .Fill, h: .Fixed { pt: s.cards[ix].tall() }, style: st, pad: ui.Insets.xy(6.0, 6.0) }) { mut v =>
+        let (title, detail) = (s.cards[ix].face.title.clone(), s.cards[ix].face.detail.clone())
+        let tab = s.cards[ix].tab
+        let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(if tab == 0 { 0.0 } else { 0.06 })), pressed_bg: .Some(l.fill(if tab == 0 { 0.0 } else { 0.1 })), radius: 9.0, squircle: true })
+        v.row("top", ui.Box { w: .Fill, h: .Fixed { pt: 44.0 }, gap: 9.0, align: .Center, style: st, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+            if tab != 0 { v.on_click(.Show { id: tab }) }
+            v.describe_click_label(if detail.is_empty() { title.clone() } else { "$title, $detail" })
+            art(s, l, ix, mut v)
+            v.col("text", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
+                // A new text fades in, and the old one fades out below it.
+                for (key, text, f, a) in [("t", title, bold(13.0), MAIN), ("d", detail, font(11.0), BODY)] {
+                    if text.is_empty() { continue }
+                    let st = v.style(ui.Style { font: f, color: .Some(l.ink(a)), fade_enter: true, fade_exit: true })
+                    v.text_box("$key$text", fit(mut v, text, f, WIDE - 45.0), .Fill, .Hug, st)
+                }
+            }
+        }
+        if s.cards[ix].face.progress is .Some(x) { v.row("progress", ui.Box { w: .Fill, h: .Fixed { pt: 18.0 }, pad: ui.Insets.xy(4.0, 0.0) }) { mut v => track(mut v, l, ix, "progress", "Position", x, WIDE, l.accent) } }
+        if s.cards[ix].face.buttons.is_empty() && s.cards[ix].face.volume is .None { return }
+        v.row("acts", ui.Box { w: .Fill, h: .Fixed { pt: 30.0 }, gap: 2.0, align: .Center }) { mut v =>
+            for b in s.cards[ix].face.buttons { button(mut v, l, ix, b) }
+            v.spacer("gap", .Fill, .Hug)
+            if s.cards[ix].face.volume is .Some(x) {
+                let sign = if x <= 0.0 { "speaker.slash.fill" } else if x < 0.5 { "speaker.wave.1.fill" } else { "speaker.wave.2.fill" }
+                icon_button(mut v, l, "mute", sign, if x <= 0.0 { "Turn the sound on" } else { "Turn the sound off" }, true, .Press { ix, id: "mute", value: .None, end: true })
+                track(mut v, l, ix, "volume", "Volume", x, 64.0, l.ink(BODY))
+                v.spacer("end", .Fixed { pt: 2.0 }, .Hug)
+            }
+        }
+    }
+}
+
+/// The picture of the card, else the icon of its site.
+priv fn art(s: App, l: Look, ix: u64, mut v: ui.View<Msg>) {
+    let back = v.style(ui.Style { bg: .Some(l.fill(0.1)), radius: 7.0, squircle: true })
+    v.col("art", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 36.0 }, align: .Center, justify: .Center, style: back }) { mut v =>
+        if s.cards[ix].arts > 0 {
+            let st = v.style(ui.Style { fade_enter: true })
+            v.image_styled("a${s.cards[ix].arts}", ui.Size { w: 36.0, h: 36.0 }, s.cards[ix].art, st)
+            v.decorative()
+        } else if s.b.tab_ix(s.cards[ix].tab) is .Some(t) { site_icon(s, l, mut v, s.b.tabs[t].url, false, 20.0, 1.0) } else { symbol(mut v, "i", "puzzlepiece.extension", 20.0, 15.0, l.ink(BODY)) }
+    }
+}
+
+/// When the symbol of a button changes, the old one gets smaller and fades, and the new one grows in the same place.
+priv fn button(mut v: ui.View<Msg>, l: Look, ix: u64, b: Button) {
+    let part = 1.0 - std.num.min(1.0, std.f32.abs(b.turns.to_f32() - v.spring("turn${b.id}", b.turns.to_f32(), motion.SWIFT)))
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.09)), pressed_bg: .Some(l.fill(0.16)), radius: 8.0, squircle: true })
+    v.stack("b${b.id}", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, style: st }) { mut v =>
+        v.on_click(.Press { ix, id: b.id.clone(), value: .None, end: true })
+        v.describe_click_label(b.label)
+        for (key, name, a) in [("old", b.was.clone(), 1.0 - part), ("new", b.symbol.clone(), part)] {
+            if name.is_empty() || a < 0.01 { continue }
+            let st = v.style(ui.Style { opacity: a, scale: 0.7 + 0.3 * a })
+            v.col(key, ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: st }) { mut v => symbol(mut v, "i", name, 18.0, 14.0, l.ink(BODY)) }
+        }
+    }
+}
+
+/// A line that the user can move. It gets thicker below the mouse.
+priv fn track(mut v: ui.View<Msg>, l: Look, ix: u64, id: str, label: str, value: f32, w: f32, ink: ui.Color) {
+    let h = v.spring("${id}h", if v.hover_within(v.scope_id().child(id)) { 6.0 } else { 3.0 }, motion.LEAD)
+    v.stack(id, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 18.0 } }) { mut v =>
+        v.on_drag({ ev => .Some(.Press { ix, id: id.clone(), value: .Some(std.num.max(0.0, std.num.min(1.0, (ev.x - ev.rect.x) / ev.rect.w))), end: ev.kind is .End | .Cancel }) })
+        v.describe_click_label(label)
+        v.describe_u64(0, (value * 100.0).to_u64())
+        for (key, part, color) in [("all", 1.0f32, l.fill(0.16)), ("now", value, ink)] {
+            let st = v.style(ui.Style { bg: .Some(color), radius: h / 2.0 })
+            v.col(key, ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v => v.rect("r", ui.Box { w: .Fixed { pt: if part <= 0.0 { 0.0 } else { std.num.max(h, w * part) } }, h: .Fixed { pt: h }, style: st }) }
+            v.decorative()
+        }
+    }
+}
