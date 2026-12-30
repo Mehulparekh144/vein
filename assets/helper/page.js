@@ -51,6 +51,8 @@ globalThis.clicked = async (id) => {
 
 async function serve(m, from) {
   if (m.what === "wait") {
+    // All extensions share the place for these names.
+    if (!/^on(Created|Activated|Removed|Updated|FocusChanged|Clicked)$/.test(m.name)) throw new Error("Vein does not know this event");
     waiting[from] = [...new Set([...(waiting[from] ?? []), String(m.name)])];
     localStorage.waiting = JSON.stringify(waiting);
     stir();
@@ -85,10 +87,12 @@ function show(id) {
   news({ id, n, tab: c?.tab, face: c?.face, picture: c && sent[id] !== c.picture ? (sent[id] = c.picture) : undefined });
 }
 const words = (x) => String(x ?? "").slice(0, 200), part = (x) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : undefined);
-/// Reads a picture and cuts its middle out, with round corners. The address can come from a page, so a file of this Mac is no picture.
-async function pixels(url) {
-  if (!/^(https?|data):/.test(url)) return "";
-  const r = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10000) });
+/// Reads a picture and cuts its middle out, with round corners. `own` = the site of the page.
+/// The address can come from a page, so it must not lead to a file or to a device of this network. These have no `https:`.
+// shortcut: a device with a certificate gets the request, ask Chromium for the address of the host when that matters.
+async function pixels(url, own) {
+  if (!/^(https|data):/.test(url) && !(/^http:/.test(url) && new URL(url).origin === own)) return "";
+  const r = await fetch(url, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10000) });
   const b = await createImageBitmap(await r.blob()), side = Math.min(b.width, b.height), c = new OffscreenCanvas(SIZE, SIZE).getContext("2d");
   c.imageSmoothingQuality = "high";
   c.roundRect(0, 0, SIZE, SIZE, 14);
@@ -108,7 +112,7 @@ chrome.runtime.onConnectExternal.addListener((port) => {
     c.face = { title: words(x?.title), detail: words(x?.detail), progress: part(x?.progress), volume: part(x?.volume), buttons: [].concat(x?.buttons ?? []).slice(0, 4).map((b) => ({ id: words(b?.id), symbol: words(b?.symbol), label: words(b?.label) })) };
     show(c.id);
     if (c.url === x?.picture) return;
-    const url = (c.url = x?.picture), picture = await pixels(url).catch(() => "");
+    const url = (c.url = x?.picture), picture = await pixels(url, port.sender.origin).catch(() => "");
     if (c.url !== url || !cards.has(n)) return;
     c.picture = picture;
     show(c.id);
