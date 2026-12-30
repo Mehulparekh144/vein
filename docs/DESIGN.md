@@ -60,7 +60,7 @@ One line runs down beside the tabs, in the color of the space. It is the sign of
 - An open group is a branch: the line swings out 14 pt with two round arcs, runs beside the tabs of the group in the color of the group, and comes back.
 - A closed group is a ring on the line, with the number of its tabs at the end of its row.
 - The active tab is the thick part, 6 pt. The other half of a split view is 3 pt. All else is 1.5 pt.
-- The line ends in the plus of "New Tab".
+- The line ends in the plus of "New Tab". A space without tabs has only the plus.
 - With the sidebar hidden, there is no line.
 - The branch, the ring and the thick part say the same as the colors, so nobody needs the colors.
 

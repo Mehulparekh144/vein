@@ -44,6 +44,10 @@ try {
   await sleep(500);
   const logo = Math.max(...(await pixels(735, 240, 50, 70)).map((c) => Math.min(...c)));
   assert.ok(logo > 240, `no logo on the first screen: ${logo}`);
+  // A space without tabs has the plus of "New Tab" and no line above it.
+  const tint = async (y) => Math.max(...(await pixels(16, y, 4, 6)).map((c) => Math.max(...c) - Math.min(...c)));
+  const [above, plus] = [await tint(96), await tint(108)];
+  assert.ok(plus > above + 40, `a line above the plus: ${above} and ${plus}`);
   if (process.env.LOOK) await send(`look ${process.env.LOOK}`);
   await sleep(500);
   await settle();
