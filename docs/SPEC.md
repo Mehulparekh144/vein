@@ -44,7 +44,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 26 | Profiles | A space can have its own cookies, sign-ins, site data and history. |
 | 27 | Google Chrome | Import of bookmarks and history. Export of the tabs as a bookmarks file. Vein changes nothing in the data of Chrome. |
 | 28 | Extensions | Install from the Chrome Web Store after a question that says what it can do. One button in the address row with a menu for all of them, and a popup for each one. The usual functions and events for tabs. New versions each day. |
-| 29 | Update | A line in the sidebar when a newer Chromium is ready. One command gets it, tests it and installs it. |
+| 29 | Update | Vein looks for a new release each day, downloads it and checks it. Then the sidebar has a line. One click installs it and starts Vein again with the same tabs. When macOS does not allow the change, the line opens the website. A Vein that was built from source also tells when a newer Chromium is ready, and one command installs that. |
 | 30 | Clear data | One command removes history, cookies, page data, permission answers and extensions. |
 | 31 | Local development | The command bar shows the servers that run in the folders of the user. `:3000` opens a port. A page of a server that does not run opens when the server starts. A local server may make its own certificate. |
 | 32 | Web apps | "Install as App…" makes an app of a site, with the name, icon and start page that the site gives. It opens in a window of its own and uses the cookies of its profile. A link that leaves the site opens as a tab. |

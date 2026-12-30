@@ -50,6 +50,7 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `node tests/start.mjs` | First start and private space |
 | `node tests/shell.mjs` | Menus, window, links from other apps, About |
 | `node tests/daily.mjs` | Defects that a daily user would find: full screen, close, quit, links, many tabs |
+| `node tests/release.mjs` | The update inside Vein: a wrong file, a real change of the app, and macOS says no |
 | `node tests/crx.mjs` | Files of the Chrome Web Store: signature, unpack, manifest. No window. |
 | `node tests/update.mjs` | The update script with a false server. It builds Vein and runs `tests/e2e.mjs`. It leaves no test copy, so run `tools/bundle.sh` after it. |
 | `node bench/speed.mjs` | Speed and memory, about one minute. |

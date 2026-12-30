@@ -158,7 +158,7 @@ A tab of Vein is not in a window of Chrome, so the functions of Chromium for tab
 | Command | Copy | Differences |
 |---|---|---|
 | `tools/bundle.sh` | for tests | listens to the test driver and to arguments. Does not claim web links. |
-| `tools/bundle.sh install` | for this Mac | can open web links, and knows the folder of the source for "Update Vein" |
+| `tools/bundle.sh install` | for this Mac | can open web links, and knows the folder of the source, so "Update Vein" can also get a newer Chromium |
 | `tools/bundle.sh release` | for other people | can open web links. `tools/dmg.sh` makes the disk image from it. |
 
 ## Decisions
