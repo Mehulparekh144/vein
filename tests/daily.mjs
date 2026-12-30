@@ -2,7 +2,7 @@
 // Run: node tests/daily.mjs [part of a check name]
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,6 +13,7 @@ const APP = process.env.APP ?? new URL("../build/Vein.app/Contents/MacOS/Vein", 
 const page = {
   "/full": `<div id="d" style="position:fixed;inset:0">video</div><input id="i"><script>keys = []; onkeydown = (e) => keys.push(e.key)</script>`,
   "/type": `<input id="i" autofocus>`,
+  "/fill": `<script>fill = async () => { for (let i = 0; i < 40; i++) await (await fetch("/big/" + i)).arrayBuffer(); return 1; }</script>`,
   "/links": `<a href="/next" style="position:fixed;inset:0">link</a><form action="/post" method="post" target="_blank"><input name="a" value="1"></form><script>onmessage = (e) => (got = e.data)</script>`,
   "/child": `<script>opener?.postMessage("hello", "*")</script>`,
   "/mail": `<a href="mailto:a@b.c" style="position:fixed;inset:0">mail</a>`,
@@ -46,6 +47,7 @@ const web = createServer(async (q, r) => {
     return file ? r.end(file) : r.writeHead(204).end();
   }
   if (path === "/slow") return;
+  if (path.startsWith("/big/")) return r.writeHead(200, { "cache-control": "max-age=9999" }).end(Buffer.alloc(8 << 20, path));
   if (path === "/pwa.webmanifest") return r.end(JSON.stringify({ name: "Test/App", start_url: "pwa/start?from=app", scope: "/pwa", icons: [{ src: "small.png", sizes: "16x16" }, { src: "/pwa.png", sizes: "512x512" }, { src: "wide.png", sizes: "1024x1024", purpose: "maskable" }] }));
   if (path === "/pwa2.webmanifest") return r.end(JSON.stringify({ name: "Test App", start_url: "/pwa2", scope: `http://${q.headers.host}` }));
   if (path === "/pwa.png") return r.end(probe["icon.png"]);
@@ -521,6 +523,19 @@ const checks = {
     await app.quit();
     assert.ok(!existsSync(join(data, `Chromium/Vein-${work.id}`)));
     assert.deepEqual([app.state().gone, JSON.parse(readFileSync(join(data, "history.json"), "utf8")).filter((v) => v.profile)], [[], []]);
+  },
+
+  async "cache of a profile"() {
+    const app = await start();
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    const work = await until("the profile", () => app.state().profiles[0]);
+    await app.open("/fill");
+    await app.js("/fill", "fill()"); // 320 MB
+    const dir = join(app.home, `Library/Application Support/Vein/Chromium/Vein-${work.id}/Cache`);
+    const size = () => readdirSync(dir, { recursive: true, withFileTypes: true }).reduce((n, f) => n + (f.isFile() ? statSync(join(f.parentPath, f.name)).size : 0), 0) / 2 ** 20;
+    await until("a limit for the cache", () => size() > 100 && size() <= 250);
+    await app.quit();
+    rmSync(app.home, { recursive: true });
   },
 
   async "google chrome"() {

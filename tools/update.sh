@@ -40,8 +40,10 @@ if running; then
     while running; do sleep 1; done
 fi
 rm -rf "$NEW" build/Vein.old
+# macOS reads compressed files as usual, and the app needs half of the disk.
+ditto --hfsCompression build/Vein.app "$NEW"
 # macOS remembers each app that can open web links, so no second copy stays in build/.
-mv build/Vein.app "$NEW"
+rm -r build/Vein.app
 if [ -d "$APP" ]; then mv "$APP" build/Vein.old; fi
 mv "$NEW" "$APP" || { mv build/Vein.old "$APP"; exit 1; }
 done=1
