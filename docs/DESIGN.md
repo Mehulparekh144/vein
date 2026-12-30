@@ -92,7 +92,7 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Notice | one line, 2 s, or 6 s with its one action |
 | Question of a page | top left of the page; the site, what it wants, "Don’t Allow" and "Allow" |
 | Downloads | the list opens above its button in the footer; a ring on the button shows the progress of all files |
-| Settings | 720 x 520 glass panel, three parts at the left: General, Quick Words, Shortcuts |
+| Settings | 720 x 520 glass panel, four parts at the left: General, Quick Words, Shortcuts, Plugins. A plugin has one row: icon, name, a button to remove it, and a switch |
 | Window without a page | the logo and three rows; the first time with one line of help for each row; a private space says what it keeps |
 
 Icons are SF Symbols at medium weight. Site icons are the real ones. A site without an icon gets its first letter on a soft tile.

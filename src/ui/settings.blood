@@ -1,9 +1,9 @@
-/// The settings: a panel above the page with three parts.
+/// The settings: a panel above the page with four parts.
 namespace vein
 
 @derive(Copy, Eq)
-pub enum Pane { General, Words, Keys }
-priv fn panes() -> Vec<(Pane, str, str)> { [(.General, "General", "gearshape"), (.Words, "Quick Words", "text.word.spacing"), (.Keys, "Shortcuts", "command")] }
+pub enum Pane { General, Words, Keys, Plugins }
+priv fn panes() -> Vec<(Pane, str, str)> { [(.General, "General", "gearshape"), (.Words, "Quick Words", "text.word.spacing"), (.Keys, "Shortcuts", "command"), (.Plugins, "Plugins", "puzzlepiece.extension")] }
 
 /// Where the settings are, for the native glass below them.
 pub fn settings_panel(size: ui.Size) -> Panel {
@@ -42,14 +42,18 @@ pub fn settings(s: App, pane: Pane, l: Look, mut v: ui.View<Msg>) {
                 v.col("body", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(PAD - HANG, 0.0) }) { mut v =>
                     v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 64.0 }, align: .Center, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
                         let t = v.style(ui.Style { font: bold(17.0), color: .Some(l.ink(MAIN)) })
-                        v.text_box("t", match pane { .General => "General", .Words => "Quick Words", .Keys => "Shortcuts" }, .Fill, .Hug, t)
-                        if pane != Pane.General { text_button(mut v, l, "text", "Edit as Text", false, SMALL, .Do { action: .EditBinds }); v.spacer("gap", .Fixed { pt: 6.0 }, .Hug) }
+                        v.text_box("t", match pane { .General => "General", .Words => "Quick Words", .Keys => "Shortcuts", .Plugins => "Plugins" }, .Fill, .Hug, t)
+                        if pane != Pane.General {
+                            if pane == Pane.Plugins { text_button(mut v, l, "add", "Add Plugin…", false, SMALL, .Do { action: .AddPlugin }) } else { text_button(mut v, l, "text", "Edit as Text", false, SMALL, .Do { action: .EditBinds }) }
+                            v.spacer("gap", .Fixed { pt: 6.0 }, .Hug)
+                        }
                         icon_button(mut v, l, "close", "xmark", "Close the settings", true, .Set { pane: .None })
                     }
                     match pane {
                         .General => general(s, l, w, mut v)
                         .Words => words(s, l, w, mut v)
                         .Keys => keys(s, l, w, mut v)
+                        .Plugins => plugins(s, l, w, mut v)
                     }
                 }
             }
@@ -344,6 +348,26 @@ priv fn keys(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
                     let rec = s.edit.rec == .Some(x.1)
                     if over && !rec && !have.is_empty() { icon_button(mut v, l, "drop", "xmark", "Remove the shortcut of ${x.1.title()}", true, .Edit { msg: .Unbind { action: x.1 } }) }
                     if rec || over || !have.is_empty() { key_button(mut v, l, x.1, have, rec) }
+                }
+            }
+        }
+    }
+}
+
+/// The plugins of the profile on the screen.
+priv fn plugins(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
+    let soft = v.style(ui.Style { fade_enter: true })
+    v.col("plugins", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: soft }) { mut v =>
+        lines(mut v, l, "A plugin is an extension of your own, in a folder. Add the folder again after you change it.", s.edit, w) { mut v =>
+            for ix in s.b.own_extensions() {
+                if !s.b.extensions[ix].plugin { continue }
+                let (id, name) = (s.b.extensions[ix].id.clone(), s.b.extensions[ix].name.clone())
+                v.row(id, ui.Box { w: .Fill, h: .Fixed { pt: LINE }, gap: 10.0, align: .Center, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
+                    if s.icons.lookup(id) is .Some(i) && !i.id.is_none() { v.image("i", ui.Size { w: 18.0, h: 18.0 }, i.id); v.decorative() } else { symbol(mut v, "i", "puzzlepiece.extension", 18.0, 13.5, l.ink(DIM)) }
+                    let t = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(MAIN)) })
+                    v.text_box("t", fit(mut v, name, font(13.0), w - 130.0), .Fill, .Hug, t)
+                    icon_button(mut v, l, "drop", "trash", "Remove $name", true, .Choose { choice: .Uninstall { ix } })
+                    toggle(mut v, l, "on", name, !s.b.extensions[ix].off, .Choose { choice: .Power { ix } })
                 }
             }
         }

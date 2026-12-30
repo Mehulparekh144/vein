@@ -191,30 +191,35 @@ static NSMutableArray<void (^)(void)> *g_wishes; // one after the other
 static bool g_asked;                             // a store page waits for its answer
 
 /// Gets the extension, checks it, asks the user, and installs it in the profiles. The answer goes to the store page: "" = done.
-/// Without a tab it only looks for a new version. Then it asks only when this version can do more, and it tells no problem: the next day it looks again.
-static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident) {
-    NSData *now = tab ? nil : [NSData dataWithContentsOfFile:[ext_dir(ident) stringByAppendingPathComponent:@"manifest.json"]];
+/// `from` = the folder of a plugin. The same folder again brings its new files.
+/// Without a tab and a folder it only looks for a new version. Then it asks only when this version can do more, and it tells no problem: the next day it looks again.
+static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident, NSString *from) {
+    bool looks = !tab && !from;
+    NSData *now = !looks ? nil : [NSData dataWithContentsOfFile:[ext_dir(ident) stringByAppendingPathComponent:@"manifest.json"]];
     NSDictionary *was = now ? [NSJSONSerialization JSONObjectWithData:now options:0 error:nil] : nil;
     void (^tell)(NSString *, NSString *) = ^(NSString *answer, NSString *problem) {
-        if (problem && tab) push(EV_EXT, 0, 0, problem);
+        if (problem && !looks) push(EV_EXT, 0, 0, problem);
         run_js(tab, [NSString stringWithFormat:@"chrome.webstorePrivate.vein('%@')", answer]);
         if (tab) g_asked = false;
         [g_wishes removeObjectAtIndex:0];
         if (g_wishes.count) g_wishes[0]();
     };
-    if (!tab && !was) { tell(@"", nil); return; }
+    if (looks && !was) { tell(@"", nil); return; }
     NSString *version = [[was[@"version"] description] stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789."].invertedSet];
-    NSString *from = testing() && getenv("VEIN_TEST_STORE") ? [store() stringByAppendingString:@"crx"] : @"https://clients2.google.com/service/update2/crx";
-    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@?response=redirect&acceptformat=crx3&prodversion=%d.%d.%d.%d&x=id%%3D%@%@%%26uc", from, CHROME_VERSION_MAJOR, CHROME_VERSION_MINOR, CHROME_VERSION_BUILD, CHROME_VERSION_PATCH, ident, was ? [@"%26v%3D" stringByAppendingString:version] : @""]];
+    NSString *shop = testing() && getenv("VEIN_TEST_STORE") ? [store() stringByAppendingString:@"crx"] : @"https://clients2.google.com/service/update2/crx";
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@?response=redirect&acceptformat=crx3&prodversion=%d.%d.%d.%d&x=id%%3D%@%@%%26uc", shop, CHROME_VERSION_MAJOR, CHROME_VERSION_MINOR, CHROME_VERSION_BUILD, CHROME_VERSION_PATCH, ident, was ? [@"%26v%3D" stringByAppendingString:version] : @""]];
     NSString *dir = ext_dir([@"new-" stringByAppendingString:ident]);
     NSURLSession *web = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
-    [[web dataTaskWithURL:url completionHandler:^(NSData *file, NSURLResponse *r, NSError *no) {
+    void (^got)(NSData *, NSURLResponse *, NSError *) = ^(NSData *file, NSURLResponse *r, NSError *no) {
         NSFileManager *fm = NSFileManager.defaultManager;
-        NSData *key, *zip = file ? crx_archive(file, ident, &key) : nil;
+        NSData *key = [from dataUsingEncoding:NSUTF8StringEncoding], *zip = file ? crx_archive(file, ident, &key) : nil;
         [fm removeItemAtPath:dir error:nil];
-        NSDictionary *m = zip ? ext_unpack(zip, key, dir) : nil;
+        if (from) [fm createDirectoryAtPath:ext_dir(@"") withIntermediateDirectories:YES attributes:nil error:nil];
+        // The user can choose a wrong folder, and that one can be large.
+        bool plugin = [fm fileExistsAtPath:[from stringByAppendingPathComponent:@"manifest.json"]] && [fm copyItemAtPath:from toPath:dir error:&no];
+        NSDictionary *m = zip || plugin ? ext_unpack(zip, key, dir) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!m) { [fm removeItemAtPath:dir error:nil]; tell(@"install_error", no ? no.localizedDescription : zip ? @"This extension is too old for Vein" : @"The store did not send a signed file"); return; }
+            if (!m) { [fm removeItemAtPath:dir error:nil]; tell(@"install_error", no ? no.localizedDescription : from ? @"This folder has no plugin that Vein can use" : zip ? @"This extension is too old for Vein" : @"The store did not send a signed file"); return; }
             if (was && [[m[@"version"] description] compare:version options:NSNumericSearch] != NSOrderedDescending) { [fm removeItemAtPath:dir error:nil]; tell(@"", nil); return; }
             NSString *name = ext_text(dir, m, @"name");
             NSMutableArray *can = ext_powers(m).mutableCopy;
@@ -223,7 +228,7 @@ static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident) {
             a.messageText = [NSString stringWithFormat:was ? @"Update “%@”?" : @"Add “%@” to Vein?", name];
             a.informativeText = can.count ? [was ? @"The new version can also:\n• " : @"It can:\n• " stringByAppendingString:[can componentsJoinedByString:@"\n• "]] : @"It needs no special permission.";
             a.icon = [[NSImage alloc] initWithData:icon(dir, m) ?: NSData.data];
-            [a addButtonWithTitle:was ? @"Update" : @"Add Extension"].keyEquivalent = @""; // Return must not start this.
+            [a addButtonWithTitle:was ? @"Update" : from ? @"Add Plugin" : @"Add Extension"].keyEquivalent = @""; // Return must not start this.
             [a addButtonWithTitle:was ? @"Not Now" : @"Cancel"].keyEquivalent = @"\e";
             void (^go)(NSModalResponse) = ^(NSModalResponse r) {
                 if (r != NSAlertFirstButtonReturn) { [fm removeItemAtPath:dir error:nil]; tell(@"user_cancelled", nil); return; }
@@ -240,24 +245,38 @@ static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident) {
                 if (!options.length && [m[@"options_page"] isKindOfClass:NSString.class]) options = m[@"options_page"];
                 for (NSString *home in homes) manage(home.longLongValue, nil, js, ext_dir(ident), ^(NSString *bad) {
                     // The new files are in place, also when this profile did not start yet.
-                    if (!bad.length || was) push(EV_EXT, home.longLongValue, was ? 3 : 1, [@[ident, name, part(m, @"action", @"default_popup"), options] componentsJoinedByString:@"\t"]);
+                    if (!bad.length || was) push(EV_EXT, home.longLongValue, was ? 3 : 1, [@[ident, name, part(m, @"action", @"default_popup"), options, from ? @"1" : @""] componentsJoinedByString:@"\t"]);
                     if (home == homes.lastObject) tell(bad.length ? @"install_error" : @"", bad.length ? bad : nil);
                 });
             };
             if (was && !can.count) go(NSAlertFirstButtonReturn); else [a beginSheetModalForWindow:g_host.window completionHandler:go];
         });
-    }] resume];
+    };
+    if (from) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ got(nil, nil, nil); }); else [[web dataTaskWithURL:url completionHandler:got] resume];
 }
 
-static void wish(uint64_t tab, NSArray<NSString *> *homes, NSString *ident) {
-    [g_wishes = g_wishes ?: [NSMutableArray new] addObject:^{ install(tab, homes, ident); }];
+static void wish(uint64_t tab, NSArray<NSString *> *homes, NSString *ident, NSString *from) {
+    [g_wishes = g_wishes ?: [NSMutableArray new] addObject:^{ install(tab, homes, ident, from); }];
     if (g_wishes.count == 1) g_wishes[0]();
 }
 
 /// Looks for new versions. `p` = "id\tprofile\tprofile…" for each extension that is on.
 void vein_refresh(const uint8_t *p, size_t n) {
     POOL;
-    for (NSString *line in [utf8(p, n) componentsSeparatedByString:@"\n"]) { NSArray<NSString *> *f = [line componentsSeparatedByString:@"\t"]; if (f.count > 1) wish(0, [f subarrayWithRange:NSMakeRange(1, f.count - 1)], f[0]); }
+    for (NSString *line in [utf8(p, n) componentsSeparatedByString:@"\n"]) { NSArray<NSString *> *f = [line componentsSeparatedByString:@"\t"]; if (f.count > 1) wish(0, [f subarrayWithRange:NSMakeRange(1, f.count - 1)], f[0], nil); }
+}
+
+/// Asks for the folder of a plugin and adds it to a profile. The path of the folder gives the plugin its id.
+void vein_plugin(uint64_t home) {
+    POOL;
+    void (^add)(NSString *) = ^(NSString *from) { wish(0, @[@(home).stringValue], id_of([from dataUsingEncoding:NSUTF8StringEncoding]), from); };
+    if (testing() && getenv("VEIN_TEST_PLUGIN")) { add(@(getenv("VEIN_TEST_PLUGIN"))); return; }
+    NSOpenPanel *p = [NSOpenPanel openPanel];
+    p.canChooseFiles = NO;
+    p.canChooseDirectories = YES;
+    p.message = @"Choose the folder of the plugin. It has a file with the name manifest.json.";
+    p.prompt = @"Choose";
+    [p beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) { if (r == NSModalResponseOK) add(p.URL.path); }];
 }
 
 /// 0 = turns the extension off, 1 = on, 2 = asks to remove it. `p` = "id\tname".
@@ -284,7 +303,7 @@ int CEF_CALLBACK on_console(cef_display_handler_t *s, cef_browser_t *b, cef_log_
     if (serve(b, t)) { REL(b); return 1; }
     bool ours = [t hasPrefix:@"vein-install "] && in_store(b);
     NSString *ident = ours ? [t substringFromIndex:13] : nil;
-    if (ours && [ident rangeOfString:@"^[a-p]{32}$" options:NSRegularExpressionSearch].length && !g_asked) { g_asked = true; wish(tab_of(b), @[@(home_of(b)).stringValue], ident); }
+    if (ours && [ident rangeOfString:@"^[a-p]{32}$" options:NSRegularExpressionSearch].length && !g_asked) { g_asked = true; wish(tab_of(b), @[@(home_of(b)).stringValue], ident, nil); }
     REL(b);
     return ours;
 }

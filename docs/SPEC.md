@@ -49,6 +49,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 31 | Local development | The command bar shows the servers that run in the folders of the user. `:3000` opens a port. A page of a server that does not run opens when the server starts. A local server may make its own certificate. |
 | 32 | Web apps | "Install as App…" makes an app of a site, with the name, icon and start page that the site gives. It opens in a window of its own and uses the cookies of its profile. A link that leaves the site opens as a tab. |
 | 33 | Sleeping tabs | A tab without use for 4 hours closes its page and stays in the sidebar with a lighter icon. A click loads it again. A page that the user would miss stays awake. One switch turns it off. |
+| 34 | Plugins | "Add Plugin…" takes a folder with an extension of your own, after the same question. It works in the profile on the screen. The settings turn it on or off and remove it. The private space has none. |
 
 ## 3. Binds file
 

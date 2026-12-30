@@ -97,6 +97,7 @@ cef_browser_t *popup_page(NSView *in, NSString *url, uint64_t home); // a page w
 
 // crx.m
 NSData *crx_archive(NSData *file, NSString *ident, NSData **key);
+NSString *id_of(NSData *key);
 NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir);
 NSString *ext_text(NSString *dir, NSDictionary *m, NSString *what);
 NSArray<NSString *> *ext_powers(NSDictionary *m);

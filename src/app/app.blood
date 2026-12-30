@@ -82,6 +82,8 @@ pub extern service Web {
     fn extension(home: u64, who: [u8], what: u32) = "vein_extension";
     /// Looks for new versions of the extensions in these lines, see `Browser.extension_lines`. Event 51 with flag 3 brings one.
     fn refresh(lines: [u8]) = "vein_refresh";
+    /// Asks for the folder of a plugin. Event 51 brings it as an extension.
+    fn plugin(home: u64) = "vein_plugin";
     /// Opens the page that answers the extensions of a profile, once. It asks with event 52, and `served` brings the answer to question `n`.
     fn helper(home: u64) = "vein_helper";
     fn served(home: u64, n: u32, json: [u8]) = "vein_served";
@@ -175,6 +177,8 @@ pub enum Msg {
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
     Live { msg: LiveMsg }
     TurnShow, TurnEnd, Part { x: f32 }, Rest, Awake
+    /// Does what a menu line does.
+    Choose { choice: Choice }
 }
 
 pub const SIDE_W: f32 = 248.0
@@ -291,6 +295,7 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Set { pane } => s.open_settings(pane)
         .Look { mode } => { s.b.look = mode; Web.appearance(mode); s.touch(mut c) }
         .Edit { msg } => s.edit_msg(move msg, mut c)
+        .Choose { choice } => { s.menu = [move choice]; s.choose(0, mut c) }
         .Engine { url } => s.edit_binds({ t => set_word(t, "?", url) })
         .Live { msg } => s.live_msg(move msg, mut c)
         .TurnShow => { let t = std.mem.take(mut s.turn) ?? return; t.shown = true; s.turn = .Some(move t) }
@@ -473,6 +478,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
             s.say("arrow.down.circle", if on { "The update runs in the Terminal" } else { "Run tools/update.sh in the Vein folder" }, .None, mut c)
         }
         .Extensions => { let _ = s.b.open("https://chromewebstore.google.com/", "Chrome Web Store"); s.sync() }
+        .AddPlugin => if s.b.is_private(s.b.space) { s.say("puzzlepiece.extension", "The private space has no plugins", .None, mut c) } else { Web.plugin(s.b.home(s.b.space)) }
         .Settings => s.open_settings(if s.set is .Some(_) { .None } else { .Some(.General) })
         _ => s.run_page(a, id, mut c)
     }
