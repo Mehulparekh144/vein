@@ -19,7 +19,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
 - **Mac:** icon, menus, links from other apps, disk image.
 
-`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. Their numbers come from `bench/speed.mjs` and `bench/compare.mjs`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open.
+`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. Their numbers come from `bench/speed.mjs` and `bench/compare.mjs`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. Version 1.0.0 is on the GitHub releases page.
 
 ## How to run
 
@@ -82,9 +82,10 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 ## Next steps
 
 0. The security audit is done: 0 critical, 0 high, and all 9 medium findings are fixed. About 34 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-1/FINAL-REPORT.md`.
-1. Use the app for a day. Write down what is missing.
-2. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
-3. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
-4. Extensions: install the ones that you use, and write down what does not work. The badge and the lines in the page menu are the next parts.
-5. For other people: a place for the website, an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. When the website has a place, give `og:image` its whole address.
-6. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name.
+1. Less memory and disk: `docs/PERFORMANCE.md` has the plan with numbers. First the smaller app and the cache limit, then sleeping tabs.
+2. Use the app for a day. Write down what is missing.
+3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
+4. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
+5. Extensions: install the ones that you use, and write down what does not work. The badge and the lines in the page menu are the next parts.
+6. For other people: a place for the website, an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. When the website has a place, give `og:image` its whole address.
+7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name.

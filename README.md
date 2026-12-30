@@ -169,6 +169,7 @@ node tests/e2e.mjs       # drives the real app, behind all other windows
 | [docs/SPEC.md](docs/SPEC.md) | Features, speed and limits |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Sources and their critique |
 | [docs/AUDIT.md](docs/AUDIT.md) | Known defects |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | How Vein can use less memory and disk |
 | [site/](site/index.html) | The website. Open `site/index.html`; it needs no server. |
 
 ## License
