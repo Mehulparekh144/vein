@@ -1,4 +1,4 @@
-<a href="site/index.html"><img src="site/img/social.jpg" alt="Make it yours."></a>
+<a href="https://mehulparekh144.github.io/vein/"><img src="site/img/social.jpg" alt="Make it yours."></a>
 
 <h1><img src="site/img/icon.png" width="44" align="top" alt=""> Vein</h1>
 
