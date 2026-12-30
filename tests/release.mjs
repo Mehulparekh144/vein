@@ -64,7 +64,7 @@ function start(home) {
   return run;
 }
 const home = () => mkdtempSync(join(dir, "home-"));
-const LINE = "click 120 756"; // the line at the bottom of the sidebar
+const FRAME = "frame 0 0 1000 640", LINE = "click 120 576"; // the line at the bottom of the sidebar
 
 try {
   // A file that is not the promised one, answers that are no release, and a release that is not newer change nothing.
@@ -88,7 +88,7 @@ try {
   release = says("v99.0.0", good);
   v = start(home());
   await v.line(/^event 44 0 0 Update to Vein 99\.0\.0\. Vein restarts, and your tabs stay\.$/m);
-  await v.send("frame 0 0 1280 820", "key cmd+t", `text ${site}/mine`, "key return");
+  await v.send(FRAME, "key cmd+t", `text ${site}/mine`, "key return");
   await v.line(/^event 1 \d+ 0 T \/mine$/m);
   if (pics) { await sleep(500); await v.send(`shot ${join(pics, "release.png")}`); }
   v.p.stdin.write(LINE + "\n");
@@ -108,7 +108,7 @@ try {
   writeFileSync(join(dir, "protect"), "");
   v = start(home());
   await v.line(/^event 44 0 0 Update to/m);
-  await v.send("frame 0 0 1280 820");
+  await v.send(FRAME);
   await sleep(400);
   v.p.stdin.write(LINE + "\n");
   assert.equal(await Promise.race([v.done, sleep(10000)]), 0);
@@ -117,7 +117,7 @@ try {
   const files = got;
   v = start(v.home);
   await v.line(/^event 44 0 0 Vein 99\.0\.0 is here\. Click to download it\.$/m);
-  await v.send("frame 0 0 1280 820");
+  await v.send(FRAME);
   await sleep(400);
   await v.send(LINE);
   await until("the website", () => JSON.parse(readFileSync(v.data("session.json"), "utf8")).tabs.some((t) => t.url === "https://getvein.pages.dev/"));
