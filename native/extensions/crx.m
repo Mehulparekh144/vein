@@ -1,5 +1,7 @@
 // The files of an extension: checks who signed the file of the Chrome Web Store, and makes a folder that Chromium loads.
 #import "vein.h"
+#include <fts.h>
+#include <sys/stat.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <Security/Security.h>
 
@@ -70,7 +72,7 @@ static id json_in(NSString *path) {
 }
 
 /// A text of the manifest. `__MSG_name__` stands for a text in the language files.
-NSString *ext_text(NSString *dir, NSDictionary *m, NSString *what) {
+static NSString *raw_text(NSString *dir, NSDictionary *m, NSString *what) {
     NSString *s = [m[what] isKindOfClass:NSString.class] ? m[what] : @"";
     if (![s hasPrefix:@"__MSG_"] || s.length < 9) return s;
     NSString *name = [s substringWithRange:NSMakeRange(6, s.length - 8)];
@@ -79,6 +81,14 @@ NSString *ext_text(NSString *dir, NSDictionary *m, NSString *what) {
         if ([all isKindOfClass:NSDictionary.class]) for (NSString *k in all) if ([k caseInsensitiveCompare:name] == NSOrderedSame) return [all[k] isKindOfClass:NSDictionary.class] ? [all[k][@"message"] description] ?: s : s;
     }
     return s;
+}
+
+/// The text on one line. In a menu of Vein, a line break starts a new row, a tab a new column, and `>` or `-` at the start has a meaning too.
+NSString *ext_text(NSString *dir, NSDictionary *m, NSString *what) {
+    NSMutableCharacterSet *no = [NSCharacterSet.controlCharacterSet mutableCopy];
+    [no formUnionWithCharacterSet:NSCharacterSet.newlineCharacterSet];
+    NSString *s = [[raw_text(dir, m, what) componentsSeparatedByCharactersInSet:no] componentsJoinedByString:@" "];
+    return [s stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" >-"]];
 }
 
 /// The texts in a list. A manifest can have any content.
@@ -92,8 +102,12 @@ NSArray<NSString *> *ext_powers(NSDictionary *m) {
     NSMutableOrderedSet *hosts = [NSMutableOrderedSet new];
     for (NSString *p in sites) {
         NSArray *part = [p componentsSeparatedByString:@"/"];
-        NSString *host = part.count > 2 ? part[2] : @"*";
-        if ([host isEqualToString:@"*"]) all = true; else [hosts addObject:[host hasPrefix:@"*."] ? [host substringFromIndex:2] : host];
+        // `*:*` has all sites too, and `*.com` almost all.
+        NSString *host = part.count > 2 ? [part[2] stringByReplacingOccurrencesOfString:@":[0-9*]*$" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, [part[2] length])] : @"*";
+        bool below = [host hasPrefix:@"*."];
+        if ([host isEqualToString:@"*"] || (below && [host componentsSeparatedByString:@"."].count < 3)) all = true;
+        // An update from one site to all sites below it must show.
+        else [hosts addObject:below ? [NSString stringWithFormat:@"all %@ sites", [host substringFromIndex:2]] : host];
     }
     if (all) [out addObject:@"Read and change all your data on all sites"];
     else if (hosts.count) [out addObject:[@"Read and change your data on " stringByAppendingString:[hosts.array componentsJoinedByString:@", "]]];
@@ -134,6 +148,18 @@ static void add_tabs(NSString *dir, NSMutableDictionary *m) {
     m[@"background"] = back;
 }
 
+/// Removes all that is not a file or a folder: a link could give the extension a file of the user. The author chooses the rights of the folders, so Vein opens each one first. False = something stays that Vein cannot see or remove.
+static bool only_files(NSString *dir) {
+    FTS *all = fts_open((char *[]){(char *)dir.fileSystemRepresentation, NULL}, FTS_PHYSICAL | FTS_NOCHDIR, NULL);
+    bool ok = all;
+    for (FTSENT *f; ok && (f = fts_read(all));) {
+        if (f->fts_info == FTS_D) ok = !chmod(f->fts_accpath, 0755);
+        else if (f->fts_info != FTS_F && f->fts_info != FTS_DP) ok = f->fts_info != FTS_DNR && f->fts_info != FTS_ERR && f->fts_info != FTS_NS && !unlink(f->fts_accpath);
+    }
+    if (all) fts_close(all);
+    return ok;
+}
+
 /// Unpacks the archive to `dir` and changes the manifest, so that Chromium loads the folder with the id of the store. No archive = the files are there already. nil = Vein cannot use this extension.
 NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir) {
     NSFileManager *fm = NSFileManager.defaultManager;
@@ -148,11 +174,7 @@ NSDictionary *ext_unpack(NSData *zip, NSData *key, NSString *dir) {
         if ([t launchAndReturnError:nil]) [t waitUntilExit];
         [fm removeItemAtPath:file error:nil];
     }
-    // A link could give the extension a file of the user.
-    for (NSString *f in [fm enumeratorAtPath:dir].allObjects) {
-        NSString *p = [dir stringByAppendingPathComponent:f];
-        if ([[fm attributesOfItemAtPath:p error:nil].fileType isEqualToString:NSFileTypeSymbolicLink]) [fm removeItemAtPath:p error:nil];
-    }
+    if (!only_files(dir)) return nil;
     // The signatures of the store are for its own form of the folder.
     [fm removeItemAtPath:[dir stringByAppendingPathComponent:@"_metadata"] error:nil];
     NSMutableDictionary *m = [json_in(at) mutableCopy];
