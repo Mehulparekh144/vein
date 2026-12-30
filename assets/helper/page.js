@@ -50,10 +50,45 @@ globalThis.clicked = async (id, command) => {
   if (t) send(id, [{ name, tab: short(t), command }]);
 };
 
+/// The lines of each extension in the right-click menu. An extension makes them once, so they stay after a restart, as in Chromium.
+const lines = JSON.parse(localStorage.lines ?? "{}");
+const texts = (x) => [x ?? []].flat().map(String);
+/// Vein makes the menu, so it has a copy. An extension can send any value, and Vein gets only these kinds.
+function publish() {
+  const x = Object.entries(lines).map(([who, own]) => [who, own.filter((l) => l.visible !== false).map((l) => ({ id: JSON.stringify(l.id), parent: l.parentId == null ? "" : JSON.stringify(l.parentId), title: String(l.title ?? ""), type: String(l.type ?? "normal"),
+    contexts: texts(l.contexts ?? "page"), checked: !!l.checked, off: l.enabled === false, sites: texts(l.documentUrlPatterns), targets: texts(l.targetUrlPatterns) }))]);
+  localStorage.lines = JSON.stringify(lines);
+  console.debug(`vein -1 ${JSON.stringify(Object.fromEntries(x))}`);
+}
+publish();
+function change(from, { op, id, item }) {
+  const own = lines[from] ?? [], gone = new Set([id]);
+  if (op === "update") Object.assign(own.find((l) => l.id === id) ?? {}, item, { id });
+  // A line below another one comes after it.
+  if (op === "remove") for (const l of own) if (gone.has(l.parentId)) gone.add(l.id);
+  lines[from] = op === "removeAll" ? [] : op === "update" ? own : own.filter((l) => !gone.has(l.id));
+  if (op === "create") lines[from].push({ ...item, id });
+  publish();
+}
+/// The user picked a line in the menu of the page in `tab`. `key` = the id of the line as JSON.
+globalThis.picked = async (from, key, tab, info) => {
+  const own = lines[from] ?? [], l = own.find((l) => JSON.stringify(l.id) === key), kind = l?.type;
+  if (!l) return;
+  if (kind === "checkbox" || kind === "radio") {
+    Object.assign(info, { wasChecked: !!l.checked, checked: kind === "radio" || !l.checked });
+    if (kind === "radio") for (const o of own) if (o.type === kind && o.parentId === l.parentId) o.checked = false;
+    l.checked = info.checked;
+    publish();
+  }
+  const t = (await tabs({ what: "list" })).list.find((t) => t.tab === tab);
+  if (t) send(from, [{ name: "onPicked", tab: short(t), info: { ...info, menuItemId: l.id, parentMenuItemId: l.parentId } }]);
+};
+
 async function serve(m, from) {
+  if (m.what === "lines") { change(from, m); return { list: [] }; }
   if (m.what === "wait") {
     // All extensions share the place for these names.
-    if (!/^on(Created|Activated|Removed|Updated|FocusChanged|Clicked|Command)$/.test(m.name)) throw new Error("Vein does not know this event");
+    if (!/^on(Created|Activated|Removed|Updated|FocusChanged|Clicked|Command|Picked)$/.test(m.name)) throw new Error("Vein does not know this event");
     waiting[from] = [...new Set([...(waiting[from] ?? []), String(m.name)])];
     localStorage.waiting = JSON.stringify(waiting);
     stir();

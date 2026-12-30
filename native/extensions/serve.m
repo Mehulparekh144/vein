@@ -62,6 +62,20 @@ void vein_clicked(uint64_t home, const uint8_t *p, size_t n) {
     tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"clicked(...%@)", [[NSString alloc] initWithData:who encoding:NSUTF8StringEncoding]]);
 }
 
+static NSMutableDictionary<NSNumber *, NSString *> *g_lines; // the lines of the extensions in the right-click menu of each profile, as JSON
+
+/// The lines of each extension by its id. `publish` in the helper says what they have.
+NSDictionary<NSString *, NSArray<NSDictionary *> *> *ext_lines(uint64_t home) {
+    NSString *all = g_lines[@(home)];
+    return all ? [NSJSONSerialization JSONObjectWithData:[all dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+}
+
+/// The user picked a line in the menu of this page. `what` = the extension, the line, the tab and what is below the mouse.
+void ext_picked(uint64_t home, NSArray *what) {
+    NSData *d = [NSJSONSerialization dataWithJSONObject:what options:0 error:nil];
+    tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"picked(...%@)", [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]]);
+}
+
 /// The user pressed a part of a card. `p` = JSON, so it can stand in the code.
 void vein_pressed(uint64_t home, const uint8_t *p, size_t n) { POOL; tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"pressed(%@)", utf8(p, n)]); }
 
@@ -84,7 +98,7 @@ void serve_forget(cef_browser_t *b) {
 /// An extension can try to move the helper to its own site, and then speak as the helper.
 bool serve_moves(cef_browser_t *b, NSString *url) { return home_with(b) && ![url isEqualToString:PAGE]; }
 
-/// The helper asks: "vein 7 {JSON}". With the number 0 it only tells about a card. No other page can do that. True = it was the helper.
+/// The helper asks: "vein 7 {JSON}". With the number 0 it only tells about a card, and with -1 the lines for the right-click menu. No other page can do that. True = it was the helper.
 bool serve(cef_browser_t *b, NSString *text) {
     NSNumber *home = home_with(b);
     if (!home) return false;
@@ -94,7 +108,9 @@ bool serve(cef_browser_t *b, NSString *text) {
     if (moved) return true;
     NSScanner *in = [NSScanner scannerWithString:text];
     int n;
-    if ([in scanString:@"vein" intoString:NULL] && [in scanInt:&n]) push(EV_SERVE, home.unsignedLongLongValue, n, [text substringFromIndex:in.scanLocation + 1]);
+    if (![in scanString:@"vein" intoString:NULL] || ![in scanInt:&n]) return true;
+    if (n < 0) { g_lines = g_lines ?: [NSMutableDictionary new]; g_lines[home] = [text substringFromIndex:in.scanLocation + 1]; }
+    else push(EV_SERVE, home.unsignedLongLongValue, n, [text substringFromIndex:in.scanLocation + 1]);
     return true;
 }
 

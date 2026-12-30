@@ -63,19 +63,40 @@
     if (chrome[group]) Object.defineProperty(chrome[group], name, { value, configurable: true, writable: true });
   }
 
+  // The lines in the right-click menu. Chromium checks and keeps them as before, and Vein gets a copy because it makes the menu.
+  const menus = chrome.contextMenus;
+  let copies = Promise.resolve();
+  const copy = (op, id, item) => { copies = copies.then(() => ask({ what: "lines", op, id, item })).catch(console.error); };
+  if (menus) {
+    for (const op of ["create", "update", "remove", "removeAll"]) {
+      const own = menus[op].bind(menus);
+      const value = (...a) => {
+        const done = typeof a.at(-1) === "function" ? a.pop() : null;
+        const tell = () => (op === "create" ? copy(op, id, a[0]) : copy(op, ...a));
+        if (!done && op !== "create") return own(...a).then(tell);
+        const id = own(...a, () => { if (!runtime.lastError) tell(); done?.(); });
+        return id;
+      };
+      Object.defineProperty(menus, op, { value, configurable: true, writable: true });
+    }
+    // Chromium forgets the lines of the old version.
+    runtime.onInstalled.addListener(({ reason }) => { if (reason === "install" || reason === "update") copy("removeAll"); });
+  }
+
   // The events. The helper page sends them, and that also starts a worker that sleeps.
   const events = {
     tabs: {
       onCreated: (t) => [t], onActivated: (t) => [{ tabId: t.id, windowId: t.windowId }], onRemoved: (t) => [t.id, { windowId: t.windowId, isWindowClosing: false }],
       onUpdated: (t, { keys, status }) => [t.id, { ...(status && { status }), ...Object.fromEntries(keys.filter((k) => t[k] !== undefined).map((k) => [k, t[k]])) }, { ...t, ...(status && { status }) }],
     },
-    windows: { onFocusChanged: (t) => [t.windowId] }, action: { onClicked: (t) => [t] }, commands: { onCommand: (t, { command }) => [command, t] },
+    windows: { onFocusChanged: (t) => [t.windowId] }, action: { onClicked: (t) => [t] }, commands: { onCommand: (t, { command }) => [command, t] }, contextMenus: { onClicked: (t, { info }) => [info, t] },
   }, all = {};
-  for (const [group, list] of Object.entries(events)) for (const [name, args] of Object.entries(list)) {
-    const own = new Set();
+  for (const [group, list] of Object.entries(events)) for (const [key, args] of Object.entries(list)) {
+    // Two events have the name `onClicked`.
+    const own = new Set(), name = group === "contextMenus" ? "onPicked" : key;
     all[name] = (t, e) => { for (const f of own) try { f(...args(t, e)); } catch (x) { console.error(x); } };
     const value = { addListener: (f) => { if (!own.size) ask({ what: "wait", name }).catch(() => {}); own.add(f); }, removeListener: (f) => { own.delete(f); }, hasListener: (f) => own.has(f), hasListeners: () => own.size > 0 };
-    if (chrome[group]) Object.defineProperty(chrome[group], name, { value, configurable: true });
+    if (chrome[group]) Object.defineProperty(chrome[group], key, { value, configurable: true });
   }
   let line = Promise.resolve();
   runtime.onMessageExternal.addListener((m, from) => {

@@ -313,6 +313,12 @@ void vein_on(const uint8_t *p, size_t n) {
     if (![on isEqual:g_on]) { g_on = on; g_keys = nil; }
 }
 
+NSArray<NSString *> *ext_on(void) { return g_on; }
+NSString *ext_name(NSString *ident) {
+    NSData *d = [NSData dataWithContentsOfFile:[ext_dir(ident) stringByAppendingPathComponent:@"manifest.json"]];
+    return d ? ext_text(ext_dir(ident), [NSJSONSerialization JSONObjectWithData:d options:0 error:nil], @"name") : @"";
+}
+
 /// "id\tcommand" of the extension that has this shortcut, or nil. The shortcuts of the menu bar come first, so no extension can take Copy or Quit.
 // shortcut: the user cannot change these keys, add them to the settings when two extensions want the same one.
 NSString *ext_command(NSString *chord) {

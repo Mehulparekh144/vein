@@ -46,11 +46,17 @@ const probe = {
   "page.js": `chrome.runtime.sendMessage("heard").then((x) => (document.documentElement.dataset.probe = x))`,
   "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><p>Popup of Probe`, "options.html": "<title>options</title>", "icon.png": readFileSync(new URL("../site/img/icon.png", import.meta.url)),
 };
-/// It fills a sign-in form as the known password managers do: from its popup, with a shortcut, and only in the tab on the screen.
+/// It fills a sign-in form as the known password managers do: from its popup, with a shortcut, from the right-click menu, and only in the tab on the screen.
 const keeper = {
-  "manifest.json": JSON.stringify({ manifest_version: 3, name: "Keeper", version: "1", permissions: ["tabs"], optional_permissions: ["privacy"], host_permissions: ["http://*/*"], action: { default_popup: "popup.html" }, icons: { 128: "icon.png" }, background: { service_worker: "sw.js" },
+  "manifest.json": JSON.stringify({ manifest_version: 3, name: "Keeper", version: "1", permissions: ["tabs", "contextMenus"], optional_permissions: ["privacy"], host_permissions: ["http://*/*"], action: { default_popup: "popup.html" }, icons: { 128: "icon.png" }, background: { service_worker: "sw.js" },
     content_scripts: [{ matches: ["http://*/*"], js: ["page.js"], all_frames: true }], commands: { _execute_action: { suggested_key: { default: "Ctrl+Shift+Y" } }, fill: { suggested_key: { default: "Ctrl+Shift+L" }, description: "Fill" }, all: { suggested_key: { default: "Ctrl+A" }, description: "A key of the menu bar" } } }),
-  "sw.js": `importScripts("fill.js"); chrome.commands.onCommand.addListener((name, tab) => fill(name + " " + new URL(tab.url).pathname));`,
+  "sw.js": `importScripts("fill.js"); chrome.commands.onCommand.addListener((name, tab) => fill(name + " " + new URL(tab.url).pathname));
+    chrome.contextMenus.onClicked.addListener((info, tab) => fill([info.menuItemId, info.checked ?? info.editable, info.selectionText ?? new URL(tab.url).pathname].join(" ")));
+    chrome.runtime.onInstalled.addListener(async () => {
+      for (const x of [{ id: "all", title: "Passwords", contexts: ["all"] }, { id: "old", title: "Old", contexts: ["all"] }, { id: "in-old", parentId: "old", title: "In old" }, { id: "fill", parentId: "all", title: "?", contexts: ["editable"] }, { id: "link", parentId: "all", title: "For a link", contexts: ["link"] },
+        { id: "away", title: "On another site", contexts: ["all"], documentUrlPatterns: ["https://*.a.test/*"] }, { id: "keep", type: "checkbox", title: "Keep & use “%s”", contexts: ["selection"] }]) chrome.contextMenus.create(x);
+      await chrome.contextMenus.update("fill", { title: "Fill ann" }); await chrome.contextMenus.remove("old");
+    });`,
   "fill.js": `const fill = async (name) => { const [t] = await chrome.tabs.query({ active: true, currentWindow: true }); return chrome.tabs.sendMessage(t.id, { name, word: "test word" }); };`,
   "page.js": `chrome.runtime.onMessage.addListener((m, from, reply) => { for (const [id, x] of [["user", m.name], ["word", m.word]]) { const i = document.getElementById(id); i.value = x; i.dispatchEvent(new Event("input", { bubbles: true })); } reply("filled"); });`,
   "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><button id="b">Fill ann</button><script src="fill.js"></script><script src="popup.js"></script>`,
@@ -1002,7 +1008,8 @@ const checks = {
   },
 
   async "password manager"() {
-    const app = await start(), good = crx(keeper), small = `chrome-extension://${good.id}/popup.html`, form = () => app.js("/sign-in", "[user.value, word.value, heard].join('|')");
+    let app = await start();
+    const good = crx(keeper), small = `chrome-extension://${good.id}/popup.html`, form = () => app.js("/sign-in", "[user.value, word.value, heard].join('|')");
     shop[good.id] = good.file;
     await app.open("/store/item");
     await app.js("/store/item", `add("${good.id}"); 1`);
@@ -1026,15 +1033,30 @@ const checks = {
     await app.send("key cmd+shift+l"); await fills("fill /sign-in|test word|4");
     await app.send("key cmd+a"); await sleep(500);
     assert.match(await form(), /^fill \/sign-in\|test word\|4$/);
-    // In a private space and when it is off, it hears no shortcut.
+    // Its lines in the right-click menu. Only the lines for this place and this site show.
+    const lines = async (choose) => { if (choose) await app.send(`choose ${choose}`); return (await app.send("rclick 300 28")).match(/^menu \| (.*)$/m)?.[1]; };
+    await app.js("/sign-in", "user.value = '', user.focus(), 1");
+    assert.match(await until("the lines", async () => { const x = await lines(); return /Passwords/.test(x) && x; }), /\| - \| Passwords \| - \| Inspect Element$/);
+    if (process.env.SHOTS) await app.send(`menushot ${process.env.SHOTS}-lines.png`);
+    await lines("Passwords/Fill ann"); await fills("fill true /sign-in|test word|6");
+    await app.js("/sign-in", "user.value = 'Bob', user.select(), 1");
+    assert.match(await lines("Keeper/Keep & use “Bob”"), /\| - \| Keeper \| - \| Inspect Element$/); await fills("keep true Bob|test word|8");
+    await app.js("/sign-in", "user.value = 'Bob', user.select(), 1");
+    await lines("Keeper/✓ Keep & use “Bob”"); await fills("keep false Bob|test word|10");
+    // In a private space and when it is off, it hears no shortcut and has no lines.
     await app.send("menu File/New Private Space"); await app.open("/sign-in?private"); await sleep(400);
     await app.send("key cmd+shift+l"); await sleep(500);
-    assert.equal(await form(), "fill /sign-in|test word|4");
+    assert.equal(await form(), "keep false Bob|test word|10");
+    assert.doesNotMatch(await lines(), /Passwords|Keeper/);
     await app.send("menu Spaces/Next Space"); await sleep(300);
-    // The menu button moves with the space.
-    await until("off", async () => { await app.send("choose Manage/Keeper/Turn Off"); await app.send(MENU); await sleep(300); return app.state().extensions[0].off; });
+    // The lines stay after a restart, and they go when it is off.
+    await app.quit(); app = await start(app.home); await app.open("/sign-in?again"); await sleep(400);
+    await until("the lines after a restart", async () => /Passwords/.test(await lines()));
+    await app.send("choose Manage/Keeper/Turn Off"); await app.send(MENU);
+    await until("off", () => app.state().extensions[0].off);
+    assert.doesNotMatch(await lines(), /Passwords|Keeper/);
     await app.send("key cmd+shift+l"); await sleep(500);
-    assert.equal(await form(), "fill /sign-in|test word|4");
+    assert.equal(await app.js("/sign-in?again", "heard"), 0);
     await app.quit();
   },
 
