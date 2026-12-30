@@ -1,0 +1,17 @@
+// How to start this server: docs/REPORTS.md
+{
+  "name": "vein-reports",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-30",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Only the errors of the server. A log or a trace of each call would keep the address of the person.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
+  // Reports in 60 seconds: from one address, and from all.
+  "ratelimits": [
+    { "name": "EACH", "namespace_id": "1001", "simple": { "limit": 3, "period": 60 } },
+    { "name": "ALL", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } }
+  ],
+  // APP_KEY is a secret. It is not in this file.
+  "vars": { "REPO": "Mehulparekh144/vein-reports", "APP_ID": "" }
+}

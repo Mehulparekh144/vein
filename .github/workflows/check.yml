@@ -20,6 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/site.mjs
+      - run: node tests/reports.mjs
 
   app:
     runs-on: macos-15
