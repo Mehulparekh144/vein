@@ -253,7 +253,7 @@ priv fn shield(mut v: ui.View<Msg>, l: Look, off: bool, count: str, n: u32) {
     }
 }
 
-/// Pinned tabs, three in a row. A pinned tab is a place, so its icon is enough. The active one has a piece of the line below its icon.
+/// Pinned tabs, three in a row. A pinned tab is a place, so its icon is enough. The active one has a border.
 priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
     let ids = s.b.pins()
     let drop = if s.held is .Some(d) { d.pins() } else { false }
@@ -267,26 +267,16 @@ priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
             let at = ui.Insets { left: (i % PINS).to_f32() * (PIN_W + PIN_GAP), top: (i / PINS).to_f32() * PIN_STEP, right: 0.0, bottom: 0.0 }
             v.col("p$id", ui.Box { w: .Hug, h: .Hug, pad: at }) { mut v =>
                 let st = v.style(ui.Style { bg: .Some(if id == 0 { ui.Color.clear() } else { l.fill(if on { 0.16 } else { 0.09 }) }), hover_bg: .Some(l.fill(if on { 0.16 } else { 0.13 })), pressed_bg: .Some(l.fill(0.19)), radius: 10.0, squircle: true, animate: true, fade_enter: true
-                    border_w: if id == 0 { 1.5 } else { 0.0 }, border: .Some(if id == 0 { l.accent } else { ui.Color.clear() }) })
-                v.stack("tile", ui.Box { w: .Fixed { pt: PIN_W }, h: .Fixed { pt: PIN_H }, style: st }) { mut v =>
-                    if s.b.tab_ix(id) is .Some(t) {
-                        v.on_click(.Show { id })
-                        v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
-                        v.describe_click_label(s.b.tabs[t].title)
-                    }
-                    if on {
-                        v.col("on", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 2.0 } }) { mut v =>
-                            let line = v.style(ui.Style { bg: .Some(l.accent), radius: 1.5, fade_enter: true })
-                            v.rect("line", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 3.0 }, style: line })
-                            v.decorative()
-                        }
-                    }
-                    v.row("in", ui.Box { w: .Fill, h: .Fill, gap: 3.0, align: .Center, justify: .Center }) { mut v =>
-                        // The place for the tab in the hand.
-                        let t = s.b.tab_ix(id) ?? { symbol(mut v, "i", "pin.fill", 18.0, 12.0, l.accent); return }
-                        site_icon(s, l, mut v, s.b.tabs[t].url, s.busy.contains(id), 20.0, 1.0)
-                        if s.live.has_sound_sign(id) { sound_sign(s, l, id, mut v) }
-                    }
+                    border_w: 1.5, border: .Some(if on || id == 0 { l.accent } else { ui.Color.clear() }) })
+                v.row("tile", ui.Box { w: .Fixed { pt: PIN_W }, h: .Fixed { pt: PIN_H }, gap: 3.0, align: .Center, justify: .Center, style: st }) { mut v =>
+                    // The place for the tab in the hand.
+                    if id == 0 { symbol(mut v, "i", "pin.fill", 18.0, 12.0, l.accent); return }
+                    let t = s.b.tab_ix(id) ?? return
+                    v.on_click(.Show { id })
+                    v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
+                    v.describe_click_label(s.b.tabs[t].title)
+                    site_icon(s, l, mut v, s.b.tabs[t].url, s.busy.contains(id), 20.0, 1.0)
+                    if s.live.has_sound_sign(id) { sound_sign(s, l, id, mut v) }
                 }
                 if id != 0 { more(mut v, .Tab { id }) }
             }
@@ -378,7 +368,7 @@ pub fn App.bars(s: App) -> Vec<(u64, ui.Id, Option<ui.Id>)> {
     let app = ui.key("app")
     let space = (if s.side { app.child("root") } else { app.child("peek").child("panel") }).child("side").child("in").child("shift").child("space")
     let list = space.child("tabs${s.b.space}")
-    [(p.tab, (if s.b.is_pinned(p.tab) { space.child("pins").child("p${p.tab}").child("tile").child("in") } else { list.child("list").child("rows").child("t${p.tab}").child("s") }).child("sound").child("bars"), if s.b.is_pinned(p.tab) { Option<ui.Id>.None } else { .Some(list) }) for p in s.live.pages if p.playing && !p.muted]
+    [(p.tab, (if s.b.is_pinned(p.tab) { space.child("pins").child("p${p.tab}").child("tile") } else { list.child("list").child("rows").child("t${p.tab}").child("s") }).child("sound").child("bars"), if s.b.is_pinned(p.tab) { Option<ui.Id>.None } else { .Some(list) }) for p in s.live.pages if p.playing && !p.muted]
 }
 
 /// The color of the line and the ring of a group. Without its own color it has that of the space.

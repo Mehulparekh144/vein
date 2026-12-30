@@ -34,7 +34,7 @@ The scene: a person at a desk, day or night, with 30 tabs. So both light and dar
 - **Grain** is 0 to 100%, and 0 at the start. The points are one pixel of the screen. They are on the glass, below the text and the page.
 - The color shows in few places: the wash on the glass with a soft light from above, the line beside the tabs, the dots of the spaces, the load line, the text cursor, and the one choice or button that is on. Without a page, the wash fills the whole window.
 - **Ink** is white on dark and near-black on light. Strengths: 94% main, 78% body, 66% secondary. Text never goes below 66%. Small text on a fill has 78%. A test checks 4.5:1 on all 16 washes and on 432 colors of the wheel, at the place with the most light, and 3:1 for the line of each group color on each wash.
-- **Fills** are ink at 7% hover and 12% pressed. The address is a field: 8% fill, 12% below the mouse, and a border of 10%. A pinned tab is a tile: 9% fill, 13% below the mouse, 16% when it is active. The active tab has no surface: the line is thick beside it and its name is heavier.
+- **Fills** are ink at 7% hover and 12% pressed. The address is a field: 8% fill, 12% below the mouse, and a border of 10%. A pinned tab is a tile: 9% fill, 13% below the mouse, 16% and a border of 1.5 pt in the color of the space when it is active. The active tab has no surface: the line is thick beside it and its name is heavier.
 - The GPU mixes colors in linear light. Use `Look.fill` for a layer of ink and `Look.ink` for text, never a plain alpha.
 - A white site icon gets a dark plate on light. A black one gets a white plate on dark.
 - Something went wrong = `Look.warn` (`#FFB340` dark, `#B25000` light), with a triangle and text. Never the color of a space, because a space can be red or green. All other notices have an icon in ink.
@@ -80,7 +80,7 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Color wheel | a drag moves the knob, 22 pt, and the window follows at once; a click on one of the eight colors lets the knob glide there |
 | Dot of a space | 7 pt in the color of the space, 9 pt below the mouse; the dot of this space is its icon. The target is 20 x 28 pt. With more than five spaces the dots are smaller and closer |
 | Tab row | rest, hover (close button fades in), active (the thick part of the line, a heavier name), loading (ring replaces the icon), asleep (icon at 55%), dragged (lifts), playing (three bars after the site icon), muted (a crossed-out speaker in the same place). A click on the sign turns the sound off or on |
-| Pinned tab | rest, hover, active (a stronger fill, and a short piece of the line below the icon), loading, asleep, playing and muted (the same sign beside the icon) |
+| Pinned tab | rest, hover, active (a stronger fill, and a border in the color of the space), loading, asleep, playing and muted (the same sign beside the icon) |
 | Icon button | 28 pt; rest 78% ink, hover fill, pressed fill, disabled 34% |
 | Text button | 28 pt, radius 8; 32 pt, radius 9 next to a field; round in a notice |
 | Address | a field of 34 pt, radius 10, with a magnifier when it is empty; it shows the site only, in full when it fits; a sign comes only when the page is not secure; hover shows the copy button; click opens the full address in the command bar |
