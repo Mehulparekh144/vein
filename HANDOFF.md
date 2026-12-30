@@ -6,7 +6,7 @@ Last updated: 2026-12-30
 
 Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `tools/cef.pin`). All work is in the public GitHub repository `Mehulparekh144/vein` (MIT license), branch `main`, as small PRs with before and after pictures.
 
-- **Sidebar:** vertical tabs, groups, pinned icons, spaces with name, icon and own colors (Settings → Colors: wheel, transparency, grain), drag, right-click menus.
+- **Sidebar:** vertical tabs, groups, pinned tabs as tiles (three in a row), spaces with name, icon and own colors (Settings → Colors: wheel, transparency, grain), drag, right-click menus.
 - **Command bar (`⌘T`):** tabs, history, addresses, searches, quick words (`gh xyz`), commands.
 - **Pages:** find, zoom, downloads, questions for camera and other rights, HTTP sign-in, error pages, full screen, picture in picture.
 - **Private space**, ad and tracker blocker with a counter, settings, start screen.
