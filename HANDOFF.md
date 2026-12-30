@@ -19,7 +19,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
 - **Mac:** icon, menus, links from other apps, disk image.
 
-`README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. Their numbers come from `bench/speed.mjs` and `bench/compare.mjs`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open.
+`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. Their numbers come from `bench/speed.mjs` and `bench/compare.mjs`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open.
 
 ## How to run
 
@@ -62,50 +62,6 @@ They run in the background: the window is behind the desktop picture, with no fo
 
 `SHOTS=prefix` takes pictures, `LOOK=1` uses the light look. `node tests/daily.mjs "extension tabs"` runs only the checks with this text in the name.
 Only a test copy (`tools/bundle.sh` without a word after it) can run the tests. A release copy does not listen to the test driver.
-
-## Files
-
-| File | Content |
-|---|---|
-| `src/app/main.blood` | Start, main loop, exit |
-| `src/app/app.blood` | App state, messages, Chromium events, calls to `native/` |
-| `src/app/live.blood` | State of the open pages: loads, find, questions, downloads |
-| `src/core/model.blood` | Tabs, groups, pins, spaces, private space, reopen |
-| `src/core/binds.blood` | Quick words, shortcuts, the table of all commands |
-| `src/core/suggest.blood` | Command bar ranking, address detection, history |
-| `src/core/store.blood` | Session, history, binds and icons on disk |
-| `src/ui/theme.blood` | Colors, type, icon buttons |
-| `src/ui/view.blood`, `src/ui/sidebar.blood`, `src/ui/drag.blood` | Window, sidebar, drag |
-| `src/ui/bar.blood`, `src/ui/page.blood`, `src/ui/panels.blood`, `src/ui/settings.blood`, `src/ui/start.blood` | Command bar, find bar and load line, floating cards, settings, window without a page |
-| `src/ui/menus.blood`, `src/ui/context.blood` | Menu bar, right-click menus |
-| `native/app.m`, `page.m` | Chromium through the CEF C API: start, keys, pages |
-| `native/pages/block.m`, `ask.m`, `download.m`, `sheet.m`, `fail.m`, `tools.m` | Blocker, questions, downloads, sign-in, error pages, zoom and developer tools |
-| `src/core/chrome.blood`, `native/mac/chrome.m` | Import from Google Chrome and export to it |
-| `src/app/extensions.blood`, `native/extensions/serve.m`, `assets/helper/` | The answers for extensions that ask for tabs, and the events |
-| `native/extensions/crx.m`, `ext.m`, `popup.m`, `assets/vein-tabs.js` | File check, install and new versions, popup, the tab functions inside each extension |
-| `native/mac/look.m`, `shell.m`, `menu.m` | Glass and site icons, menu bar and window, right-click menus |
-| `native/drive.m` | Test driver. Active only with `VEIN_TEST=1`. |
-| `tools/` | Pinned Chromium download, app bundle, icon, disk image, block lists |
-
-User files: `~/.config/vein/binds` and `~/Library/Application Support/Vein/`.
-
-- To add a command: one row in `actions()`, one arm in `App.run()`, one icon in `Action.icon()`, one row in `menus()`.
-- Only a release build claims web links. macOS remembers each copy of Vein that it has seen, so a test copy must not claim them.
-
-## Decisions
-
-- CEF, not a full Chromium build. This Mac has no Xcode and not enough free disk.
-- `pkg/ui` for all of the browser UI. No HTML, so no extra renderer process.
-- Close on a pinned tab unloads the page and keeps the tile.
-- A session file that Vein cannot read becomes `session.json.bad`. Vein does not overwrite it.
-- The blocker is on for all sites. One click on the counter lets ads load on a site.
-- Vein does not change its user agent and does not go around checks of sites.
-- One name for each command, in the menus, the settings and the command bar. A test compares them.
-- A profile is a folder of Chromium (`Chromium/Vein-<id>`). Spaces of the same profile share cookies. The first profile, "Personal", has the data from before.
-- A tab of Vein is not a tab for Chromium's extension functions, because it is not in a window of Chrome. So Vein puts `vein-tabs.js` in front of the code of each extension, and a small helper extension brings the questions to Blood. A space = a window.
-- Extensions are folders in `Extensions/<id>`. Vein checks the signature of the store itself and shows what the extension can do. A new version that can do more asks again.
-- Chromium removes an extension without a hidden question only when the extension removes itself. See `vein_extension`.
-- Passwords and cookies of Google Chrome stay there. Vein does not read them.
 
 ## Security: accepted limits
 
