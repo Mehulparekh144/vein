@@ -266,7 +266,7 @@ priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
             let on = s.b.active() == .Some(id)
             let at = ui.Insets { left: (i % PINS).to_f32() * (PIN_W + PIN_GAP), top: (i / PINS).to_f32() * PIN_STEP, right: 0.0, bottom: 0.0 }
             v.col("p$id", ui.Box { w: .Hug, h: .Hug, pad: at }) { mut v =>
-                let st = v.style(ui.Style { bg: .Some(if id == 0 { ui.Color.clear() } else { l.fill(if on { 0.14 } else { 0.07 }) }), hover_bg: .Some(l.fill(if on { 0.14 } else { 0.11 })), pressed_bg: .Some(l.fill(0.17)), radius: 10.0, squircle: true, animate: true, fade_enter: true
+                let st = v.style(ui.Style { bg: .Some(if id == 0 { ui.Color.clear() } else { l.fill(if on { 0.16 } else { 0.09 }) }), hover_bg: .Some(l.fill(if on { 0.16 } else { 0.13 })), pressed_bg: .Some(l.fill(0.19)), radius: 10.0, squircle: true, animate: true, fade_enter: true
                     border_w: if id == 0 { 1.5 } else { 0.0 }, border: .Some(if id == 0 { l.accent } else { ui.Color.clear() }) })
                 v.stack("tile", ui.Box { w: .Fixed { pt: PIN_W }, h: .Fixed { pt: PIN_H }, style: st }) { mut v =>
                     if s.b.tab_ix(id) is .Some(t) {
@@ -357,7 +357,7 @@ priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
 
 priv fn Live.has_sound_sign(l: Live, tab: u64) -> bool { if l.page_ix(tab) is .Some(p) { l.pages[p].playing || l.pages[p].muted } else { false } }
 
-/// Three bars that move while the page plays, or a speaker with a line when it has no sound. A click turns the sound off or on.
+/// The place of three bars that move while the page plays, or a speaker with a line when it has no sound. A click turns the sound off or on.
 priv fn sound_sign(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let muted = if s.live.page_ix(id) is .Some(p) { s.live.pages[p].muted } else { false }
     let over = v.hover_within(v.scope_id().child("sound"))
@@ -367,27 +367,18 @@ priv fn sound_sign(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
         v.describe_click_label(if muted { "Turn the sound of the tab on" } else { "This tab plays sound. Turn it off" })
         if muted { symbol(mut v, "off", "speaker.slash.fill", 16.0, 11.0, l.ink(DIM)); return }
         if over { symbol(mut v, "on", "speaker.wave.2.fill", 16.0, 11.0, l.accent); return }
-        v.row("bars", ui.Box { w: .Hug, h: .Fixed { pt: 12.0 }, gap: 2.0, align: .Center }) { mut v =>
-            let st = v.style(ui.Style { bg: .Some(l.accent), radius: 1.2, transition: .Curve(BEAT) })
-            let at: [u64; 3] = [s.beat * 3, s.beat * 5 + 2, s.beat + 5]
-            for i in 0..3 {
-                v.rect("b$i", ui.Box { w: .Fixed { pt: 2.4 }, h: .Fixed { pt: TALL[at[i] % 8] }, style: st })
-                v.spring_size()
-                v.decorative()
-            }
-        }
+        // The place of the bars. `native/mac/look.m` shows them.
+        v.rect("bars", ui.Box { w: .Fixed { pt: 12.0 }, h: .Fixed { pt: 12.0 } })
+        v.decorative()
     }
 }
 
-/// The heights of a bar. Each bar takes them in its own order, a new one each `BEAT_MS`. It flows to the next before it is there, so it never stops.
-priv const TALL: [f32; 8] = [5.0, 9.5, 6.5, 12.0, 4.5, 10.5, 7.5, 11.5]
-pub const BEAT_MS: i64 = 240
-priv const BEAT: motion.Spring = motion.Spring { duration: 0.36, bounce: 0.0 }
-
-/// True while bars are on the screen. With less motion, they stand still.
-pub fn App.beats(s: App) -> bool {
-    if s.bits & 2 != 0 || !(s.side || s.peek) { return false }
-    s.live.pages.any({ p => p.playing && !p.muted && (if s.b.tab_ix(p.tab) is .Some(i) { s.b.tabs[i].space == s.b.space } else { false }) })
+/// The tabs of this space that play: the place of the bars, and of the list that cuts them off.
+pub fn App.bars(s: App) -> Vec<(u64, ui.Id, Option<ui.Id>)> {
+    let app = ui.key("app")
+    let space = (if s.side { app.child("root") } else { app.child("peek").child("panel") }).child("side").child("in").child("shift").child("space")
+    let list = space.child("tabs${s.b.space}")
+    [(p.tab, (if s.b.is_pinned(p.tab) { space.child("pins").child("p${p.tab}").child("tile").child("in") } else { list.child("list").child("rows").child("t${p.tab}").child("s") }).child("sound").child("bars"), if s.b.is_pinned(p.tab) { Option<ui.Id>.None } else { .Some(list) }) for p in s.live.pages if p.playing && !p.muted]
 }
 
 /// The color of the line and the ring of a group. Without its own color it has that of the space.

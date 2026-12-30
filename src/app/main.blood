@@ -30,7 +30,6 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
             sh.on_change({ i => .Window { focused: i.focused } })
             sh.fd(wake, .Web)
             sh.every("rest", std.time.seconds(60), .Rest)
-            if s.beats() { sh.every("beat", std.time.millis(BEAT_MS), .Beat) }
         }, { _w, s, mut v => draw(s, mut v) }, { mut s, move m, mut c => update(mut s, move m, mut c); s.follow() }) {
             Web.turn()
             let relit = lit != s.bits
@@ -46,6 +45,12 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
                 let at = if list[i].0 is .Some(id) { place(mut r, id) } else { PANEL_NONE }
                 if at != cards[i] || relit { cards[i] = at; Web.glass(i.to_u32() + 1, at.x, at.y, at.w, at.h, list[i].1, s.bits & 1) }
             }
+            for (id, bars, list) in s.bars() {
+                let ink = s.look().accent
+                let (at, clip) = (place(mut r, bars), if list is .Some(l) { place(mut r, l) } else { Panel { x: 0.0, y: 0.0, w: 0.0, h: s.list.tall } })
+                if at.w > 0.0 { Web.bars(id, at.x, at.y, clip.y, clip.y + clip.h, ink.r, ink.g, ink.b, (s.bits & 2) / 2 + (if s.side { 0 } else { 2 })) }
+            }
+            Web.bars(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
             // A picture shows in the next frame, so ask for one.
             if s.b.active() is .None && s.mark.is_none() { let _ = r.with_window(ui.app.MAIN, { mut w => load_mark(mut s, mut w) }); if !s.mark.is_none() { r.invalidate(ui.app.MAIN) } }
             if s.wants_grain() || s.wants_wheel() { let _ = r.with_window(ui.app.MAIN, { mut w => s.load_look(mut w) }); r.invalidate(ui.app.MAIN) }

@@ -34,7 +34,7 @@ The scene: a person at a desk, day or night, with 30 tabs. So both light and dar
 - **Grain** is 0 to 100%, and 0 at the start. The points are one pixel of the screen. They are on the glass, below the text and the page.
 - The color shows in few places: the wash on the glass with a soft light from above, the line beside the tabs, the dots of the spaces, the load line, the text cursor, and the one choice or button that is on. Without a page, the wash fills the whole window.
 - **Ink** is white on dark and near-black on light. Strengths: 94% main, 78% body, 66% secondary. Text never goes below 66%. Small text on a fill has 78%. A test checks 4.5:1 on all 16 washes and on 432 colors of the wheel, at the place with the most light, and 3:1 for the line of each group color on each wash.
-- **Fills** are ink at 7% hover and 12% pressed. The address is a field: 8% fill, 12% below the mouse, and a border of 10%. A pinned tab is a tile: 7% fill, 11% below the mouse, 14% when it is active. The active tab has no surface: the line is thick beside it and its name is heavier.
+- **Fills** are ink at 7% hover and 12% pressed. The address is a field: 8% fill, 12% below the mouse, and a border of 10%. A pinned tab is a tile: 9% fill, 13% below the mouse, 16% when it is active. The active tab has no surface: the line is thick beside it and its name is heavier.
 - The GPU mixes colors in linear light. Use `Look.fill` for a layer of ink and `Look.ink` for text, never a plain alpha.
 - A white site icon gets a dark plate on light. A black one gets a white plate on dark.
 - Something went wrong = `Look.warn` (`#FFB340` dark, `#B25000` light), with a triangle and text. Never the color of a space, because a space can be red or green. All other notices have an icon in ink.
@@ -118,7 +118,7 @@ Springs with no bounce, except where a hand lets go. Every motion can be interru
 | Command bar, settings | Complete and ready for typing in the first frame. Only the shade behind fades in. All of it fades out. The picked surface glides between rows. |
 | Quick word | The search icon turns into the icon of the site (0.3 s), a thin line in its colors runs under the field (0.4 s), and the whole bar takes a little of the color. It all runs back when the word goes. |
 | Extension popup | Fades in after its page has a size (120 ms). It goes at once. |
-| Tab with sound | Three bars flow from height to height, each in its own order: a new height each 0.24 s on a spring of 0.36 s, so a bar never stops. They end with the sound. Below the mouse they turn into a speaker. |
+| Tab with sound | Three bars flow from height to height, each in its own order and at its own speed (a round takes 1.8 to 2.6 s), so a bar never stops. They end with the sound. Core Animation moves them, so Vein draws no frame for them. Below the mouse they turn into a speaker. |
 | Card of a plugin | Rises from the lower edge and fades in, 280 ms, while the list makes room. It goes faster than it comes. A new text and a new picture fade in. The symbol of a button shrinks to 70% and fades while the new one grows, 200 ms. A line gets thicker below the mouse, 150 ms, and goes with the hand at once |
 | Load line | Follows the real progress, then fades |
 | Sidebar | Slides in 280 ms, out in 230 ms. The page moves with it. A site lays out one time only: before the page grows, or after it became smaller. |

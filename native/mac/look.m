@@ -114,6 +114,70 @@ void vein_glass(uint32_t ident, float x, float y, float w, float h, float radius
     [CATransaction commit];
 }
 
+@interface Bars : NSView
+@property bool seen;
+@property CALayer *all;
+@end
+@implementation Bars
+- (NSView *)hitTest:(NSPoint)p { return nil; }
+@end
+
+/// Three bars that move while tab `tab` plays, in the 12 x 12 points at (x, y). They show only between `top` and `bottom`. Core Animation moves them, so Vein draws no frame.
+/// Bits of `how`: 1 = they stand still, 2 = above the pages. Call it for each tab, then with tab 0: that removes the bars that got no call.
+void vein_bars(uint64_t tab, float x, float y, float top, float bottom, float r, float g, float b, uint32_t how) {
+    POOL;
+    static NSMutableDictionary<NSNumber *, Bars *> *shown;
+    if (!shown) shown = [NSMutableDictionary new];
+    NSView *root = g_host.superview;
+    if (!root) return;
+    if (!tab) {
+        for (NSNumber *k in shown.allKeys) {
+            if (!shown[k].seen) { [shown[k] removeFromSuperview]; shown[k] = nil; } else shown[k].seen = false;
+        }
+        return;
+    }
+    // A change of `how` needs other layers.
+    NSNumber *key = @(tab << 2 | how);
+    Bars *v = shown[key];
+    [CATransaction begin];
+    CATransaction.disableActions = YES;
+    if (!v) {
+        v = shown[key] = [Bars new];
+        v.wantsLayer = YES;
+        v.layer.masksToBounds = YES;
+        [v.layer addSublayer:v.all = [CALayer layer]];
+        NSArray *tall = @[@5, @9.5, @6.5, @12, @4.5, @10.5, @7.5, @11.5];
+        for (int i = 0; i < 3; i++) {
+            NSMutableArray *way = [NSMutableArray new];
+            for (int k = 0; k <= 8; k++) [way addObject:tall[(k * (int[]){3, 5, 1}[i] + i * 2) % 8]];
+            CALayer *one = [CALayer layer];
+            one.frame = CGRectMake(0.4 + 4.4 * i, 6 - [way[0] doubleValue] / 2, 2.4, [way[0] doubleValue]);
+            one.cornerRadius = 1.2;
+            [v.all addSublayer:one];
+            if (how & 1) continue;
+            CAKeyframeAnimation *move = [CAKeyframeAnimation animationWithKeyPath:@"bounds.size.height"];
+            move.values = way;
+            move.calculationMode = kCAAnimationCubic; // It keeps its speed through each height, so a bar never stops.
+            move.duration = (double[]){2.1, 2.6, 1.8}[i];
+            move.repeatCount = HUGE_VALF;
+            move.removedOnCompletion = NO;
+            [one addAnimation:move forKey:nil];
+        }
+        [root addSubview:v positioned:how & 2 ? NSWindowAbove : NSWindowBelow relativeTo:how & 2 ? nil : g_host];
+    }
+    v.seen = true;
+    NSRect at = NSMakeRect(x, root.bounds.size.height - y - 12, 12, 12), in = NSIntersectionRect(at, NSMakeRect(x, root.bounds.size.height - bottom, 12, fmaxf(bottom - top, 0)));
+    v.hidden = NSIsEmptyRect(in);
+    v.frame = in;
+    v.all.position = CGPointMake(0, at.origin.y - in.origin.y);
+    CGColorSpaceRef linear = CGColorSpaceCreateWithName(kCGColorSpaceLinearSRGB);
+    CGColorRef ink = CGColorCreate(linear, (CGFloat[]){r, g, b, 1});
+    for (CALayer *one in v.all.sublayers) one.backgroundColor = ink;
+    CGColorRelease(ink);
+    CGColorSpaceRelease(linear);
+    [CATransaction commit];
+}
+
 // ---- Site icons. Each one is a file with 64 x 64 RGBA pixels, named by the host.
 
 typedef struct { cef_download_image_callback_t cb; _Atomic int refs; void *host; } IconJob;

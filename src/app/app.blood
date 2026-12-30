@@ -61,6 +61,8 @@ pub extern service Web {
     fn picture(name: [u8], mut px: [u8]) -> i32 = "vein_picture";
     /// Native glass below a panel. A width of 0 removes it.
     fn glass(ident: u32, x: f32, y: f32, w: f32, h: f32, radius: f32, dark: u32) = "vein_glass";
+    /// The moving bars of a tab with sound, see `App.bars`. Tab 0 removes the ones that got no call since the last time.
+    fn bars(tab: u64, x: f32, y: f32, top: f32, bottom: f32, r: f32, g: f32, b: f32, how: u32) = "vein_bars";
     /// The line format is in `native/mac/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
     fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
     /// Takes the rows of `menu_text()`. A chosen item sends event 40 with the action name as text.
@@ -139,8 +141,6 @@ pub struct App {
     pub hops: u64 = 0
     pub swipe: Swipe = Swipe {}
     pub list: Scroll = Scroll {}
-    /// Counts the heights of the bars of a tab with sound.
-    pub beat: u64 = 0
     pub note: Option<Note> = .None
     pub notes: u64 = 0
     pub question: Seen = Seen {}
@@ -189,7 +189,7 @@ pub enum Msg {
     Peek { on: bool }, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
     Live { msg: LiveMsg }
-    TurnShow, TurnEnd, Part { x: f32 }, Rest, Beat, Awake
+    TurnShow, TurnEnd, Part { x: f32 }, Rest, Awake
     /// Does what a menu line does.
     Choose { choice: Choice }
     Press { ix: u64, id: str, value: Option<f32>, end: bool }
@@ -266,7 +266,6 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Web => s.drain(mut c)
         .Save => s.save()
         .Rest => s.rest(REST)
-        .Beat => s.beat += 1
         .Awake => { s.b.awake = !s.b.awake; s.touch(mut c) }
         .Window { focused } => if focused { s.use_binds() } else { s.end_turn() }
         .Show { id } => { s.end_turn(); s.b.activate(id); s.sync(); s.touch(mut c) }
