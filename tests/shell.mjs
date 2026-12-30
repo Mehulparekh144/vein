@@ -62,7 +62,8 @@ function start(...args) {
 const res = new URL("../build/Vein.app/Contents/", import.meta.url).pathname;
 const plist = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", `${res}Info.plist`]));
 assert.equal(readFileSync(`${res}Resources/${plist.CFBundleIconFile}.icns`).subarray(0, 4).toString(), "icns");
-assert.equal(plist.CFBundleShortVersionString, "1.0.0");
+const version = readFileSync(new URL("../package.blood", import.meta.url), "utf8").match(/version: "(.+)"/)[1];
+assert.equal(plist.CFBundleShortVersionString, version);
 assert.ok(readFileSync(`${res}Resources/Licenses.html`).length > 1e6);
 assert.equal(readFileSync(`${res}Resources/mark.rgba`).length, 256 * 256 * 4);
 
@@ -194,7 +195,7 @@ try {
   // The About panel has the version of the app and of Chromium.
   assert.match(await app.send("menu Vein/About Vein"), /^done$/m);
   out = await app.send(`panel ${join(pics ?? home, "about.png")}`);
-  assert.match(out, /text Version 1\.0\.0$/m);
+  assert.match(out, new RegExp(`text Version ${version}$`, "m"));
   assert.match(out, /text Chromium \d+\.\d+\.\d+\.\d+$/m);
   // Only a release build can become the default browser. The driver keeps the question away from macOS.
   assert.match(await app.send("menu Vein/Set as Default Browser…"), readFileSync(join(res, "Info.plist"), "utf8").includes("CFBundleURLTypes") ? /^default http\ndefault https\ndone$/m : /^not enabled$/m);

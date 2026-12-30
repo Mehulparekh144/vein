@@ -1,6 +1,6 @@
 # Less memory, less disk, more speed
 
-Research from 2026-12-29. All numbers are from one Mac (M4, 16 GB, macOS 26) with the Chromium of Vein 1.0.0. Changes 1, 2 and 3 are built and are not in the release 1.0.0. Changes 4 and 5 are proposals.
+Research from 2026-12-29. All numbers are from one Mac (M4, 16 GB, macOS 26) with the Chromium of Vein 1.0.0. Changes 1, 2 and 3 are in the release 1.1.0. Changes 4 and 5 are proposals.
 
 ## Result
 

@@ -4,7 +4,7 @@
 
 **A better browser for the Mac, and it is open source. Written in [Blood](https://blood-lang.org), on Chromium.**
 
-**[Download Vein.dmg](https://github.com/Mehulparekh144/vein/releases/latest/download/Vein.dmg)** (157 MB, macOS 15 or later, Apple silicon)
+**[Download Vein.dmg](https://github.com/Mehulparekh144/vein/releases/latest/download/Vein.dmg)** (107 MB, macOS 15 or later, Apple silicon)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/img/bar-dark.webp">
@@ -53,6 +53,7 @@ tools/update.sh
 | **Tabs** | Vertical, in groups with a name and a color. Pinned tabs become icons. `ctrl` `tab` goes through the last tabs. |
 | **Spaces** | A separate sidebar with its own icon and color. A wheel gives any color, and you set the transparency and the grain. With a profile, it has its own cookies, sign-ins and history. |
 | **Command bar** | Tabs, history, addresses, searches, actions and your own words. |
+| **Sleeping tabs** | A tab without use for 4 hours gives its memory back. A click loads it again. |
 | **Split view** | Two pages side by side. Drag a tab to a half of the page. |
 | **Sound** | Small bars show which tab plays. One click mutes it. |
 | **Media Player** | A card in the sidebar for the media that plays, with play, skip, place and volume. |
