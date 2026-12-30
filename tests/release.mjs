@@ -58,6 +58,11 @@ function start(home) {
   Object.assign(run, {
     data: (x) => join(home, "Library/Application Support/Vein", x),
     async send(...cmds) { for (const c of cmds) { const at = app_.out.length; p.stdin.write(c + "\n"); await until(c, () => app_.out.slice(at).includes(`ok ${c}\n`)); await sleep(80); } },
+    /// Looks for a new version. The look before this one can still run, so it asks until it gets another answer.
+    async ask(text) {
+      do { await sleep(100); app_.out = ""; await app_.send("menu Vein/Update Vein…"); }
+      while ((await app_.line(new RegExp(`^event 44 0 1 (${text}|Vein looks for a new version now)`, "m")))[1].startsWith("Vein looks"));
+    },
     line: (re) => until(re, () => app_.out.match(re)),
     async end() { assert.equal(await Promise.race([app_.done, sleep(10000)]), 0, `Vein did not end\n${app_.out.slice(-1500)}`); },
     async quit() { p.stdin.write("quit\n"); await app_.end(); },
@@ -78,9 +83,7 @@ try {
   for (const [answer, text] of [[says("v99.0.0", good.replace(/.$/, "x")), "Vein 99\\.0\\.0 did not download"], ["<html>", "GitHub did not answer"], [says("v99.0.0;id", good), "GitHub did not answer"],
     [{ tag_name: "v99.0.0", assets: [] }, "The new version is not complete"], [says("v0.0.1", good), `Vein ${version(app)} is the newest version`]]) {
     release = answer;
-    // The look before this one can still run.
-    do { await sleep(100); v.out = ""; await v.send("menu Vein/Update Vein…"); }
-    while ((await v.line(new RegExp(`^event 44 0 1 (${text}|Vein looks for a new version now)`, "m")))[1].startsWith("Vein looks"));
+    await v.ask(text);
   }
   assert.doesNotMatch(v.out, /^event 44 0 0/m);
   await v.quit();
@@ -100,8 +103,7 @@ try {
   v = start(v.home);
   await v.line(/^event 1 \d+ 0 T \/mine$/m);
   await until("the old version is gone", () => !existsSync(v.data("Update")));
-  await v.send("menu Vein/Update Vein…");
-  await v.line(/^event 44 0 1 Vein 99\.0\.0 is the newest version$/m);
+  await v.ask("Vein 99\\.0\\.0 is the newest version");
   await v.quit();
 
   // macOS stops the change: the old version comes back, and the user can download the new one. It does not load the file again.
