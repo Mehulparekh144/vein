@@ -1,6 +1,6 @@
 # Handoff: Vein
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 ## State
 
@@ -22,7 +22,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
 - **Mac:** icon, menus, links from other apps, disk image.
 
-`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. Their numbers come from `bench/speed.mjs` and `bench/compare.mjs`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. The newest version on the GitHub releases page is 1.1.1, with the new logo. 1.1.0 is the first one with the smaller app, the cache limit and the sleeping tabs.
+`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. They say "Make it yours" and make no claims: no numbers and no other browsers, see "Position" in `docs/PRODUCT.md`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. The newest version on the GitHub releases page is 1.1.1, with the new logo. 1.1.0 is the first one with the smaller app, the cache limit and the sleeping tabs.
 
 ## How to run
 
@@ -95,5 +95,5 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
 4. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
 5. Extensions: install the ones that you use, and write down what does not work. The badge and the lines in the page menu are the next parts.
-6. For other people: a place for the website, an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. When the website has a place, give `og:image` its whole address.
-7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name. When the sidebar changed, take new pictures with `tools/showcase.mjs`. Before it: run the incremental security audit, set the version in `package.blood`, run `STARTS=20 node bench/compare.mjs`, and put the new numbers in `README.md` and `site/index.html`.
+6. For other people: a place for the website, an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. The website has the address `https://mehulparekh144.github.io/vein/` in `site/index.html` and `site/sitemap.xml`, but it is not online there. For a different address, change both files. `tests/site.mjs` finds a place that you forget.
+7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name. When the sidebar changed, take new pictures with `tools/showcase.mjs`. Before it: run the incremental security audit, set the version in `package.blood`, and put the size of the download in `README.md` and `site/index.html`.

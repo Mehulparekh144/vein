@@ -12,6 +12,16 @@ for (const [file, text] of [["site/index.html", page], ["site/style.css", read("
 for (const id of page.matchAll(/href="#([^"]+)"/g)) assert.ok(page.includes(`id="${id[1]}"`), id[1]);
 assert.ok(!page.includes("module"), "a module does not run when the page is opened as a file");
 
+// What a search engine reads. The address of the website is in many places, and all must be the same.
+const meta = (name) => page.match(new RegExp(`(?:name|property)="${name}" content="([^"]*)"`))[1], home = page.match(/rel="canonical" href="([^"]+)"/)[1];
+const [site, product] = JSON.parse(page.match(/ld\+json">([^]*?)<\/script>/)[1])["@graph"], title = page.match(/<title>(.*)<\/title>/)[1];
+assert.ok(title.length <= 60, `a search result cuts the title: ${title.length}`);
+assert.ok(meta("description").length <= 160, `a search result cuts the description: ${meta("description").length}`);
+assert.equal(page.match(/<h1/g).length, 1);
+for (const at of [meta("og:url"), site.url, product.url, read("site/sitemap.xml").match(/<loc>(.*)<\/loc>/)[1]]) assert.equal(at, home);
+for (const at of [meta("og:image"), product.image]) { assert.ok(at.startsWith(home) && existsSync(join(root, "site", at.slice(home.length))), at); n++; }
+assert.ok(page.includes(`href="${product.downloadUrl}"`), "the download of the data is not the download of the page");
+
 // The visitor picks the color of the page, and the text must be readable on each one. This is oklch as a screen with sRGB shows it.
 const css = read("site/style.css"), shine = (L, C, h) => {
   const a = C * Math.cos(h * Math.PI / 180), b = C * Math.sin(h * Math.PI / 180), [l, m, s] = [L + .3963 * a + .2158 * b, L - .1056 * a - .0639 * b, L - .0895 * a - 1.2915 * b].map((x) => x ** 3);
