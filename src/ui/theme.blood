@@ -62,6 +62,9 @@ pub fn Look.typed(l: Look, f: ui.TextField) -> ui.Color { l.ink(if f.value.is_em
 pub const MAIN: f32 = 0.94
 pub const BODY: f32 = 0.78
 pub const DIM: f32 = 0.66
+/// The address field, and with the mouse on it.
+pub const FIELD_FILL: f32 = 0.08
+pub const FIELD_OVER: f32 = 0.12
 
 /// The light that falls on the glass, at its strongest.
 pub fn Look.glow(l: Look) -> ui.Color { l.accent.with_alpha(if l.dark { 0.1 } else { 0.16 }) }

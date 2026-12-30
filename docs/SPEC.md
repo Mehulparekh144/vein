@@ -24,7 +24,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 6 | Find and zoom | `cmd+f`, next, previous, count. `cmd+plus`, `cmd+minus`, `cmd+0`. |
 | 7 | Menus | macOS menu bar with all actions. Right-click menus for the page, tabs, groups and spaces. Each command has one name in all places. |
 | 8 | Drag | Move a tab in the list, into a group, or to the pins. |
-| 9 | Spaces | Name, color and icon for each space. The name is the title of the sidebar, with one dot for each space beside it. |
+| 9 | Spaces | Name, color and icon for each space. The name is in the last row of the sidebar, with one dot for each space beside it. |
 | 10 | Downloads | Progress, stop, open, show in Finder. |
 | 11 | Permissions | Camera, microphone, location, notifications: one question for each site, the answer stays. |
 | 12 | Sign-in and errors | A panel for HTTP sign-in. An error page with a clear reason and "Try again". |

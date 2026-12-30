@@ -143,7 +143,7 @@ pub fn App.open_menu(mut s: App, of: Of) needs { Web } {
     s.menu = []
     for (row, choice) in move s.lines(of) { rows.push(move row); s.menu.push(move choice) }
     // The menu of a button is below it, the others are at the mouse.
-    let (x, y): (f32, f32) = if of is .Extensions { (SIDE_W - 40.0, 118.0) } else { (-1.0, -1.0) }
+    let (x, y): (f32, f32) = if of is .Extensions { (SIDE_W - 43.0, BELOW) } else { (-1.0, -1.0) }
     Web.menu(1, std.text.join(rows, "\n"), x, y)
 }
 
@@ -189,7 +189,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .Pop { ix: at } => {
             if !s.b.own_extensions().contains(at) { return }
             if s.b.extensions[at].popup.is_empty() { Web.clicked(s.b.extensions[at].profile, s.b.extensions[at].id); return }
-            Web.popup(s.b.extensions[at].page(s.b.extensions[at].popup), s.b.home(s.b.space), 8.0, 118.0, s.bits & 1)
+            Web.popup(s.b.extensions[at].page(s.b.extensions[at].popup), s.b.home(s.b.space), 8.0, BELOW, s.bits & 1)
             return
         }
         .GetExtensions => { s.run(.Extensions, mut c); return }

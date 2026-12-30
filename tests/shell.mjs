@@ -208,7 +208,7 @@ try {
   await app.send("frame 0 0 1280 820");
   await sleep(400);
   if (pics) await app.send(`shot ${join(pics, "update.png")}`);
-  assert.match(await app.send("click 120 792", /open /), /^open file:.*\/tools\/update\.sh with Terminal\.app$/m);
+  assert.match(await app.send("click 120 756", /open /), /^open file:.*\/tools\/update\.sh with Terminal\.app$/m);
   await app.quit();
   console.log("shell: ok");
 } catch (e) {
