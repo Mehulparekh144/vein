@@ -66,6 +66,8 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These
 - **Extensions:** only Manifest V3. No numbers on the button (badge), no lines in the page menu, no shortcuts of an extension, no moving or grouping of tabs, no pictures of a tab. A tab that did not load yet is unknown to extensions.
 - **Plugins:** one card for each plugin, and none in the private space. Vein copies the folder, so add it again after a change. A site that plays sound without a media element (a game) has no card in the Media Player.
 - The check "full screen" of `tests/daily.mjs` failed 1 time in 10 runs: after `ctrl+tab`, the page still thought that it was in full screen. The cause is not known.
+- `tests/pages.mjs` failed 1 time in 5 runs at its last check: a file still had the word "hush" of the private space. The cause is not known: a real rest of Chromium, or four letters by chance in packed data. The check now prints the file and the text, so read them at the next failure.
+- **Own colors:** the test proves a contrast of 4.5:1 with the glass off. With high transparency on a picture, text can have less.
 - **Web apps:** the window belongs to Vein in the Dock. No install button of a page (`beforeinstallprompt`), and a page cannot see that it runs as an app (`display-mode`). A moved Vein is found again by its identifier. To remove an app, move it to the Trash.
 - No real extension of the store was installed in a test. The test has its own store with files that it signs.
 - The import from Google Chrome was tested with a folder that the test makes, not with the data of a real user.
