@@ -165,6 +165,7 @@ const checks = {
       }
       await send("key cmd+w");
     }
+    await send("key cmd+w"); // the tab that nobody sees
   },
   async "trust: address of a page that never came"() {
     // The answer 204 opens no page, so the page that asked can write in the empty one.
