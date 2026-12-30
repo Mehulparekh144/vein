@@ -3,7 +3,8 @@
   "name": "vein-reports",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-30",
-  "workers_dev": true,
+  // Its address is https://vein-reports.pages.dev, see pages/_worker.js.
+  "workers_dev": false,
   "preview_urls": false,
   // Only the errors of the server. A log or a trace of each call would keep the address of the person.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
