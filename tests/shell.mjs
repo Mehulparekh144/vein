@@ -200,7 +200,7 @@ try {
   assert.match(await app.send("menu Vein/Set as Default Browser…"), readFileSync(join(res, "Info.plist"), "utf8").includes("CFBundleURLTypes") ? /^default http\ndefault https\ndone$/m : /^not enabled$/m);
   await app.quit();
 
-  // A newer Chromium shows above the footer. A click runs the update in the Terminal.
+  // A newer Chromium shows at the bottom of the sidebar. A click runs the update in the Terminal.
   process.env.VEIN_TEST_UPDATES = `http://${site}/updates.json`;
   app = start();
   await app.line(/event 44 0 0 999\.0\.8\.7/);
@@ -208,7 +208,7 @@ try {
   await app.send("frame 0 0 1280 820");
   await sleep(400);
   if (pics) await app.send(`shot ${join(pics, "update.png")}`);
-  assert.match(await app.send("click 120 756", /open /), /^open file:.*\/tools\/update\.sh with Terminal\.app$/m);
+  assert.match(await app.send("click 120 792", /open /), /^open file:.*\/tools\/update\.sh with Terminal\.app$/m);
   await app.quit();
   console.log("shell: ok");
 } catch (e) {

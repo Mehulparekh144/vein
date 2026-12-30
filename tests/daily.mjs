@@ -59,7 +59,7 @@ const web = createServer(async (q, r) => {
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
 /// The button of the extensions in the address row.
-const MENU = "click 222 68";
+const MENU = "click 226 100";
 const site = `http://127.0.0.1:${web.address().port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f, ms = 10000) {
@@ -470,7 +470,7 @@ const checks = {
     await wide("/full", 1024);
     // A tab that the user drops on the left half of the page goes there.
     await look();
-    for (const c of ["press 100 141", "drag 180 170", "drag 400 300"]) await app.send(c);
+    for (const c of ["press 100 139", "drag 180 170", "drag 400 300"]) await app.send(c);
     await wide("/full", 1024);
     if (process.env.SHOTS) { for (let i = 0; i < 12; i++) await app.send(`drag ${400 + (i % 2)} 300`); await app.send(`shot ${process.env.SHOTS}-land.png`); }
     await app.send("release 400 300");
@@ -488,7 +488,7 @@ const checks = {
     let app = await start();
     const data = join(app.home, "Library/Application Support/Vein"), space = (n) => app.state().spaces.find((x) => x.name === n);
     const cookie = (path, code = "document.cookie") => app.js(path, code);
-    const pick = async (item) => { await app.send(`choose ${item}`); await app.send("rclick 60 105"); };
+    const pick = async (item) => { await app.send(`choose ${item}`); await app.send("rclick 60 68"); };
     await app.open("/type");
     await cookie("/type", `document.cookie = "who=home;max-age=9999", localStorage.x = "home", 1`);
     // The command makes a space with a new profile.
@@ -800,7 +800,7 @@ const checks = {
     await app.js("/tone", "c.suspend()"); await said(a, 0);
     assert.doesNotMatch(app.out, new RegExp(`^event 30 ${b} 0`, "m"));
     // A click on the sign turns the sound off, and the next one on.
-    for (const muted of [1, 0]) { await app.send("click 64 177"); await until(`mute ${muted}`, () => new RegExp(`^event 28 ${b} ${muted} $`, "m").test(app.out)); }
+    for (const muted of [1, 0]) { await app.send("click 64 175"); await until(`mute ${muted}`, () => new RegExp(`^event 28 ${b} ${muted} $`, "m").test(app.out)); }
     // Later it plays again.
     app.out = ""; await app.js("/tone", "c.resume()"); await said(a, 1);
     await app.send("key cmd+w"); await app.js("/tone", "c.close()"); await said(a, 0);
@@ -1028,23 +1028,23 @@ const checks = {
     await settle();
     await shot("last");
     // The list is at its end: New Tab, tab 60, tab 59.
-    await app.send("click 100 687");
+    await app.send("click 100 721");
     await active(59);
     // The wheel moves the list and stops at its ends.
     await app.send("swipe 100 300 0 9000");
     await settle();
-    await app.send("click 100 141");
+    await app.send("click 100 139");
     await active(1);
     await app.send("swipe 100 300 0 -360");
     await settle();
     await shot("wheel");
-    await app.send("click 100 141");
+    await app.send("click 100 139");
     await active(11);
     // A new tab opens at the end.
     await app.open("/new");
     await settle();
     await shot("new");
-    await app.send("click 100 687");
+    await app.send("click 100 721");
     await active(60);
     await app.quit();
   },
