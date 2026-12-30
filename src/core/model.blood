@@ -60,6 +60,8 @@ pub struct Browser {
     pub gone: Vec<u64> = []
     /// 0 = as macOS, 1 = light, 2 = dark.
     pub look: u32 = 0
+    /// No tab goes to sleep.
+    pub awake: bool = false
 }
 
 /// True when the blocker works for a host.

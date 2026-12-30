@@ -648,6 +648,7 @@ const checks = {
     for (const path of ["/words", "/field", "/leave", "/icon", "/files"]) assert.ok(await here(path), `${path} stays`);
     await sheet(/^$/);
     assert.equal(await js("/field", "i.value"), "hello");
+    if (process.env.SHOTS) { for (let i = 0; i < 20; i++) await send(`move 700 ${300 + (i % 2)}`); await send(`shot ${process.env.SHOTS}-asleep.png`); await sleep(400); }
     await js("/words", "stop(), 1");
     await until("a tab sleeps after its camera stops", async () => { await send("rest 0"); await sleep(200); return !(await here("/words")); });
     // The tabs are still in the list, and the page comes back with a click.

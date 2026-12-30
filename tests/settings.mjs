@@ -28,8 +28,8 @@ const session = () => JSON.parse(readFileSync(join(data, "session.json"), "utf8"
 /// The window is not on the screen, so it draws only when an event comes.
 const settle = async () => { for (let i = 0; i < 12; i++) await send(`move 640 ${30 + (i % 2)}`); };
 const shot = async (name) => { if (process.env.SHOTS) { await settle(); await send(`shot ${process.env.SHOTS}-${name}.png`); await sleep(400); } };
-// The window is 1280 x 820, so the panel is at 280, 150.
-const at = (x, y) => `click ${280 + x} ${150 + y}`;
+// The window is 1280 x 820, so the panel is at 280, 119.
+const at = (x, y) => `click ${280 + x} ${119 + y}`;
 
 try {
   await line(/^event 1 11 0 T start/m);
@@ -53,21 +53,23 @@ try {
   await until("search", () => /^\? +https:\/\/duckduckgo\.com\/\?q=\{q\}$/m.test(readFileSync(binds, "utf8")));
   await send(at(670, 340));
   await until("blocker", () => session().unblocked?.includes("*"));
+  await send(at(670, 402));
+  await until("no sleeping tabs", () => session().awake === true);
   await shot("changed");
   // Quick words: add one, change it, delete one.
   const file = () => readFileSync(binds, "utf8");
   await send(at(90, 69));
   await settle();
-  await send(at(250, 484), "text so", at(400, 484), "text stackoverflow.com/search?q={q}");
+  await send(at(250, 546), "text so", at(400, 546), "text stackoverflow.com/search?q={q}");
   await shot("words");
   await send("key return");
   await until("add", () => /^so https:\/\/stackoverflow\.com\/search\?q=\{q\}$/m.test(file()));
   await settle();
   // The new word is the last row. A word without an address says what is wrong.
-  await send(at(250, 484), "text bad word", "key return");
+  await send(at(250, 546), "text bad word", "key return");
   await shot("wrong");
   assert.doesNotMatch(file(), /bad/);
-  await send("move 900 264", at(676, 114));
+  await send("move 900 233", at(676, 114));
   await until("delete", () => /^gh off$/m.test(file()));
   // Shortcuts: record one, take one from another command, remove one.
   await send(at(90, 105));

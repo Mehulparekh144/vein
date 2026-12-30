@@ -11,6 +11,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Pages:** find, zoom, downloads, questions for camera and other rights, HTTP sign-in, error pages, full screen, picture in picture.
 - **Private space**, ad and tracker blocker with a counter, settings, start screen.
 - **Tabs:** switcher (`ctrl+tab`), split view (`ctrl+shift+=`, or drag a tab to a half of the page), a color for each group.
+- **Sleeping tabs:** a tab without use for 4 hours gives its memory back. A switch is in the settings. The rules are in `docs/PERFORMANCE.md`.
 - **Profiles:** each space can have its own cookies, sign-ins and history. Right click on a space → Profile.
 - **Extensions** of the Chrome Web Store: install, one menu in the address row, popups, new versions each day.
 - **Local development:** `native/pages/local.m` finds the servers of the user, waits for one that does not run, and accepts the certificates of this Mac.
@@ -19,7 +20,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
 - **Mac:** icon, menus, links from other apps, disk image.
 
-`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. Their numbers come from `bench/speed.mjs` and `bench/compare.mjs`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. Version 1.0.0 is on the GitHub releases page.
+`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. Their numbers come from `bench/speed.mjs` and `bench/compare.mjs`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. Version 1.0.0 is on the GitHub releases page. It does not have the smaller app, the cache limit and the sleeping tabs.
 
 ## How to run
 
@@ -65,6 +66,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These
 - No real extension of the store was installed in a test. The test has its own store with files that it signs.
 - The import from Google Chrome was tested with a folder that the test makes, not with the data of a real user.
 - Reddit refused a new, empty test profile ("blocked by network security").
+- A sleeping tab loads its page again: the scroll position and the back history are gone. A change that you make only with the mouse (a checkbox, a list) does not keep a tab awake.
 - The blocker stops only whole hosts. Requests of service workers and WebSockets pass.
 - There is no page to take back a "yes" for camera, location and similar rights.
 - The list of tabs does not scroll while you drag near its edge.
@@ -82,10 +84,10 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 ## Next steps
 
 0. The security audit is done: 0 critical, 0 high, and all 9 medium findings are fixed. About 34 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-1/FINAL-REPORT.md`.
-1. Less memory and disk: `docs/PERFORMANCE.md` has the plan with numbers. First the smaller app and the cache limit, then sleeping tabs.
+1. Less work for the processor: change 4 in `docs/PERFORMANCE.md` (a slower main loop at rest, frozen pages).
 2. Use the app for a day. Write down what is missing.
 3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
 4. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
 5. Extensions: install the ones that you use, and write down what does not work. The badge and the lines in the page menu are the next parts.
 6. For other people: a place for the website, an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. When the website has a place, give `og:image` its whole address.
-7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name.
+7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name. The next release makes the download 107 MB and the app smaller: then change 157 MB, 310 MB and 351 MB in `README.md` and `site/index.html`, after a new run of `bench/compare.mjs`. Also add the sleeping tabs there.

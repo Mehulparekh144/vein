@@ -120,6 +120,7 @@ pub fn App.see(mut s: App, now: u64) {
 
 /// The tabs that nobody used for `age`, the oldest one first. A pinned tab is one that the user wants at hand, and private pages lose their sign-ins with the last page.
 pub fn Live.tired(l: Live, b: Browser, now: u64, age: u64) -> Vec<u64> {
+    if b.awake { return [] }
     let id = b.active() ?? 0
     let other = if b.split_of(id) is .Some(p) { p.other(id) } else { 0 }
     let old = [(p.seen, p.tab) for p in l.pages if p.tab != id && p.tab != other && !p.playing && p.seen + age <= now && !l.questions.any({ q => q.tab == p.tab })]
