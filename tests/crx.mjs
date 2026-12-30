@@ -74,6 +74,14 @@ if (process.argv[1] === import.meta.filename) {
     const w = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "W", background: back, permissions: ["activeTab"] }), "a.js": "1", "in/b c.js": "2" }), { dir, out } = run(w.file, w.id), got = JSON.parse(out);
     assert.deepEqual([got.manifest.background, code && readFileSync(join(dir, file), "utf8"), got.can], [{ ...back, service_worker: file }, code, ["Read and change all your data on all sites"]]);
   }
+  // An extension gets sites, and no files of the user. Chromium refuses a script without a site.
+  const own = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "F", host_permissions: ["file:///*", "<all_urls>"], optional_host_permissions: ["<all_urls>", "File:///Users/*"],
+    content_scripts: [{ matches: ["file:///*"], js: ["a.js"] }, { matches: ["<all_urls>", "http://b.test/*"], js: ["a.js"] }] }) });
+  const f = JSON.parse(run(own.file, own.id).out);
+  assert.deepEqual([f.manifest.host_permissions, f.manifest.optional_host_permissions, f.manifest.content_scripts, f.can], [["*://*/*"], ["*://*/*"], [{ matches: ["*://*/*", "http://b.test/*"], js: ["a.js"] }], ["Read and change all your data on all sites"]]);
+  // The question names the rights that the extension can ask for later.
+  const later = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "L", optional_permissions: ["history"], optional_host_permissions: ["https://a.test/*"] }) });
+  assert.deepEqual(JSON.parse(run(later.file, later.id).out).can, ["Read and change your data on a.test", "Read and change your history"]);
   // A manifest with wrong kinds of values.
   const odd = crx({ "manifest.json": `{ "manifest_version": 3, "name": "__MSG_x__", "default_locale": 1, "host_permissions": "x", "permissions": [1, { "a": 1 }, "tabs"], "content_scripts": [1, { "matches": 1 }], "externally_connectable": { "matches": ["https://a.test/*"] } }` , "_locales/en/messages.json": `{ "x": 1 }` });
   const { name, can, manifest } = JSON.parse(run(odd.file, odd.id).out);
