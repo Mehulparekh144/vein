@@ -2,7 +2,7 @@
 // Run: node tests/crx.mjs
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -13,8 +13,10 @@ export function crx(files, kind = "rsa", keys = generateKeyPairSync(kind, { modu
   const key = publicKey.export({ type: "spki", format: "der" }), hash = createHash("sha256").update(key).digest().subarray(0, 16);
   const dir = mkdtempSync(join(tmpdir(), "vein-crx-")), size = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
   for (const [name, text] of Object.entries(files)) { mkdirSync(join(dir, name, ".."), { recursive: true }); writeFileSync(join(dir, name), text); }
-  symlinkSync("/etc/hosts", join(dir, "link.txt"));
-  spawnSync("/usr/bin/zip", ["-qry", `${dir}.zip`, "."], { cwd: dir });
+  // One link is in a folder that nobody can change, and one in a folder that nobody can list.
+  for (const [name, mode] of [["", 0o755], ["fixed", 0o555], ["hidden", 0o311]]) { mkdirSync(join(dir, name), { recursive: true }); symlinkSync("/etc/hosts", join(dir, name, "link.txt")); chmodSync(join(dir, name), mode); }
+  spawnSync("/usr/bin/zip", ["-qry", `${dir}.zip`, ".", "hidden/link.txt"], { cwd: dir });
+  for (const name of ["fixed", "hidden"]) chmodSync(join(dir, name), 0o755);
   const zip = readFileSync(`${dir}.zip`);
   for (const p of [dir, `${dir}.zip`]) rmSync(p, { recursive: true });
   const field = (n, b) => { const out = []; for (let v of [n * 8 + 2, b.length]) { for (; v > 127; v = v >>> 7) out.push((v & 127) | 128); out.push(v); } return Buffer.concat([Buffer.from(out), b]); };
@@ -37,10 +39,10 @@ if (process.argv[1] === import.meta.filename) {
   };
   for (const kind of ["rsa", "ec"]) {
     const x = crx(files, kind), { dir, out } = run(x.file, x.id), got = JSON.parse(out);
-    assert.deepEqual([got.name, got.can], ["Probe", ["Read and change your data on a.test, b.test", "Read and change your history"]]);
+    assert.deepEqual([got.name, got.can], ["Probe", ["Read and change your data on all a.test sites, a.test, b.test", "Read and change your history"]]);
     // The key gives the folder the id of the store. No link to a file of the user, no update address.
     assert.equal(createHash("sha256").update(Buffer.from(got.manifest.key, "base64")).digest("hex").slice(0, 32), [...x.id].map((c) => (c.charCodeAt(0) - 97).toString(16)).join(""));
-    assert.deepEqual([JSON.parse(readFileSync(join(dir, "manifest.json"))).update_url, existsSync(join(dir, "link.txt")), readdirSync(dir).sort()], [undefined, false, ["_locales", "a.js", "in", "manifest.json", "one.html", "three.htm"]]);
+    assert.deepEqual([JSON.parse(readFileSync(join(dir, "manifest.json"))).update_url, readdirSync(dir, { recursive: true }).filter((f) => f.endsWith("link.txt")), readdirSync(dir).sort()], [undefined, [], ["_locales", "a.js", "fixed", "hidden", "in", "manifest.json", "one.html", "three.htm"]]);
     // The tab functions come before the code of each page.
     const tag = `<script src="/vein-tabs.js"></script>`;
     assert.deepEqual(["one.html", "in/two.HTML", "three.htm"].map((f) => readFileSync(join(dir, f), "utf8")), [`<!DOCTYPE html>${tag}\n<html><header></header>\xff`, `<html><Head lang="a">${tag}b`, `${tag}text`]);
@@ -54,6 +56,10 @@ if (process.argv[1] === import.meta.filename) {
   for (const o of [old, broken]) assert.equal(run(o.file, o.id).out, "not usable");
   const all = crx({ "manifest.json": `{ "manifest_version": 3, "name": "All", "host_permissions": ["<all_urls>"] }` });
   assert.deepEqual(JSON.parse(run(all.file, all.id).out).can, ["Read and change all your data on all sites"]);
+  // A port does not hide that a pattern has all sites, and one site is not all sites below it. The name stays on one line of a menu.
+  const powers = (...sites) => { const x = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "> A\tB\nC\u2028D", host_permissions: sites }) }), got = JSON.parse(run(x.file, x.id).out); assert.equal(got.name, "A B C D"); return got.can; };
+  for (const site of ["*://*:*/*", "https://*:443/*", "https://*.com/*", "https://*.com:443/*"]) assert.deepEqual(powers(site), ["Read and change all your data on all sites"], site);
+  assert.deepEqual([powers("https://a.test:8080/*"), powers("https://*.a.test:*/*")], [["Read and change your data on a.test"], ["Read and change your data on all a.test sites"]]);
   // The user hears of each permission that Chrome warns of, and of each one that Vein does not know. A text is no permission.
   const more = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "More", permissions: ["storage", "pageCapture", "newThing", "alarms", "x”\n• It is safe"] }) });
   assert.deepEqual(JSON.parse(run(more.file, more.id).out).can, ["Read all your pages", "Use the function “newThing”"]);

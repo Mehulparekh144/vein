@@ -35,6 +35,9 @@ static cef_browser_t *g_manager;
 static cef_browser_view_t *g_view;
 static void next_job(void), close_window(void);
 
+/// Only the page of the job counts. An extension can open more pages from it.
+static bool of_job(cef_browser_t *b) { return g_manager && g_manager->get_identifier(g_manager) == b->get_identifier(b); }
+
 /// The answer of a job. Only the first one counts.
 static void finish(Job *j, NSString *bad) {
     void (^done)(NSString *) = j.done;
@@ -44,8 +47,9 @@ static void finish(Job *j, NSString *bad) {
 
 static void CEF_CALLBACK on_result(cef_dev_tools_message_observer_t *s, cef_browser_t *b, int ident, int ok, const void *p, size_t n) {
     NSData *d = [NSData dataWithBytes:p length:n];
+    bool ours = of_job(b);
     REL(b);
-    if (ident != 7 || !g_jobs.count) return;
+    if (ident != 7 || !g_jobs.count || !ours) return;
     NSDictionary *r = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
     NSString *bad = r[@"exceptionDetails"] ? [r[@"result"][@"description"] description] ?: @"error" : [r[@"result"][@"value"] description] ?: @"";
     Job *j = g_jobs[0];
@@ -53,7 +57,7 @@ static void CEF_CALLBACK on_result(cef_dev_tools_message_observer_t *s, cef_brow
 }
 static cef_dev_tools_message_observer_t g_observer = {.base = BASE(cef_dev_tools_message_observer_t), .on_dev_tools_method_result = on_result};
 static void CEF_CALLBACK on_loaded(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
-    if (!loading && g_jobs.count) {
+    if (!loading && g_jobs.count && of_job(b)) {
         NSDictionary *m = @{@"id": @7, @"method": @"Runtime.evaluate", @"params": @{@"expression": g_jobs[0].js, @"awaitPromise": @YES, @"returnByValue": @YES, @"userGesture": @YES}};
         NSData *d = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
         cef_browser_host_t *h = b->get_host(b);
@@ -76,12 +80,16 @@ static int CEF_CALLBACK on_folder(cef_dialog_handler_t *s, cef_browser_t *b, cef
 static cef_registration_t *g_seen;
 static void CEF_CALLBACK on_made(cef_life_span_handler_t *s, cef_browser_t *b) {
     g_live++;
-    g_manager = b;
     cef_browser_host_t *h = b->get_host(b);
+    if (g_manager) { h->close_browser(h, 1); REL(h); REL(b); return; }
+    g_manager = b;
     g_seen = h->add_dev_tools_message_observer(h, &g_observer);
     REL(h);
 }
+static int CEF_CALLBACK no_popup(cef_life_span_handler_t *s, cef_browser_t *b, cef_frame_t *f, int id, const cef_string_t *url, const cef_string_t *name, cef_window_open_disposition_t how, int gesture,
+                                 const cef_popup_features_t *size, cef_window_info_t *window, cef_client_t **client, cef_browser_settings_t *settings, cef_dictionary_value_t **more, int *no_js) { REL(f); REL(b); return 1; }
 static void CEF_CALLBACK on_end(cef_life_span_handler_t *s, cef_browser_t *b) {
+    if (!of_job(b)) { REL(b); g_live--; return; }
     REL(g_seen); REL(g_manager); REL(b);
     g_seen = NULL;
     g_manager = NULL;
@@ -92,7 +100,7 @@ static void CEF_CALLBACK on_end(cef_life_span_handler_t *s, cef_browser_t *b) {
 }
 static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loaded};
 static cef_dialog_handler_t g_dialog = {.base = BASE(cef_dialog_handler_t), .on_file_dialog = on_folder};
-static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_after_created = on_made, .on_before_close = on_end};
+static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_before_popup = no_popup, .on_after_created = on_made, .on_before_close = on_end};
 static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
 static cef_dialog_handler_t *CEF_CALLBACK get_folder(cef_client_t *s) { return &g_dialog; }
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
@@ -179,12 +187,14 @@ void ext_hook(cef_browser_t *b) {
         "w.completeInstall = async (id, cb) => { cb?.(); }; })()");
 }
 
-static NSString *part(NSDictionary *m, NSString *group, NSString *name) { NSDictionary *d = m[group]; NSString *s = [d isKindOfClass:NSDictionary.class] ? d[name] : nil; return ![s isKindOfClass:NSString.class] ? @"" : [s hasPrefix:@"/"] ? [s substringFromIndex:1] : s; }
+static NSString *part(NSDictionary *m, NSString *group, NSString *name) { NSDictionary *d = m[group]; NSString *s = [d isKindOfClass:NSDictionary.class] ? d[name] : nil; return ![s isKindOfClass:NSString.class] || [s rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].length ? @"" : [s hasPrefix:@"/"] ? [s substringFromIndex:1] : s; }
 
 static NSData *icon(NSString *dir, NSDictionary *m) {
     NSDictionary *all = [m[@"icons"] isKindOfClass:NSDictionary.class] ? m[@"icons"] : @{};
     NSString *big = [all.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)].lastObject;
-    return big ? [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:[all[big] description]]] : nil;
+    // The path must not lead to a picture of the user.
+    NSString *path = [dir stringByAppendingPathComponent:[all[big] description] ?: @""].stringByStandardizingPath;
+    return [path hasPrefix:[dir.stringByStandardizingPath stringByAppendingString:@"/"]] ? [NSData dataWithContentsOfFile:path] : nil;
 }
 
 static NSMutableArray<void (^)(void)> *g_wishes; // one after the other
@@ -242,8 +252,12 @@ static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident, N
                     "const bad = (await d.loadUnpacked({failQuietly: true, populateError: true}))?.error; if (bad) return bad;"
                     "await d.updateExtensionConfiguration({extensionId: '%@', fileAccess: false}); return ''; })()", ident];
                 NSString *options = part(m, @"options_ui", @"page");
-                if (!options.length && [m[@"options_page"] isKindOfClass:NSString.class]) options = m[@"options_page"];
+                if (!options.length) options = part(@{@"": m}, @"", @"options_page");
+                // Chromium can load the extension also when the answer comes too late. Then this takes the right to read files away, or turns the extension off.
+                NSString *safe = [NSString stringWithFormat:@"chrome.developerPrivate.updateExtensionConfiguration({extensionId: '%@', fileAccess: false})"
+                    ".catch(() => chrome.management.setEnabled('%@', false)).then(() => '', () => '')", ident, ident];
                 for (NSString *home in homes) manage(home.longLongValue, nil, js, ext_dir(ident), ^(NSString *bad) {
+                    if (bad.length) manage(home.longLongValue, nil, safe, nil, ^(NSString *end) {});
                     // The new files are in place, also when this profile did not start yet.
                     if (!bad.length || was) push(EV_EXT, home.longLongValue, was ? 3 : 1, [@[ident, name, part(m, @"action", @"default_popup"), options, from ? @"1" : @""] componentsJoinedByString:@"\t"]);
                     if (home == homes.lastObject) tell(bad.length ? @"install_error" : @"", bad.length ? bad : nil);
