@@ -51,12 +51,14 @@ function session(name) {
 }
 
 
-async function scene(name, space, steps) {
+/// `own` = a look for the space that a person made: a color of the wheel (see `own_hue`), the grain and the transparency.
+async function scene(name, space, steps, own) {
   if (only && only !== name) return;
   const home = join(root, name), data = join(home, "Library/Application Support/Vein");
   mkdirSync(join(data, "Icons"), { recursive: true });
   for (const [host, [color, shape]] of Object.entries(sites)) writeFileSync(join(data, "Icons", host), icon(color, shape));
-  writeFileSync(join(data, "session.json"), JSON.stringify(session(space)));
+  const all = session(space); Object.assign(all.spaces.find((x) => x.name === space), own);
+  writeFileSync(join(data, "session.json"), JSON.stringify(all));
   const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", "--ignore-certificate-errors", `--host-resolver-rules=MAP *.example 127.0.0.1:${web.address().port}, MAP * ~NOTFOUND`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
   let out = "";
   p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", () => {});
@@ -78,6 +80,7 @@ mkdirSync(OUT, { recursive: true });
 try {
   await Promise.all([
     scene("bar", "Home", (send) => send("key cmd+t", "text gh torvalds/linux")), scene("work", "Work"), scene("split", "Travel"),
+    scene("colors", "Work", (send) => send("choose Color/Custom…", "rclick 60 794"), { hue: 91165, grain: 50, clear: 30 }),
   ]);
 } finally { web.close(); rmSync(root, { recursive: true, force: true }); }
 process.exit(0);

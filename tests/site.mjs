@@ -12,8 +12,16 @@ for (const [file, text] of [["site/index.html", page], ["site/style.css", read("
 for (const id of page.matchAll(/href="#([^"]+)"/g)) assert.ok(page.includes(`id="${id[1]}"`), id[1]);
 assert.ok(!page.includes("module"), "a module does not run when the page is opened as a file");
 
-// The page and the README have the same measured values.
-for (const [, name, ms, disk, use] of page.matchAll(/<th>(\w+)<\/th><td>(\d+) ms<\/td><td>([\d,]+) MB<\/td><td>(\d+) MB/g)) { n++; assert.match(readme, new RegExp(`\\| \\**${name} .*\\b${ms} ms.*\\b${use} MB.*\\b${disk} MB`), name); }
+// The visitor picks the color of the page, and the text must be readable on each one. This is oklch as a screen with sRGB shows it.
+const css = read("site/style.css"), shine = (L, C, h) => {
+  const a = C * Math.cos(h * Math.PI / 180), b = C * Math.sin(h * Math.PI / 180), [l, m, s] = [L + .3963 * a + .2158 * b, L - .1056 * a - .0639 * b, L - .0895 * a - 1.2915 * b].map((x) => x ** 3);
+  const [red, green, blue] = [4.0767 * l - 3.3077 * m + .231 * s, -1.2684 * l + 2.6098 * m - .3413 * s, -.0042 * l - .7034 * m + 1.7076 * s].map((x) => Math.min(1, Math.max(0, x)));
+  return .2126 * red + .7152 * green + .0722 * blue + .05;
+}, color = (name) => css.match(new RegExp(`--${name}: oklch\\(([\\d.]+) ([\\d.]+)`)).slice(1).map(Number), [ground, ink] = [color("blood"), color("ink")];
+for (let h = 0; h < 360; h++) assert.ok(shine(...ink, 24) / shine(...ground, h) >= 4.5, `the text is not readable on the color ${h}`);
+
+// The website and the first lines of the README make no claims, see `docs/PRODUCT.md`.
+for (const text of [page, readme.slice(0, readme.indexOf("## Install"))]) assert.doesNotMatch(text, /\b(better|best|fast\w*|quick\w*|smaller|smallest|secure|safe\w*|private\w*|powerful|\d+ ms|open source)\b/i);
 
 // The words of the page are words of the app, with the same address, and each has its icon.
 const { words, address } = new Function(`${code.slice(0, code.indexOf("\nconst $"))}; return { words, address }`)();

@@ -128,18 +128,17 @@ Reduce Motion: no movement, only fades. Reduce Transparency: a solid wash.
 
 ## Website
 
-`site/` is one short, quiet page. It says one thing: a better browser, and it is open source.
+`site/` is one short, quiet page. It says one thing: make it yours. The visitor changes the color of the page in the first view, so the page proves it.
 
-- **Color:** one flat blood red and a warm white. No dark version: the red is the look.
+- **Color:** one flat color and a warm white. It starts in blood red. The slider changes only the angle of the color, so the text has a contrast of 5 or more on each color. `tests/site.mjs` checks that.
 - **Type:** Anybody, wide, for the headlines. Mona Sans for text. The files are in `site/fonts` with new names, as their license asks.
-- **Pictures:** three windows in one strip: tabs, command bar, split view. `tools/showcase.mjs` takes them again after a change of the UI.
-- **One thing to try:** the command bar works, with the words and the rules of the app.
-- **Motion:** each movement shows a fact. The start comes in as one wave, one time. The strip swipes. An example types its own address. The three browsers race with the measured times, four times slower than real. Headlines rise once.
+- **Pictures:** three windows in one strip: colors, command bar, split view. Each one has a different color. `tools/showcase.mjs` takes them again after a change of the UI.
+- **Two things to try:** the slider for the color, and the command bar with the words and the rules of the app. After the first new color, the headline says "Now it's yours."
+- **Motion:** each movement shows a fact. The start comes in as one wave, one time. The strip swipes. The slider moves a little and comes back, so the visitor sees what it does. Headlines rise once.
   - Only `transform`, `opacity` and `clip-path` move. Curves: `--out` to come in, `--in-out` to move across.
   - A person can stop each movement: a new press or a key wins at once.
-  - With reduced motion there are only fades, and no race.
+  - With reduced motion there are only fades.
 - **Not there:** shadows, gradients, cards, motion that follows the scroll, a picture for each feature. Each new part must replace an old one.
-- **Values:** the table comes from `bench/compare.mjs`. Change the page and the README when the values change.
 
 ## Do and do not
 

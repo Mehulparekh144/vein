@@ -20,6 +20,19 @@ const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelect
 const seen = (list, then) => { const o = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { o.unobserve(e.target); then(e.target); } }, { rootMargin: "0px 0px -12%" }); list.forEach((x) => o.observe(x)); };
 document.documentElement.classList.add("js"); seen($$("h2"), (h) => h.classList.add("on"));
 
+// ---- The color of the page. The headline answers the first time.
+const hue = $(".hue input"), root = document.documentElement; let mine = false;
+const paint = (angle) => { hue.value = angle; root.style.setProperty("--hue", angle); };
+hue.oninput = () => {
+  paint(hue.value); $("meta[name=theme-color]").content = getComputedStyle(document.body).backgroundColor;
+  if (mine) return;
+  mine = true; const word = $("h1 span"); word.textContent = "Now it’s";
+  if (!still) word.animate([{ clipPath: "inset(0 0 100%)", transform: "translateY(.5em)" }, { clipPath: "inset(-.2em -.2em -.3em)", transform: "none" }], { duration: 500, easing: OUT });
+};
+hue.onpointerdown = () => (mine ||= null); // A hand on the slider stops the hint, but it is not a new color yet.
+// The slider moves a little and comes back, one time, so the visitor sees what it does.
+if (!still) setTimeout(() => { const from = performance.now(); (function tick(now) { const t = Math.max(0, now - from) / 1600; if (mine !== false) return; paint(t < 1 ? 24 + 46 * Math.sin(Math.PI * t) ** 2 : 24); if (t < 1) requestAnimationFrame(tick); })(from); }, 1200);
+
 // ---- The windows: a swipe, a click on a window or a name
 const strip = $(".strip"), windows = $$(".strip img"), names = $$(".views button"), copy = $(".views").appendChild(document.createElement("div"));
 copy.ariaHidden = true; copy.append(...names.map((b) => Object.assign(document.createElement("span"), { textContent: b.textContent })));
@@ -28,7 +41,7 @@ function mark() {
   windows.forEach((w, i) => w.classList.toggle("on", i === at)); names.forEach((b, i) => (b.ariaPressed = i === at));
   const b = names[at]; copy.style.clipPath = `inset(0 ${copy.offsetWidth - b.offsetLeft - b.offsetWidth}px 0 ${b.offsetLeft}px round 99px)`;
 }
-strip.onscroll = mark; new ResizeObserver(mark).observe(strip);
+strip.onscroll = mark; const sizes = new ResizeObserver(mark); sizes.observe(strip); sizes.observe(copy); // The names get a different size when the font comes.
 [names, windows].forEach((list) => list.forEach((x, i) => (x.onclick = () => windows[i].scrollIntoView({ behavior: still ? "auto" : "smooth", block: "nearest", inline: innerWidth > 600 ? "center" : "start" }))));
 
 // ---- The command bar
@@ -43,18 +56,8 @@ function show() {
 }
 let typing; // The demo stops when the visitor types or takes a different word.
 input.oninput = () => { clearInterval(typing); show(); };
-for (const b of $$("p > button:not(.again *)")) b.onclick = () => {
+for (const b of $$("p > button")) b.onclick = () => {
   const text = b.textContent; let n = still ? text.length - 1 : 0; clearInterval(typing);
   typing = setInterval(() => { input.value = text.slice(0, ++n); show(); if (n >= text.length) clearInterval(typing); }, 45);
 };
 bar.onsubmit = (e) => { e.preventDefault(); if (input.value.trim()) open(address(input.value), "_blank", "noopener"); };
-
-// ---- The race: a line and a stopwatch for each browser
-const rows = $$("tbody tr").map((r) => ({ r, cell: r.cells[1], ms: parseInt(r.cells[1].textContent) })), body = $("tbody"); let race;
-for (const { r, ms } of rows) r.style.setProperty("--ms", ms);
-function start() {
-  cancelAnimationFrame(race); body.classList.remove("go"); void body.offsetWidth; body.classList.add("go");
-  const from = performance.now(), last = Math.max(...rows.map((x) => x.ms));
-  (function tick(now) { const t = Math.max(0, now - from) / 4; for (const { cell, ms } of rows) cell.textContent = `${Math.round(Math.min(t, ms))} ms`; if (t < last) race = requestAnimationFrame(tick); })(from);
-}
-if (!still) { $(".again").hidden = false; $(".again button").onclick = start; seen([body], start); }
