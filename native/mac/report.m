@@ -77,7 +77,7 @@ NSData *picture_of(NSArray<NSWindow *> *windows, bool small) {
 }
 
 static void send_report(NSDictionary *report, void (^done)(bool ok)) {
-    const char *to = testing() ? getenv("VEIN_TEST_REPORT") ?: "" : "https://vein-reports.mehulparekh144.workers.dev";
+    const char *to = testing() ? getenv("VEIN_TEST_REPORT") ?: "" : "https://vein-reports.pages.dev";
     NSMutableURLRequest *q = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@(to)]];
     q.HTTPMethod = @"POST";
     q.HTTPBody = [NSJSONSerialization dataWithJSONObject:report options:0 error:nil];

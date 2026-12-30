@@ -16,7 +16,7 @@ Vein does not have a key of GitHub, because everybody can read what is in an app
 
 ## Set it up
 
-Only the owner can do this. It takes one key and two accounts: GitHub and Cloudflare (the free plan is enough).
+The owner did this on 2026-12-30. It takes one key and two accounts: GitHub and Cloudflare (the free plan is enough).
 
 1. [Make the app on GitHub](https://github.com/settings/apps/new?name=Vein+Reports&url=https://github.com/Mehulparekh144/vein&public=false&webhook_active=false&issues=write). The form is filled in. Click "Create GitHub App".
 2. Write the "App ID" of that page in `reports/wrangler.jsonc`.
@@ -34,16 +34,12 @@ Only the owner can do this. It takes one key and two accounts: GitHub and Cloudf
    cd reports && npx wrangler@4 deploy
    ```
 
-7. Give the key to the server. Then delete the file:
+7. Give the key to the server: Cloudflare → Workers & Pages → `vein-reports` → Settings → Variables and Secrets → Add. The type is "Secret", the name is `APP_KEY`, and the value is all text of the file. Then delete the file.
+8. Make the address `vein-reports.pages.dev`. It has no personal name in it. Make a Pages project `vein-reports` with a service binding `REPORTS` to the Worker `vein-reports`, and put `reports/pages/_worker.js` in it. The project passes each call to the server.
+9. Send a report. The answer must be `201`, and the issue must be there:
 
    ```bash
-   cd reports && npx wrangler@4 secret put APP_KEY < ~/Downloads/NAME.private-key.pem
-   ```
-
-8. Send a report. The answer must be `201`, and the issue must be there:
-
-   ```bash
-   curl -s -o /dev/null -w '%{http_code}\n' -d '{"log":"A test"}' https://vein-reports.mehulparekh144.workers.dev
+   curl -s -o /dev/null -w '%{http_code}\n' -d '{"log":"A test"}' https://vein-reports.pages.dev
    ```
 
 Vein sends to this address, see `native/mac/report.m`.
