@@ -42,6 +42,7 @@ static void answer(NSNumber *ident, bool allow) {
 }
 
 void asks_drop(int page) {
+    pointer_forget(page);
     sheet_drop(page);
     for (NSNumber *k in g_asks.allKeys) if (g_asks[k].page == page) { push(EV_ASK_GONE, g_asks[k].tab, k.unsignedIntValue, nil); answer(k, false); }
     for (NSString *k in g_allowed.allKeys) if ([k hasPrefix:[NSString stringWithFormat:@"%d ", page]]) [g_allowed removeObjectForKey:k];

@@ -72,6 +72,7 @@ All `.blood` files share the namespace `vein`. A folder is only a place, so no f
 | Keys, event queue, start of Chromium | `native/app.m` |
 | Open, show and close a page, split view, full screen, popups | `native/pages/page.m` |
 | Blocker, rights, sign-in and dialogs, error pages | `native/pages/block.m`, `ask.m`, `sheet.m`, `fail.m` |
+| The mouse of a game (Pointer Lock) | `native/pages/pointer.m`, `assets/pointer.js` |
 | Servers on this Mac | `native/pages/local.m` |
 | Extensions: file check, install, popup, tabs for them | `native/extensions/crx.m`, `ext.m`, `popup.m`, `serve.m` |
 | Cards of the plugins in the sidebar | `assets/helper/page.js`, `src/ui/card.blood` |
