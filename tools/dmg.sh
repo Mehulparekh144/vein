@@ -22,7 +22,7 @@ cp build/dmg.tiff "$V/.background/background.tiff"
 cp assets/Vein.icns "$V/.VolumeIcon.icns"
 build/dmg layout "$V"
 hdiutil detach -quiet "$V"
-hdiutil convert -quiet -ov /tmp/Vein-rw.dmg -format ULFO -o build/Vein.dmg
+hdiutil convert -quiet -ov /tmp/Vein-rw.dmg -format ULMO -o build/Vein.dmg
 rm /tmp/Vein-rw.dmg
 
 # Checks the result as the user gets it.

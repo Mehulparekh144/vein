@@ -74,6 +74,9 @@ assert.ok(!existsSync(join(apps, "Vein.app/Contents/Info.plist")), "the app chan
 vein.kill();
 assert.equal(await run.done, 0, run.out);
 execFileSync("codesign", ["--verify", "--deep", join(apps, "Vein.app")]);
+// Without the compression the app has about 280 MB, and with all languages 350 MB.
+const [size] = execFileSync("du", ["-sm", join(apps, "Vein.app")]).toString().split("\t");
+assert.ok(size < 200, `the installed app is small: ${size} MB`);
 const signs = readFileSync(log, "utf8").split("\n").filter((l) => l.startsWith("--force"));
 assert.deepEqual(signs.map((l) => l.includes(`-s ${key} `)), [...Array(7).fill(false), ...Array(7).fill(true)], "the test copy has no certificate, and the installed one has it");
 const plist = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(apps, "Vein.app/Contents/Info.plist")]));

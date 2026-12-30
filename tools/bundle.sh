@@ -16,6 +16,8 @@ cp -R assets/Vein.icns assets/mark.png assets/mark.rgba assets/block.txt assets/
 cp vendor/cef/CREDITS.html "$C/Resources/Licenses.html"
 cp vendor/cef/LICENSE.txt "$C/Resources/CEF-license.txt"
 cp -Rc "vendor/cef/Release/$FW" "$F/"
+# Vein is in English, and each Mac with Apple silicon has a graphics chip. The other languages and the software renderer are 68 MB.
+find "$F/$FW" \( -name '*.lproj' ! -name en.lproj -o -name '*swiftshader*' \) -prune -exec rm -r {} +
 clang -O2 -DCEF_API_VERSION=15800 -Ivendor/cef native/helper.c -o build/helper
 
 plist() { # path, name, identifier, extra keys
