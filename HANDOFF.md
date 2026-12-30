@@ -23,7 +23,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Reports:** Help → Report a Problem…, and one question after a crash. `native/mac/report.m` sends to the server in `reports/`, and that makes a public issue. See `docs/REPORTS.md`.
 - **Mac:** icon, menus, links from other apps, disk image.
 
-`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. They say "Make it yours" and make no claims: no numbers and no other browsers, see "Position" in `docs/PRODUCT.md`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. The newest version on the GitHub releases page is 1.1.1, with the new logo. 1.1.0 is the first one with the smaller app, the cache limit and the sleeping tabs.
+`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. They say "Make it yours" and make no claims: no numbers and no other browsers, see "Position" in `docs/PRODUCT.md`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. The newest version on the GitHub releases page is 1.1.2: passkeys of a phone, and reports from Vein. 1.1.1 has the new logo. 1.1.0 is the first one with the smaller app, the cache limit and the sleeping tabs.
 
 ## How to run
 
@@ -45,7 +45,7 @@ Tests, rules for changes and old bugs that must not come back: `CONTRIBUTING.md`
 
 ## Security: accepted limits
 
-A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), and a second audit before 1.1.0 (`[sec 1/4]` to `[sec 4/4]`). These points stay open on purpose:
+A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a second audit before 1.1.0 (`[sec 1/4]` to `[sec 4/4]`), and a third one of all changes before 1.1.2. These points stay open on purpose:
 
 - A program of the same user can change `/Applications/Vein.app`. Only a signature of an Apple developer stops that.
 - CEF does not sign its builds. The hash comes from the same server as the build. After the first check, the build trusts `vendor/cef`.
@@ -91,7 +91,7 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 
 ## Next steps
 
-0. The security audit before 1.1.0 is done: 0 critical, 0 high, and all 12 medium findings are fixed. 22 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-2/FINAL-REPORT.md`. The own colors (pull requests 105 to 108) came after the audit and had only a reading by hand. The next audit reads what changed, with them: give it `run-2/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
+0. The security audit before 1.1.2 is done: 0 critical, 0 high, and 5 medium findings, all about an extension that wants to harm the user. Pull request 134 fixes them. 41 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-3/FINAL-REPORT.md`. The next audit reads what changed: give it `run-3/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
 1. Less work for the processor: change 4 in `docs/PERFORMANCE.md` (a slower main loop at rest, frozen pages).
 2. Use the app for a day. Write down what is missing.
 3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
