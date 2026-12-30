@@ -53,7 +53,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 35 | Cards of plugins | A plugin can show one card at the bottom of the sidebar: a picture, two lines of text, a place line, a volume and buttons. The card goes with the page or the plugin that shows it. `PLUGINS.md` tells how. |
 | 36 | Media Player | A plugin of Vein. When a page plays media with sound, a card shows its picture, name and artist, with previous, play, next, the place and the volume. A page without its own previous and next moves 10 seconds. The newest sound is on top. The card stays for 5 minutes after a pause. A click on the name shows the tab. The settings turn it off. |
 | 37 | Colors | Settings → Colors: a wheel, the transparency of the glass and grain, for each space. "Reset" gives the look of a new space. |
-| 38 | Reports | Help → Report a Problem… shows a field for the words of the user, the versions and the log of the last crash. Send gives them to the server of `REPORTS.md`, which makes an issue. The user needs no account. After a crash, the next start asks one time. A picture of the window is a choice. Nothing leaves the Mac before Send. When the server does not answer, the question comes again with the same words. |
+| 38 | Reports | Help → Report a Problem… shows a field for the words of the user, the versions and the log of the last crash. Send gives them to the server of `REPORTS.md`, which makes a public issue. The question says that everybody can read it. The user needs no account. After a crash, the next start asks one time. A picture of the window is a choice. Nothing leaves the Mac before Send. When the server does not answer, the question comes again with the same words. |
 
 ## 3. Binds file
 

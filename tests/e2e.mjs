@@ -25,11 +25,11 @@ const site = `127.0.0.1:${web.address().port}`;
 
 // The real server for reports, with a false GitHub.
 const issues = [], yes = { limit: async () => ({ success: true }) }, real = fetch;
-const hub = { REPO: "me/reports", APP_ID: "7", APP_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs1", format: "pem" }), EACH: yes, ALL: yes };
+const pictures = [], hub = { PICTURES: { put: async (name, bytes) => pictures.push([name, bytes]) }, REPO: "me/reports", APP_ID: "7", APP_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs1", format: "pem" }), EACH: yes, ALL: yes };
 globalThis.fetch = async (url, how) => {
   if (!String(url).startsWith("https://api.github.com/")) return real(url, how);
   if (hub.broken) return new Response("{}", { status: 500 });
-  if (/issues$|contents/.test(url)) issues.push(JSON.parse(how.body));
+  if (url.endsWith("/issues")) issues.push(JSON.parse(how.body));
   return new Response('{"id":5,"token":"T"}');
 };
 
@@ -172,10 +172,10 @@ try {
   assert.equal(issues.length, 0);
   hub.broken = false;
   await app.send("button Send");
-  await until("report", () => issues.length === 2);
-  const [{ content }, { title, body }] = issues, jpeg = Buffer.from(content, "base64");
+  await until("report", () => issues.length === 1);
+  const [{ title, body }] = issues, [name, jpeg] = pictures.at(-1);
   assert.equal(title, "EXC_CRASH SIGABRT: I used a passkey");
-  assert.ok(body.startsWith(`\`\`\`text\nI used a passkey\n\`\`\`\n\n\`\`\`text\n${shown}\n\`\`\`\n\n![`), `the report has only what the user saw: ${body}`);
+  assert.equal(body, `\`\`\`text\nI used a passkey\n\`\`\`\n\n\`\`\`text\n${shown}\n\`\`\`\n\n[Picture of the window](http://${site}/${name}.jpg)`, `the report has only what the user saw: ${body}`);
   assert.ok(jpeg.length > 5000 && jpeg.length < 1e6, `the picture has ${jpeg.length} bytes`);
   if (process.env.SHOTS) { writeFileSync(`${process.env.SHOTS}sent.jpg`, jpeg); await sleep(500); await app.send(`shot ${process.env.SHOTS}thanks.png`); await sleep(500); }
   await app.quit();

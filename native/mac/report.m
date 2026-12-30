@@ -94,7 +94,7 @@ static void send_report(NSDictionary *report, void (^done)(bool ok)) {
 static void show_report(NSString *title, NSString *log, NSString *did, bool with_picture) {
     NSAlert *a = [NSAlert new];
     a.messageText = title;
-    a.informativeText = @"Send gives this text to the maker of Vein. You need no account.";
+    a.informativeText = @"Send puts this on GitHub, where everybody can read it. You need no account.";
     [a addButtonWithTitle:@"Send"];
     [a addButtonWithTitle:@"Cancel"];
     NSTextField *words = [NSTextField wrappingLabelWithString:did];
