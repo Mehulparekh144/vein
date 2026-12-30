@@ -1,12 +1,12 @@
-/* One color, one typeface for the headlines, one window. No shadow, no gradient. Only transform, opacity and clip-path move. */
+/* One color, one typeface for the headlines, one window. The visitor changes the color: `--hue` is the slider. No shadow, no gradient. Only transform, opacity and clip-path move. */
 @font-face { font-family: "Vein Display"; src: url(fonts/display.woff2); font-display: swap; }
 @font-face { font-family: "Vein Text"; src: url(fonts/text.woff2); font-weight: 400 700; font-display: swap; }
-:root { --blood: oklch(.465 .185 24); --ink: oklch(.98 .01 24); --line: oklch(from var(--ink) l c h / .3); --edge: clamp(20px, 5vw, 80px); --out: cubic-bezier(.23, 1, .32, 1); --in-out: cubic-bezier(.77, 0, .175, 1); color-scheme: light; }
+:root { --hue: 24; --blood: oklch(.465 .185 var(--hue)); --ink: oklch(.98 .01 24); --line: oklch(from var(--ink) l c h / .3); --edge: clamp(20px, 5vw, 80px); --out: cubic-bezier(.23, 1, .32, 1); --in-out: cubic-bezier(.77, 0, .175, 1); color-scheme: light; }
 * { box-sizing: border-box; margin: 0; }
 body { font: 450 clamp(17px, 1.3vw, 20px)/1.5 "Vein Text", system-ui, sans-serif; color: var(--ink); background: var(--blood); -webkit-font-smoothing: antialiased; }
 header, section { max-width: 1440px; margin: auto; padding: 0 var(--edge); }
 header { display: flex; justify-content: space-between; align-items: center; height: 80px; font-weight: 600; }
-header a { display: flex; align-items: center; gap: 8px; padding: 10px 0; text-decoration: none; }
+header nav { display: flex; gap: 20px; } header a { display: flex; align-items: center; gap: 8px; padding: 10px 0; text-decoration: none; }
 a { color: inherit; text-underline-offset: .2em; } a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; } ::selection { color: var(--blood); background: var(--ink); }
 
@@ -14,7 +14,15 @@ h1, h2 { font-family: "Vein Display", system-ui, sans-serif; font-weight: 400; l
 h1 { font-size: clamp(36px, 7.4vw, 104px); line-height: 1; } h2 { font-size: clamp(27px, 3.3vw, 48px); line-height: 1.08; } em { font-style: normal; text-decoration: underline; text-decoration-thickness: .07em; text-underline-offset: .14em; }
 p, dd { max-width: 46ch; text-wrap: pretty; } p + p, p + small { margin-top: 1.2em; } small { display: block; max-width: 56ch; font-size: .85em; }
 section { display: grid; grid-template-columns: 5fr 7fr; gap: 32px clamp(32px, 6vw, 96px); padding-top: clamp(96px, 13vw, 200px); } section:last-child { padding-bottom: clamp(96px, 13vw, 200px); }
-.first { display: block; padding-top: clamp(48px, 7vw, 104px); padding-bottom: clamp(48px, 6vw, 88px); } .first p { margin-top: 1.6em; max-width: 40ch; } .first .get { display: flex; flex-wrap: wrap; align-items: center; gap: 1em 1.4em; max-width: none; }
+.first { padding-top: clamp(48px, 7vw, 104px); padding-bottom: clamp(48px, 6vw, 88px); } .first h1 { grid-column: 1 / -1; font-size: clamp(30px, 9.6vw, 138px); white-space: nowrap; }
+/* A line and a hand, no rainbow: the page itself shows the color. */
+.hue { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; font-weight: 650; }
+.hue input { flex: 1 1 280px; height: 48px; margin: 0; appearance: none; background: none; cursor: grab; border-radius: 99px; } .hue input:active { cursor: grabbing; }
+.hue ::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: var(--ink); } .hue ::-moz-range-track { height: 3px; border-radius: 3px; background: var(--ink); }
+.hue ::-webkit-slider-thumb { appearance: none; width: 48px; height: 48px; margin-top: -22.5px; border: 13px solid var(--ink); border-radius: 50%; background: var(--blood); } .hue ::-moz-range-thumb { box-sizing: border-box; width: 48px; height: 48px; border: 13px solid var(--ink); border-radius: 50%; background: var(--blood); }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 1em 1.4em; max-width: none; }
+details { border-bottom: 1px solid var(--line); } summary { padding: 14px 0; font-weight: 700; cursor: pointer; } details p { padding-bottom: 20px; }
+svg { width: 1.3em; height: 1.3em; fill: currentColor; } .button svg { margin: -.2em .5em -.25em -.2em; }
 .button { display: inline-block; padding: .75em 1.4em; border-radius: 99px; font-weight: 650; color: var(--blood); background: var(--ink); text-decoration: none; } .button:hover { text-decoration: none; background: oklch(.9 .05 24); }
 .button, button { transition: scale .16s var(--out), background .2s; } .button:active, button:active { scale: .97; }
 
@@ -22,7 +30,7 @@ section { display: grid; grid-template-columns: 5fr 7fr; gap: 32px clamp(32px, 6
 .strip { --side: max(var(--edge), 50% - 720px + var(--edge)); display: flex; gap: 24px; padding: 0 var(--side); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--side); scrollbar-width: none; overscroll-behavior-x: contain; }
 .strip img { flex: 0 0 100%; width: 100%; height: auto; border-radius: 2.03% / 3.17%; scroll-snap-align: center; opacity: .45; scale: .96; transition: opacity .4s var(--out), scale .4s var(--out); cursor: pointer; } .strip .on { opacity: 1; scale: 1; cursor: default; }
 /* A second row of the same names has the opposite colors. It shows only at the chosen name. */
-.views { position: relative; display: flex; width: max-content; margin: 28px auto 0; } .views button, .views span { padding: .5em 1.1em; font-weight: 650; text-decoration: none; }
+.views { position: relative; display: flex; width: max-content; margin: 28px auto 0; } .views button, .views span { padding: .5em clamp(.5em, 3vw, 1.1em); font-weight: 650; text-decoration: none; }
 .views div { position: absolute; inset: 0; display: flex; color: var(--blood); background: var(--ink); clip-path: inset(0 100% 0 0 round 99px); transition: clip-path .25s var(--in-out); pointer-events: none; }
 
 .bar { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 14px; padding: 20px 24px; border-radius: 26px; color: oklch(.2 .02 24); background: var(--ink); margin-bottom: 24px; }
@@ -31,18 +39,15 @@ input { min-width: 0; font: clamp(24px, 3vw, 42px)/1.2 "Vein Display", sans-seri
 button { font: inherit; font-weight: 650; color: inherit; border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
 
 dl { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 3vw, 44px) 32px; } dt { font-weight: 700; }
-table { width: 100%; border-collapse: collapse; margin-bottom: 1.6em; font-variant-numeric: tabular-nums; } th, td { padding: 14px 12px 14px 0; text-align: left; border-bottom: 1px solid var(--line); font-weight: 450; } thead th { padding-top: 0; font-size: .85em; } td { white-space: nowrap; } td:nth-child(2) { min-width: 5.2em; }
-tbody tr { position: relative; } tbody th::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--ink); transform: scaleX(0); transform-origin: 0 50%; }
-tbody.go th::after { transform: none; transition: transform calc(var(--ms) * 4ms) linear; } tr > :first-child, tbody tr:first-child > * { font-weight: 700; }
 
 @media (max-width: 900px) { section { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 600px) { .strip { gap: 14px; } .strip img { flex-basis: 165%; border-radius: 14px; scroll-snap-align: start; } dl { grid-template-columns: 1fr; } table { font-size: clamp(13px, 3.8vw, 16px); } th, td { padding-right: 6px; } }
+@media (max-width: 600px) { .strip { gap: 14px; } .strip img { flex-basis: 165%; border-radius: 14px; scroll-snap-align: start; } dl { grid-template-columns: 1fr; } }
 
 /* The first view comes as one wave: the headline leads, the rest follows with less. A later headline comes when it is on the screen. */
-.first span { display: block; animation: rise .7s var(--out) both; } .first span + span { animation-delay: .09s; }
-.first p { animation: come .6s var(--out) .17s both; } .first p + p { animation-delay: .23s; } .strip { animation: come .8s var(--out) .14s both; } .views { animation: fade .4s .5s both; }
+.first span { display: inline-block; animation: rise .7s var(--out) both; } .first span + span { animation-delay: .09s; }
+.first p, .hue { animation: come .6s var(--out) .17s both; } .first p + p { animation-delay: .23s; } .strip { animation: come .8s var(--out) .14s both; } .views { animation: fade .4s .5s both; }
 .js h2 { clip-path: inset(0 0 100%); transform: translateY(.5em); transition: clip-path .7s var(--out), transform .7s var(--out); } .js h2.on { clip-path: inset(-.2em -.2em -.3em); transform: none; }
 @keyframes rise { from { clip-path: inset(0 0 100%); transform: translateY(.5em); } to { clip-path: inset(-.2em -.2em -.3em); } } @keyframes come { from { opacity: 0; transform: translateY(28px); } } @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .first span, .first p, .strip { animation: fade .3s both; } .js h2 { clip-path: none; transform: none; } .strip img, .views div, .button, button { transition: opacity .2s; }
+  .first span, .first p, .hue, .strip { animation: fade .3s both; } .js h2 { clip-path: none; transform: none; } .strip img, .views div, .button, button { transition: opacity .2s; }
 }

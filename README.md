@@ -1,21 +1,20 @@
-<a href="site/index.html"><img src="site/img/social.jpg" alt="A better browser. Open source."></a>
+<a href="site/index.html"><img src="site/img/social.jpg" alt="Make it yours."></a>
 
 <h1><img src="site/img/icon.png" width="44" align="top" alt=""> Vein</h1>
 
-**A better browser for the Mac, and it is open source. Written in [Blood](https://blood-lang.org), on Chromium.**
+**Make it yours.** Vein is a free browser for Mac. You choose the colors, the words and the shortcuts.
 
 **[Download Vein.dmg](https://github.com/Mehulparekh144/vein/releases/latest/download/Vein.dmg)** (106 MB, macOS 15 or later, Apple silicon)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/img/bar-dark.webp">
-  <img src="site/img/bar-light.webp" alt="Vein with the command bar open. The text gh torvalds/linux opens github.com/torvalds/linux.">
+  <source media="(prefers-color-scheme: dark)" srcset="site/img/colors-dark.webp">
+  <img src="site/img/colors-light.webp" alt="Vein in green. The settings are open, with a color wheel and sliders for transparency and grain.">
 </picture>
 
-Vein has its tabs in a sidebar, as Arc did. One bar opens all: a tab, a page, a search or a word such as `gh`.
-
-- **Faster to start** than Chrome and Brave, and the smallest on the disk. [The numbers](#compared-with-other-browsers).
-- **No account.** Tabs, history and settings are files on your Mac. Vein collects nothing.
-- **Each word and each shortcut can change,** in the settings or in one text file.
+- **Your colors.** Pick one for each space on a wheel. Then set the transparency and the grain.
+- **Your words.** Press `cmd` `t`, type `yt lofi` or `maps lisbon`, and the page opens. Add your own for the sites that you use.
+- **Your keys.** Each shortcut can change, in the settings or in one text file.
+- **Your tabs at the side.** Groups and spaces are in a sidebar. Tabs, history and settings are files on your Mac, and there is no account.
 
 ## Install
 
@@ -51,17 +50,17 @@ tools/update.sh
 | | |
 |---|---|
 | **Tabs** | Vertical, in groups with a name and a color. Pinned tabs become icons. `ctrl` `tab` goes through the last tabs. |
-| **Spaces** | A separate sidebar with its own icon and color. A wheel gives any color, and you set the transparency and the grain. With a profile, it has its own cookies, sign-ins and history. |
+| **Spaces** | A separate sidebar with its own icon and color. You pick the color on a wheel, and you set the transparency and the grain. With a profile, it has its own cookies, sign-ins and history. |
 | **Command bar** | Tabs, history, addresses, searches, actions and your own words. |
-| **Sleeping tabs** | A tab without use for 4 hours gives its memory back. A click loads it again. |
+| **Sleeping tabs** | A tab without use for 4 hours goes to sleep. A click loads it again. |
 | **Split view** | Two pages side by side. Drag a tab to a half of the page. |
 | **Sound** | Small bars show which tab plays. One click mutes it. |
 | **Media Player** | A card in the sidebar for the media that plays, with play, skip, place and volume. |
 | **Web apps** | "Install as App…" gives a site its own icon and window. |
 | **Extensions** | From the Chrome Web Store, in one menu. |
 | **Plugins** | Your own extension from a folder. It can show a [card in the sidebar](docs/PLUGINS.md). |
-| **Blocker** | Known ad and tracker hosts do not load. One click allows them for a site. |
-| **Private space** | No history and no files on the disk. |
+| **Blocker** | It has a list of ad and tracker hosts that do not load. One click allows them for a site. |
+| **Private space** | Vein does not save its tabs and its history. |
 | **Google Chrome** | Import of bookmarks and history. Export of your tabs. |
 
 <picture>
@@ -70,6 +69,11 @@ tools/update.sh
 </picture>
 
 ## Words
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/img/bar-dark.webp">
+  <img src="site/img/bar-light.webp" alt="Vein with the command bar open. The text gh torvalds/linux opens github.com/torvalds/linux.">
+</picture>
 
 Press `cmd` `t`, type a word and a text, and press `return`.
 
@@ -100,38 +104,12 @@ key cmd+shift+d   split-view
 | `cmd` `shift` `t` | Open the closed tab again | `cmd` `shift` `n` | New private space |
 | `cmd` `f` | Find in the page | `cmd` `,` | Settings and all other shortcuts |
 
-## Why it is fast
-
-| Time | Step | Why |
-|---|---|---|
-| 10 ms | A different tab | The page of an open tab stays ready. Vein only puts it in front. |
-| 15 ms | The command bar | It is compiled code, not a web page. |
-| under 1 ms | Suggestions for one key | It looks through all tabs and 5,000 visits. |
-| 196 ms | The window, with all tabs | Vein draws it first, and only then starts Chromium. |
-| 252 ms | Chromium runs | A tab from yesterday sleeps until you open it. |
-| 363 ms | The first text of the page | |
-
-These are medians with 100 tabs in the sidebar. Mac with M4 and 16 GB, pages from the same Mac, 2026-12-29. The first start after an install takes about 2 seconds. `node bench/speed.mjs` measures your Mac.
-
-### Compared with other browsers
-
-The same page, an empty profile, one tab, 20 starts for each browser. `node bench/compare.mjs` measures it again.
-
-| Browser | Start to the first text: median (range) | Memory | On the disk |
-|---|---|---|---|
-| **Vein 1.1.0** | **417 ms** (381 to 458) | 310 MB | **285 MB** |
-| Chrome 159 | 462 ms (394 to 544) | **241 MB** | 1,508 MB |
-| Brave 159 | 459 ms (396 to 996) | 244 MB | 620 MB |
-
-Vein is the smallest. It had the fastest start in each of four measurements, but the times are close. It uses more memory. The script starts each browser with the command `open`, which adds time, so Vein has 417 ms here and 363 ms above. `tools/update.sh` also compresses the installed app, and then it needs 148 MB.
-
 ## Written in Blood
 
-[Blood](https://blood-lang.org) is a young programming language. It compiles to native code and has no garbage collector. Its authors call it "early pre-alpha".
+Vein runs on Chromium, and its own parts are in [Blood](https://blood-lang.org). Blood is a young programming language. It compiles to native code and has no garbage collector. Its authors call it "early pre-alpha".
 
-- About 5,000 lines of Blood are the sidebar, the command bar, the settings and the menus. The `ui` package of Blood draws them on the GPU.
-- About 4,400 lines of Objective-C connect Blood with macOS and with Chromium.
-- There is no HTML in the browser itself. So the window needs no web process of its own.
+- Blood: the sidebar, the command bar, the settings and the menus. The `ui` package of Blood draws them on the GPU.
+- Objective-C: the parts that connect Blood with macOS and with Chromium.
 
 This sorts the tab switcher. It is all of the code for it:
 
@@ -154,15 +132,18 @@ pub fn Browser.by_use(b: Browser, recent: [u64]) -> Vec<u64> {
 - Saved passwords, passkeys, and sync between two Macs.
 - Update itself. The sidebar tells you when a newer Chromium is ready. Then download Vein again, or run `tools/update.sh`.
 
-## Work on Vein
+## Contribute
+
+You can change more than the colors. Ideas, bug reports and code are welcome.
+
+- **An idea or a bug:** open an [issue](https://github.com/Mehulparekh144/vein/issues).
+- **Code or text:** read [CONTRIBUTING.md](CONTRIBUTING.md), then send a pull request. You do not need to know Blood: the website, the documents and the tests need no Blood.
 
 ```bash
 tools/bundle.sh          # builds a test copy in build/Vein.app
 blood check && blood test
 node tests/e2e.mjs       # drives the real app, behind all other windows
 ```
-
-[CONTRIBUTING.md](CONTRIBUTING.md) has all tests, the rules for the code and the way to send a change.
 
 | Document | Content |
 |---|---|
@@ -172,7 +153,7 @@ node tests/e2e.mjs       # drives the real app, behind all other windows
 | [docs/SPEC.md](docs/SPEC.md) | Features, speed and limits |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Sources and their critique |
 | [docs/AUDIT.md](docs/AUDIT.md) | Known defects |
-| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | How Vein can use less memory and disk |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Notes about memory and disk |
 | [site/](site/index.html) | The website. Open `site/index.html`; it needs no server. |
 
 ## License
