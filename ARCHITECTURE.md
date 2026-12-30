@@ -170,4 +170,4 @@ A tab of Vein is not in a window of Chrome, so the functions of Chromium for tab
 - **Passwords and cookies of Google Chrome stay there.** Vein does not read them.
 - **Only a release or installed copy claims web links.** macOS remembers each copy of Vein that it has seen.
 
-Accepted limits of the security are in [HANDOFF.md](HANDOFF.md#security-accepted-limits).
+Accepted limits of the security are in [HANDOFF.md](HANDOFF.md#security-accepted-limits). Research on speed, memory and disk is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
