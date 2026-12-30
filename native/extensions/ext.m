@@ -52,14 +52,14 @@ static void CEF_CALLBACK on_result(cef_dev_tools_message_observer_t *s, cef_brow
     REL(b);
     if (ident != 7 || !g_jobs.count || !ours) return;
     NSDictionary *r = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
-    NSString *bad = r[@"exceptionDetails"] ? [r[@"result"][@"description"] description] ?: @"error" : [r[@"result"][@"value"] description] ?: @"";
+    // An extension can load the page again before it answers. Then `ok` is 0.
+    NSString *bad = !ok ? [r[@"message"] description] ?: @"error" : r[@"exceptionDetails"] ? [r[@"result"][@"description"] description] ?: @"error" : [r[@"result"][@"value"] description] ?: @"";
     Job *j = g_jobs[0];
     dispatch_async(dispatch_get_main_queue(), ^{ finish(j, bad); });
 }
 static cef_dev_tools_message_observer_t g_observer = {.base = BASE(cef_dev_tools_message_observer_t), .on_dev_tools_method_result = on_result};
 static void CEF_CALLBACK on_loaded(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
     cef_frame_t *f = !loading && g_jobs.count && of_job(b) ? b->get_main_frame(b) : NULL;
-    // An extension can move this page to its own site. Then nobody answers, and the job ends with an error.
     if (f && [take(f->get_url(f)) isEqualToString:g_jobs[0].page]) {
         NSDictionary *m = @{@"id": @7, @"method": @"Runtime.evaluate", @"params": @{@"expression": g_jobs[0].js, @"awaitPromise": @YES, @"returnByValue": @YES, @"userGesture": @YES}};
         NSData *d = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
@@ -68,6 +68,12 @@ static void CEF_CALLBACK on_loaded(cef_load_handler_t *s, cef_browser_t *b, int 
         REL(h);
     }
     REL(f); REL(b);
+}
+/// An extension knows the number of this tab and can try to move it to its own site. Then a job would end without its work.
+static int CEF_CALLBACK on_browse(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_request_t *r, int gesture, int redirect) {
+    bool moves = f->is_main(f) && ![take(r->get_url(r)) isEqualToString:g_jobs.firstObject.page];
+    REL(r); REL(f); REL(b);
+    return moves;
 }
 static int CEF_CALLBACK on_folder(cef_dialog_handler_t *s, cef_browser_t *b, cef_file_dialog_mode_t mode, const cef_string_t *title, const cef_string_t *path,
                                   cef_string_list_t kinds, cef_string_list_t ends, cef_string_list_t names, cef_file_dialog_callback_t *cb) {
@@ -106,10 +112,12 @@ static void CEF_CALLBACK on_end(cef_life_span_handler_t *s, cef_browser_t *b) {
 static cef_load_handler_t g_load = {.base = BASE(cef_load_handler_t), .on_loading_state_change = on_loaded};
 static cef_dialog_handler_t g_dialog = {.base = BASE(cef_dialog_handler_t), .on_file_dialog = on_folder};
 static cef_life_span_handler_t g_life = {.base = BASE(cef_life_span_handler_t), .on_before_popup = no_popup, .on_after_created = on_made, .on_before_close = on_end};
+static cef_request_handler_t g_request = {.base = BASE(cef_request_handler_t), .on_before_browse = on_browse};
+static cef_request_handler_t *CEF_CALLBACK get_request(cef_client_t *s) { return &g_request; }
 static cef_load_handler_t *CEF_CALLBACK get_load(cef_client_t *s) { return &g_load; }
 static cef_dialog_handler_t *CEF_CALLBACK get_folder(cef_client_t *s) { return &g_dialog; }
 static cef_life_span_handler_t *CEF_CALLBACK get_life(cef_client_t *s) { return &g_life; }
-static cef_client_t g_client = {.base = BASE(cef_client_t), .get_load_handler = get_load, .get_life_span_handler = get_life, .get_dialog_handler = get_folder};
+static cef_client_t g_client = {.base = BASE(cef_client_t), .get_load_handler = get_load, .get_request_handler = get_request, .get_life_span_handler = get_life, .get_dialog_handler = get_folder};
 
 static cef_runtime_style_t CEF_CALLBACK page_style(cef_browser_view_delegate_t *s) { return CEF_RUNTIME_STYLE_CHROME; }
 static cef_runtime_style_t CEF_CALLBACK window_style(cef_window_delegate_t *s) { return CEF_RUNTIME_STYLE_CHROME; }
