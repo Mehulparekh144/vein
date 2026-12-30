@@ -50,7 +50,7 @@ const web = createServer(async (q, r) => {
   if (path.startsWith("/big/")) return r.writeHead(200, { "cache-control": "max-age=9999" }).end(Buffer.alloc(8 << 20, path));
   if (path === "/pwa.webmanifest") return r.end(JSON.stringify({ name: "Test/App", start_url: "pwa/start?from=app", scope: "/pwa", icons: [{ src: "small.png", sizes: "16x16" }, { src: "/pwa.png", sizes: "512x512" }, { src: "wide.png", sizes: "1024x1024", purpose: "maskable" }] }));
   if (path === "/pwa2.webmanifest") return r.end(JSON.stringify({ name: "Test App", start_url: "/pwa2", scope: `http://${q.headers.host}` }));
-  if (path === "/pwa.png") return r.end(probe["icon.png"]);
+  if (path === "/pwa.png" || path === "/art.png") return r.end(probe["icon.png"]);
   if (path === "/file") return r.writeHead(200, { "content-disposition": `attachment; filename="${"n".repeat(300)}.txt"` }).end("data");
   r.setHeader("content-type", "text/html");
   let body = "";
@@ -711,6 +711,52 @@ const checks = {
     await until("no plugin", () => app.state().extensions.length === 0);
     await app.quit();
     assert.deepEqual([readdirSync(files), readFileSync(join(folder, "page.js"), "utf8")], [[], page("two")]);
+  },
+
+  async "plugin card"() {
+    const folder = mkdtempSync(join(tmpdir(), "vein-plugin-")), said = (path) => app.js(path, "document.documentElement.dataset.said"), hears = (path, x) => until(`${path} hears ${x}`, async () => (await said(path)) === x);
+    writeFileSync(join(folder, "manifest.json"), `{ "manifest_version": 3, "name": "Clock", "version": "1", "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["page.js"] }] }`);
+    const code = `const show = () => {
+      const port = chrome.runtime.connect("hdfkocfkpnncbooajhgojbklmmocjice"), out = document.documentElement.dataset;
+      port.onMessage.addListener(({ id, value }) => (out.said = id + (value == null ? "" : " " + value.toFixed(2))));
+      port.onDisconnect.addListener(() => setTimeout(show, 300));
+      port.postMessage({ title: "Card of " + location.pathname, detail: "A plugin", picture: location.origin + "/art.png", progress: 0.25, volume: 0.5,
+        buttons: [{ id: "back", symbol: "gobackward.10", label: "Back" }, { id: "go", symbol: "play.fill", label: "Go" }] });
+    }; show()`;
+    writeFileSync(join(folder, "page.js"), code);
+    const app = await start(undefined, true, { VEIN_TEST_PLUGIN: folder });
+    // An extension of the store has no card.
+    const other = crx({ "manifest.json": readFileSync(join(folder, "manifest.json")), "page.js": code });
+    shop[other.id] = other.file;
+    await app.open("/store/item"); await app.js("/store/item", `add("${other.id}"); 1`); await app.sheet(/Add “Clock”/); await app.send("button Add Extension");
+    await until("the extension", () => app.state().extensions[0]);
+    const news = (path) => until(`the card of ${path}`, () => app.out.includes(`"title":"Card of ${path}"`));
+    await app.open("/links"); await news("/links"); await app.send("click 58 791"); await sleep(300);
+    assert.equal(await said("/links"), undefined);
+    // The card is at the bottom of the sidebar, and each part of it answers.
+    await app.send("menu Vein/Add Plugin…"); await app.sheet(/Add “Clock”/); await app.send("button Add Plugin");
+    const { id } = await until("the plugin", () => app.state().extensions.find((e) => e.plugin));
+    const page = await app.open("/type"), now = () => app.state().spaces[0].active, last = () => JSON.parse(app.out.match(/^event 52 0 0 (.*)$/gm).filter((l) => l.includes(id)).at(-1).slice(13));
+    await until("the picture", () => app.out.split("\n").some((l) => l.includes(id) && /"picture":"[^"]{27648}"/.test(l)));
+    await sleep(500); // The card rises.
+    for (const [at, x] of [["28 791", "back"], ["58 791", "go"], ["150 791", "mute"], ["124 767", "progress 0.50"], ["182 791", "volume 0.25"]]) { await app.send(`click ${at}`); await hears("/type", x); }
+    // A line goes with the hand. The page hears the last place.
+    await app.send("press 60 767"); await app.send("drag 100 767"); await app.send("drag 177 700"); await sleep(200);
+    assert.equal(await said("/type"), "volume 0.25");
+    await app.send("release 177 700"); await hears("/type", "progress 0.75");
+    if (process.env.SHOTS) { await sleep(400); await app.send(`shot ${process.env.SHOTS}-card.png`); }
+    // The newest card is on top. When its page goes, the one before it comes back. A click on its text shows its tab.
+    await app.open("/child"); await until("the new card", () => last().face.title === "Card of /child");
+    await app.send("click 58 791"); await hears("/child", "go");
+    await app.send("key cmd+w"); await until("the old card", () => last().face.title === "Card of /type");
+    await app.open("/post"); await until("a card", () => last().face.title === "Card of /post"); await app.send("key cmd+w"); await until("the old card", () => last().face.title === "Card of /type");
+    await app.send("key cmd+alt+down"); await until("another tab", () => now() !== +page);
+    await app.send("click 120 736"); await until("its tab", () => now() === +page);
+    // Off: no card, so a click in its place goes nowhere.
+    await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await app.send("click 958 237"); await until("off", () => app.state().extensions.find((e) => e.plugin).off);
+    await app.send("key escape"); await sleep(500); await app.send("click 58 791"); await sleep(300);
+    assert.equal(await said("/type"), "progress 0.75");
+    await app.quit();
   },
 
   async "extension that does not go"() {

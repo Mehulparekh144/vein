@@ -48,7 +48,7 @@ SF Pro only, the system font. Body is 13 pt, as in every Mac sidebar. No capital
 - The corner of the page card has the same center as the window corner: 26 pt minus the inset of 8 pt = 18 pt on macOS 26, 12 pt before it.
 - The name of the space, the address and the first pinned icon start at 16 pt. Text in the settings starts at 28 pt.
 - The line is 10 pt from the left end of the rows. A row starts 4 pt after the line, or after the branch of its group. Text starts 8 pt after that, or after the icon.
-- Order in the sidebar: window buttons and navigation, name of the space with a dot for each space, address with the extensions button, pinned tabs, groups, tabs, new tab. A footer comes only for downloads or for the name of a profile.
+- Order in the sidebar: window buttons and navigation, name of the space with a dot for each space, address with the extensions button, pinned tabs, groups, tabs, new tab. The cards of plugins come below the list. A footer comes only for downloads or for the name of a profile.
 - Pinned tabs are plain icons, six in a row. A pinned tab is a place, so its icon is enough.
 
 ## The line
@@ -84,6 +84,7 @@ Continuous corners in the window. Floating panels have round corners, because th
 | Command bar | field 58, rows 44, the picked surface glides between rows, one right-hand hint on the picked row |
 | Extensions button | a puzzle piece at the end of the address row, 28 pt; only when the profile has extensions. A click opens a menu below it: one line with the icon and name for each extension (gray when off), "Manage" with options, on or off and remove for each one, and "Get Extensions…" |
 | Extension popup | below the address row, radius 12, the size of its page, on glass with a native shadow |
+| Card of a plugin | on a fill of 6%, radius 12, padding 6; a picture of 36 pt, a name (13 pt semibold) and one line (11 pt); below it a line in the color of the space for the place, then buttons of 28 pt and the volume in ink. A click on the text shows its tab |
 | Tab switcher | cards on one glass panel in the order of last use; the picked card is raised |
 | Split view | two page cards with a gap of 8 pt; the active one has a line in the color of the space |
 | Tab group | open: a branch of the line; closed: a ring and the number of its tabs. Both have the color of the group |
@@ -113,6 +114,7 @@ Springs with no bounce, except where a hand lets go. Every motion can be interru
 | Quick word | The search icon turns into the icon of the site (0.3 s), a thin line in its colors runs under the field (0.4 s), and the whole bar takes a little of the color. It all runs back when the word goes. |
 | Extension popup | Fades in after its page has a size (120 ms). It goes at once. |
 | Tab with sound | Three bars move, each at its own speed (0.7 to 1.1 s), until the sound ends. Below the mouse they turn into a speaker. |
+| Card of a plugin | Rises from the lower edge and fades in, 280 ms, while the list makes room. It goes faster than it comes. A new text and a new picture fade in. The symbol of a button shrinks to 70% and fades while the new one grows, 200 ms. A line gets thicker below the mouse, 150 ms, and goes with the hand at once |
 | Load line | Follows the real progress, then fades |
 | Sidebar | Slides in 280 ms, out in 230 ms. The page moves with it. A site lays out one time only: before the page grows, or after it became smaller. |
 | Hidden sidebar | Slides above the page while the mouse is at the left window edge. The window buttons come and go with it. |
