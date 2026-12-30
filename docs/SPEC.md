@@ -96,4 +96,4 @@ The test window is behind the desktop picture. The speed of the motion on a real
 
 - **No H.264 or AAC.** The free CEF build has only VP9, AV1 and Opus. Sites that send only MP4 video do not play. YouTube plays. A custom CEF build would fix this.
 - **No Widevine.** Netflix and similar sites do not play.
-- No passkeys, no sync. Extensions have limits, see "Known issues" in `HANDOFF.md`. The app has no Apple Developer signature, so macOS shows a warning on a different Mac.
+- No passkeys of this Mac (iCloud Keychain), no sync. Extensions have limits, see "Known issues" in `HANDOFF.md`. The app has no Apple Developer signature, so macOS shows a warning on a different Mac.
