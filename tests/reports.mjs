@@ -6,7 +6,8 @@ import server from "../reports/worker.mjs";
 // GitHub gives a key in this form.
 const key = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 const yes = { limit: async () => ({ success: true }) }, no = { limit: async () => ({ success: false }) };
-const env = { REPO: "me/reports", APP_ID: "7", APP_KEY: key.privateKey, EACH: yes, ALL: yes };
+const kept = new Map(), PICTURES = { put: async (name, bytes, { expirationTtl }) => { assert.equal(expirationTtl, 7_776_000); kept.set(name, bytes); }, get: async (name) => kept.get(name) ?? null };
+const env = { PICTURES, REPO: "me/reports", APP_ID: "7", APP_KEY: key.privateKey, EACH: yes, ALL: yes };
 
 /// The false GitHub. It refuses a call without the correct pass, as the real one does.
 let calls = [], broken = false;
@@ -33,13 +34,13 @@ const send = async (report, more = {}, how = {}) => {
 // A report with all parts. The text of a stranger stays inside its block.
 const picture = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
 assert.equal(await send({ did: "I opened a page\n```\n@octocat ![x](https://evil.example/x.png)", log: "Vein 1.1.1\nEXC_CRASH SIGABRT, TCC 0", picture }), 201);
-const [[put, file, added], [post, to, issue]] = calls;
-assert.equal(put, "PUT");
-assert.match(file, /^\/repos\/me\/reports\/contents\/pictures\/[0-9a-f-]{36}\.jpg$/);
-assert.equal(added.content, picture);
+const [[post, to, issue]] = calls, [name] = kept.keys();
 assert.deepEqual([post, to, issue.title], ["POST", "/repos/me/reports/issues", "EXC_CRASH SIGABRT: I opened a page"]);
 assert.equal(issue.body, "```text\nI opened a page\n'''\n@octocat ![x](https://evil.example/x.png)\n```\n\n```text\nVein 1.1.1\nEXC_CRASH SIGABRT, TCC 0\n```\n\n"
-  + `![The window](https://github.com/me/reports/blob/main/${file.slice("/repos/me/reports/contents/".length)}?raw=true)`);
+  + `[Picture of the window](https://x.example/${name}.jpg)`);
+const look = (path) => server.fetch(new Request(`https://x.example${path}`), env), shown = await look(`/${name}.jpg`);
+assert.deepEqual([shown.status, shown.headers.get("content-type"), Buffer.from(await shown.arrayBuffer()).toString("base64")], [200, "image/jpeg", picture]);
+for (const path of ["/", `/${name}`, `/${crypto.randomUUID()}.jpg`]) assert.equal((await look(path)).status, 404, path);
 
 // Without words and without a picture, the log gives the title.
 assert.equal(await send({ did: " \n", log: "\nVein 1.1.1\nmore" }), 201);
@@ -51,7 +52,7 @@ for (const bad of ["", "no JSON", "null", "[]", {}, { log: " " }, { log: 5 }, { 
   assert.equal(calls.length, 0);
 }
 assert.equal(await send({ log: "x", picture: "/9j/" + "A".repeat(1_500_000) }), 413);
-assert.equal(await send(undefined, {}, { method: "GET", body: undefined }), 405);
+assert.equal(await send(undefined, {}, { method: "PUT" }), 405);
 assert.equal(await send({ log: "x" }, { EACH: no }), 429);
 assert.equal(await send({ log: "x" }, { ALL: no }), 429);
 assert.equal(calls.length, 0);
