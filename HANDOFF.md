@@ -37,31 +37,7 @@ tools/update.sh beta        # the same, and it takes a beta too
 
 Quit a running Vein before a build in the same folder.
 
-## Tests
-
-They run in the background: the window is behind the desktop picture, with no focus and no mouse use.
-
-| Command | What it checks |
-|---|---|
-| `blood test` | Logic: tabs, binds, ranking, files, contrast of the colors |
-| `blood check`, `blood lint` | Types and style. Keep 0 findings. |
-| `node tests/e2e.mjs` | Tabs, spaces, binds, session, crash of a page |
-| `node tests/sidebar.mjs` | Drag with the mouse |
-| `node tests/pages.mjs` | Find, zoom, downloads, questions, private pages, blocker |
-| `node tests/panels.mjs` | Notices, questions, downloads list |
-| `node tests/settings.mjs` | All parts of the settings |
-| `node tests/start.mjs` | First start and private space |
-| `node tests/shell.mjs` | Menus, window, links from other apps, About |
-| `node tests/daily.mjs` | Defects that a daily user would find: full screen, close, quit, links, many tabs |
-| `node tests/crx.mjs` | Files of the Chrome Web Store: signature, unpack, manifest. No window. |
-| `node tests/update.mjs` | The update script with a false server. No window. It leaves no test copy, so run `tools/bundle.sh` after it. |
-| `node bench/speed.mjs` | Speed and memory, about one minute. |
-| `node bench/compare.mjs` | No test: start, memory and size of Vein, Chrome and Brave, about 5 minutes. The browsers use empty profiles in a temporary folder. |
-| `node tests/site.mjs` | Website and README: files, words and address rules. No window. |
-| `node tools/showcase.mjs FOLDER` | No test: takes the pictures of the website and the README. Then make them WebP files in `site/img`. |
-
-`SHOTS=prefix` takes pictures, `LOOK=1` uses the light look. `node tests/daily.mjs "extension tabs"` runs only the checks with this text in the name.
-Only a test copy (`tools/bundle.sh` without a word after it) can run the tests. A release copy does not listen to the test driver.
+Tests, rules for changes and old bugs that must not come back: `CONTRIBUTING.md`.
 
 ## Security: accepted limits
 
@@ -76,21 +52,6 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55). These
 - After a step back to an older Chromium, cookies can be lost.
 - A private download that still runs stays in the list after the private space closes.
 - An extension with `activeTab` gets all sites. Chrome gives it one site at the moment of a click. The question before the install says that.
-
-## Bugs fixed. Do not bring them back.
-
-- **Crash at start, about 1 in 50.** Chromium changes the memory allocator while it loads. Another thread that frees memory at that moment crashes. `vein_init` must load Chromium before the first window opens.
-- **Lost letters after a shortcut.** Shortcuts and typed text use two paths. `g_hold` in `app.m` holds keys until Blood has handled the shortcut.
-- **Lost letters in fast text (text expanders).** The Blood UI takes 64 events in one turn and loses text after that. `g_keys` limits the keys in one turn.
-- **Closed pages stayed alive.** Blood calls native functions without an autorelease pool. Each `vein_*` function that uses Objective-C objects needs `POOL;`.
-- **A picture that never shows.** The Blood UI shows an uploaded picture in the next frame, and it draws no frame without an event. Call `r.invalidate` after an upload.
-- **A row takes the wheel.** In the Blood UI only the element below the mouse gets the wheel. Each `on_input` in the sidebar must end with `wheel(e)`.
-- **A test must not ask macOS for the default browser.** The driver replaces that call. A test of a release build once opened the macOS question.
-- **Rows that stay on the page.** A row in a panel with `fade_exit` also fades when it goes away. The list of the command bar has `transition: .Snap` for that.
-
-- **An extension could read the files of the Mac.** Chromium gives this right to each extension that it loads from a folder. `install()` in `ext.m` takes it away after each load.
-- **The keyboard goes to the page at each `App.sync`.** Many clicks need that. The command bar, the settings and an open extension popup keep the keyboard. See `vein_show` and `App.sync`.
-- **The settings must close through `open_settings(.None)`.** `s.set = .None` leaves the recording of a shortcut on.
 
 ## Known issues
 
