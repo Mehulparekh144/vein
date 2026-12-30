@@ -22,6 +22,12 @@ const page = {
   "/pwa2": `<link rel="manifest" href="/pwa2.webmanifest">`,
   "/pwa": `<link rel="manifest" href="/pwa.webmanifest">`,
   "/tone": `<script>start = () => { c = new AudioContext(); const o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.001; o.connect(g).connect(c.destination); o.start(); return c.resume(); }</script>`,
+  // A minute of a tone that nobody hears. "/song" is a music site with its own functions, "/talk" has none.
+  "/talk": `<script>
+    const wave = (s) => { const n = s * 8000, d = new DataView(new ArrayBuffer(44 + n * 2)), b = (at, x) => [...x].forEach((c, i) => d.setUint8(at + i, c.charCodeAt())); b(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); b(8, "WAVEfmt ");
+      d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 16000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); b(36, "data"); d.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, 40 * Math.sin(i / 3), true); return URL.createObjectURL(new Blob([d], { type: "audio/wav" })); };
+    did = []; play = (s = 60, muted) => { a = new Audio(wave(s)); a.muted = !!muted; return a.play().then(() => 1); }</script>`,
   "/form": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
 };
 /// An extension that uses most parts of Chromium that an extension can use.
@@ -704,9 +710,9 @@ const checks = {
     // The settings turn it off, on, and remove it.
     await pane();
     if (process.env.SHOTS) { await sleep(400); await app.send(`shot ${process.env.SHOTS}-plugins.png`); }
-    await app.send("click 958 237"); await until("off", () => app.state().extensions[0].off);
-    await app.send("click 958 237"); await until("on", () => !app.state().extensions[0].off);
-    await app.send("click 908 237");
+    await app.send("click 958 291"); await until("off", () => app.state().extensions[0].off);
+    await app.send("click 958 291"); await until("on", () => !app.state().extensions[0].off);
+    await app.send("click 908 291");
     await app.sheet(/Remove “Clock”\?/); await app.send("button Remove");
     await until("no plugin", () => app.state().extensions.length === 0);
     await app.quit();
@@ -753,9 +759,51 @@ const checks = {
     await app.send("key cmd+alt+down"); await until("another tab", () => now() !== +page);
     await app.send("click 120 736"); await until("its tab", () => now() === +page);
     // Off: no card, so a click in its place goes nowhere.
-    await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await app.send("click 958 237"); await until("off", () => app.state().extensions.find((e) => e.plugin).off);
+    await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await app.send("click 958 291"); await until("off", () => app.state().extensions.find((e) => e.plugin).off);
     await app.send("key escape"); await sleep(500); await app.send("click 58 791"); await sleep(300);
     assert.equal(await said("/type"), "progress 0.75");
+    await app.quit();
+  },
+
+  async "media player"() {
+    const app = await start(), PLAYER = "nhbogfccnnfibkcdjkedjfkokdempgfd", all = () => app.out.match(/^event 52 \d+ \d+ .*$/gm)?.filter((l) => l.includes(PLAYER)).map((l) => JSON.parse(l.replace(/^event 52 \d+ \d+ /, ""))) ?? [];
+    const shows = (what, f) => until(what, () => { const x = all().at(-1); return x?.face && f(x.face) && x; }), signs = (f) => f.buttons.map((b) => b.symbol).join(" "), is = (path, code) => until(code, () => app.js(path, code));
+    // A signal, a silent video and media that waits have no card.
+    const talk = await app.open("/talk");
+    await app.js("/talk", "play(2)"); await sleep(2500); await app.js("/talk", "play(60, true)"); await sleep(1500);
+    assert.deepEqual(all(), []);
+    // A page without functions of its own: the card moves 10 seconds.
+    await app.js("/talk", "a.muted = false; 1");
+    const first = await shows("the card", (f) => f.title === "T /talk" && f.detail === "127.0.0.1" && f.progress < 0.2 && f.volume === 1 && signs(f) === "gobackward.10 pause.fill goforward.10");
+    await sleep(500);
+    await app.send("click 88 791"); await is("/talk", "a.currentTime > 10");
+    await app.send("click 124 767"); await is("/talk", "a.currentTime > 29"); await app.send("click 28 791"); await is("/talk", "a.currentTime < 28");
+    await app.send("click 58 791"); await is("/talk", "a.paused"); await shows("the pause", (f) => signs(f).includes("play.fill"));
+    await app.send("click 58 791"); await is("/talk", "!a.paused"); await shows("the play", (f) => signs(f).includes("pause.fill"));
+    await app.send("click 182 791"); await is("/talk", "Math.abs(a.volume - 0.25) < 0.02"); await shows("the volume", (f) => Math.abs(f.volume - 0.25) < 0.02);
+    await app.send("click 150 791"); await is("/talk", "a.muted"); await shows("no sound", (f) => f.volume === 0); await app.send("click 150 791"); await is("/talk", "!a.muted && a.volume > 0.2");
+    // A music site: its own names, picture and functions. The newest sound is on top.
+    const song = await app.open("/talk?song"), on = (path, x) => is(path, `did.at(-1) === "${x}"`);
+    await app.js("/talk?song", `const m = navigator.mediaSession; m.metadata = new MediaMetadata({ title: "Night Drive", artist: "The Tests", artwork: [{ src: location.origin + "/art.png" }] });
+      for (const x of ["previoustrack", "nexttrack", "pause", "seekto"]) m.setActionHandler(x, (e) => did.push(x + (e.seekTime ? " " + Math.round(e.seekTime / 10) : ""))); play()`);
+    const second = await shows("the song", (f) => f.title === "Night Drive" && f.detail === "The Tests" && signs(f) === "backward.end.fill pause.fill forward.end.fill");
+    assert.ok(second.n > first.n && second.tab === +song && first.tab === +talk);
+    await until("the picture", () => all().some((x) => x.picture?.length === 27648)); await sleep(500);
+    for (const [at, x] of [["28 791", "previoustrack"], ["88 791", "nexttrack"], ["58 791", "pause"], ["124 767", "seekto 3"]]) { await app.send(`click ${at}`); await on("/talk?song", x); }
+    if (process.env.SHOTS) { await sleep(600); await app.send(`shot ${process.env.SHOTS}-player.png`); }
+    // The tab goes, so the talk comes back. The settings hide the card, and show it again.
+    await app.send("key cmd+w"); await shows("the talk", (f) => f.title === "T /talk");
+    await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await sleep(400);
+    if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-settings.png`);
+    await app.send("click 958 247"); await until("off", () => app.state().player === false); await app.send("key escape"); await sleep(500);
+    await app.send("click 58 791"); await sleep(300); assert.equal(await app.js("/talk", "a.paused"), false);
+    await app.send("menu Vein/Settings…"); await app.send("click 370 260"); await sleep(400); await app.send("click 958 247"); await until("on", () => app.state().player); await app.send("key escape"); await sleep(500);
+    await app.send("click 58 791"); await is("/talk", "a.paused");
+    // The page takes its media away: the card goes. The private space has no plugins.
+    await app.send("key cmd+w"); await until("no card", () => !all().at(-1).face);
+    const before = all().length;
+    await app.send("menu File/New Private Space"); await app.open("/talk?private"); await app.js("/talk?private", "play()"); await sleep(2500);
+    assert.equal(all().length, before);
     await app.quit();
   },
 

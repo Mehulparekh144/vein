@@ -358,7 +358,12 @@ priv fn keys(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
 priv fn plugins(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
     let soft = v.style(ui.Style { fade_enter: true })
     v.col("plugins", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: soft }) { mut v =>
-        lines(mut v, l, "A plugin is an extension of your own, in a folder. Add the folder again after you change it.", s.edit, w) { mut v =>
+        lines(mut v, l, "A plugin can show a card at the bottom of the sidebar. Your own plugin is an extension in a folder. Add the folder again after you change it.", s.edit, w) { mut v =>
+            v.row("player", ui.Box { w: .Fill, h: .Fixed { pt: 52.0 }, gap: 10.0, align: .Center, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
+                symbol(mut v, "i", "play.circle.fill", 18.0, 14.0, l.accent)
+                heading(mut v, l, "h", "Media Player", "Shows what plays, with play, skip, place and volume.")
+                toggle(mut v, l, "on", "Media Player", s.b.player, .Player)
+            }
             for ix in s.b.own_extensions() {
                 if !s.b.extensions[ix].plugin { continue }
                 let (id, name) = (s.b.extensions[ix].id.clone(), s.b.extensions[ix].name.clone())
