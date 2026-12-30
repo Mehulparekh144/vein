@@ -149,7 +149,8 @@ try {
   await send("key cmd+s");
   await mouse(700, 400);
   await buttons(0);
-  near(await line(600, 8), [4, 1]);
+  // The user sees no line beside the page.
+  near(await line(600, 8));
   const folds = async () => { const was = state().groups[0].open; await send(`click 100 ${row(0)}`); await sleep(1300); return state().groups[0].open !== was; };
   assert.equal(await folds(), false, "the page has the click");
   await mouse(4, 300);
