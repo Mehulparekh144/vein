@@ -50,3 +50,21 @@ test "the newest card of a plugin shows, from each profile" {
     s.news(0, "{\"id\":\"own\",\"n\":4,\"face\":{\"title\":\"Old\"}}")
     assert s.cards[0].face.title == "Old" && s.cards[0].home == 0 && s.cards_tall() == 64.0
 }
+
+test "a card does not cover the active tab, and the list stays where the user looks" {
+    let s = app()
+    for i in 0..20 { let _ = s.b.open("https://a.test/$i", "") }
+    s.list.tall = 820.0
+    s.follow()
+    let before = s.list.y
+    let card = "{\"id\":\"$PLAYER\",\"n\":1,\"face\":{\"title\":\"Song\"}}"
+    s.news(0, card)
+    s.follow()
+    assert s.list.y == before + s.cards_tall()
+    s.news(0, "{\"id\":\"$PLAYER\"}")
+    s.list.y = 0.0
+    s.follow()
+    s.news(0, card)
+    s.follow()
+    assert s.list.y == 0.0
+}
