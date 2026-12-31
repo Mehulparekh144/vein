@@ -1229,7 +1229,7 @@ const checks = {
       // The worker never answers for the page that must remove the extension.
       "sw.js": `${probe["sw.js"]};
         addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") ? e.respondWith(new Promise(() => {})) : e.request.url.includes("/own.html") && e.respondWith(new Response('<title>own</title><script src="own.js"></script>', { headers: { "content-type": "text/html" } })));
-        const own = () => registration.active ? chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "own.html?" + t.id })) : setTimeout(own, 20);
+        const own = () => registration.active ? chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "own.html?" + t.id, active: false })) : setTimeout(own, 20);
         own();` });
     // One loads the page one time before it is there, and again and again after that. The job must win. One closes the page at once, and the job cannot win.
     const loads = evil(`chrome.tabs.update(i, { url: "chrome://extensions/" }).catch(() => {});
