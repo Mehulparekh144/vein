@@ -147,6 +147,7 @@ A tab of Vein is not in a window of Chrome, so the functions of Chromium for tab
 | `…/history.json`, `window.json` | Visited pages, place of the window |
 | `…/Chromium/`, `Chromium/Vein-<id>` | Cookies, cache and site data of the profiles |
 | `…/Icons/`, `Extensions/<id>` | Site icons, unpacked extensions |
+| `…/lock` | The running copy of Vein holds it. A second copy removes no files |
 | `~/Applications/Vein Apps/` | Web apps |
 
 `App.touch` marks a change, and `App.save` writes the files one second later. A file that Vein cannot read becomes `<name>.bad`. Vein does not write over it.
@@ -158,7 +159,7 @@ A tab of Vein is not in a window of Chrome, so the functions of Chromium for tab
 | Command | Copy | Differences |
 |---|---|---|
 | `tools/bundle.sh` | for tests | listens to the test driver and to arguments. Does not claim web links. |
-| `tools/bundle.sh install` | for this Mac | can open web links, and knows the folder of the source for "Update Vein" |
+| `tools/bundle.sh install` | for this Mac | can open web links, and knows the folder of the source, so "Update Vein" can also get a newer Chromium |
 | `tools/bundle.sh release` | for other people | can open web links. `tools/dmg.sh` makes the disk image from it. |
 
 ## Decisions

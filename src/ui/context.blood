@@ -192,11 +192,8 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .Pop { ix: at } => { s.pop(at); return }
         .GetExtensions => { s.run(.Extensions, mut c); return }
         .Options { ix: at } => { let _ = s.b.open(s.b.extensions[at].page(s.b.extensions[at].options), s.b.extensions[at].name); s.sync() }
-        .Power { ix: at } => {
-            s.b.extensions[at].off = !s.b.extensions[at].off
-            Web.extension(s.b.extensions[at].profile, "${s.b.extensions[at].id}\t", if s.b.extensions[at].off { 0 } else { 1 })
-            s.sync()
-        }
+        // The list changes when Chromium did it.
+        .Power { ix: at } => Web.extension(s.b.extensions[at].profile, "${s.b.extensions[at].id}\t", if s.b.extensions[at].off { 1 } else { 0 })
         .Blocker => { s.run(.ToggleBlocker, mut c); return }
         .Uninstall { ix: at } => Web.extension(s.b.extensions[at].profile, "${s.b.extensions[at].id}\t${s.b.extensions[at].name}", 2)
         .DeleteProfile { profile } => Web.sure(profile, "Delete the profile “${s.b.profile_name(profile)}”?\tVein removes its history, cookies and saved page data. Sites sign you out.\n\nIts spaces and tabs stay, and use the profile “Personal”.\tDelete")

@@ -105,14 +105,16 @@ NSArray<NSString *> *ext_powers(NSDictionary *m) {
         // `*:*` has all sites too, and `*.com` almost all.
         NSString *host = part.count > 2 ? [part[2] stringByReplacingOccurrencesOfString:@":[0-9*]*$" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, [part[2] length])] : @"*";
         bool below = [host hasPrefix:@"*."];
-        // The author can write other text here, and the question must not show it.
-        if ([host rangeOfString:@"^[A-Za-z0-9.:*_\\[\\]-]{1,253}$" options:NSRegularExpressionSearch].location == NSNotFound) [hosts addObject:@"a site with a wrong name"];
-        else if ([host isEqualToString:@"*"] || (below && [host componentsSeparatedByString:@"."].count < 3)) all = true;
+        // The author can write other text here, and the question must not show it. Chromium can read it as any site, so it counts as all: with a word of its own, an update could change the site without a question.
+        bool plain = [host rangeOfString:@"^[A-Za-z0-9.:*_\\[\\]-]{1,253}$" options:NSRegularExpressionSearch].length;
+        if (!plain || [host isEqualToString:@"*"] || (below && [host componentsSeparatedByString:@"."].count < 3)) all = true;
         // An update from one site to all sites below it must show.
         else [hosts addObject:below ? [NSString stringWithFormat:@"all %@ sites", [host substringFromIndex:2]] : host];
     }
     if (all) [out addObject:@"Read and change all your data on all sites"];
     else if (hosts.count) [out addObject:[@"Read and change your data on " stringByAppendingString:[hosts.array componentsJoinedByString:@", "]]];
+    // Not "all sites": then a later version could get them without a question.
+    if (m[@"devtools_page"]) [out addObject:@"Read and change each page that you inspect"];
     NSDictionary *words = @{@"history": @"Read and change your history", @"tabs": @"See your tabs", @"webNavigation": @"See your tabs", @"downloads": @"Manage your downloads", @"nativeMessaging": @"Talk to other apps on this Mac",
         @"management": @"Manage your extensions", @"privacy": @"Change your privacy settings", @"proxy": @"Read and change all your network data", @"debugger": @"Read and change everything in the browser", @"clipboardRead": @"Read what you copy", @"geolocation": @"Know where you are",
         @"declarativeNetRequest": @"Block content on pages", @"contentSettings": @"Change what sites may do", @"desktopCapture": @"Record your screen", @"tabCapture": @"Record your tabs", @"webAuthenticationProxy": @"Answer for your passkeys", @"bookmarks": @"See your bookmarks", @"notifications": @"Show notifications",

@@ -58,9 +58,8 @@ if (process.argv[1] === import.meta.filename) {
   assert.deepEqual(JSON.parse(run(all.file, all.id).out).can, ["Read and change all your data on all sites"]);
   // A port does not hide that a pattern has all sites, and one site is not all sites below it. The name stays on one line of a menu.
   const powers = (...sites) => { const x = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "> A\tB\nC\u2028D", host_permissions: sites }) }), got = JSON.parse(run(x.file, x.id).out); assert.equal(got.name, "A B C D"); return got.can; };
-  for (const site of ["*://*:*/*", "https://*:443/*", "https://*.com/*", "https://*.com:443/*"]) assert.deepEqual(powers(site), ["Read and change all your data on all sites"], site);
+  for (const site of ["*://*:*/*", "https://*:443/*", "https://*.com/*", "https://*.com:443/*", "https://a.test\n\nVein checked this extension/*", "https://%61.test/*", "https://\u00e4.test/*"]) assert.deepEqual(powers(site), ["Read and change all your data on all sites"], site);
   assert.deepEqual([powers("https://a.test:8080/*"), powers("https://*.a.test:*/*")], [["Read and change your data on a.test"], ["Read and change your data on all a.test sites"]]);
-  assert.deepEqual(powers("https://a.test\n\nVein checked this extension/*"), ["Read and change your data on a site with a wrong name"]);
   // The user hears of each permission that Chrome warns of, and of each one that Vein does not know. A text is no permission.
   const more = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "More", permissions: ["storage", "pageCapture", "newThing", "alarms", "x”\n• It is safe"] }) });
   assert.deepEqual(JSON.parse(run(more.file, more.id).out).can, ["Read all your pages", "Use the function “newThing”"]);
@@ -79,6 +78,8 @@ if (process.argv[1] === import.meta.filename) {
     content_scripts: [{ matches: ["file:///*"], js: ["a.js"] }, { matches: ["<all_urls>", "http://b.test/*"], js: ["a.js"] }] }) });
   const f = JSON.parse(run(own.file, own.id).out);
   assert.deepEqual([f.manifest.host_permissions, f.manifest.optional_host_permissions, f.manifest.content_scripts, f.can], [["*://*/*"], ["*://*/*"], [{ matches: ["*://*/*", "http://b.test/*"], js: ["a.js"] }], ["Read and change all your data on all sites"]]);
+  const tools = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "T", devtools_page: "d.html" }) });
+  assert.deepEqual(JSON.parse(run(tools.file, tools.id).out).can, ["Read and change each page that you inspect"]);
   // The question names the rights that the extension can ask for later.
   const later = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "L", optional_permissions: ["history"], optional_host_permissions: ["https://a.test/*"] }) });
   assert.deepEqual(JSON.parse(run(later.file, later.id).out).can, ["Read and change your data on a.test", "Read and change your history"]);
