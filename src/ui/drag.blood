@@ -104,9 +104,10 @@ pub fn held(s: App, l: Look, mut v: ui.View<Msg>) {
         .Tab { id } => { let t = s.b.tab_ix(id) ?? return; (s.b.tabs[t].title.clone(), s.b.tabs[t].url.clone(), l.ink(DIM)) }
         .Group { id } => { let g = s.b.group_ix(id) ?? return; (s.b.groups[g].name.clone(), "", s.group_ink(l, id)) }
     }
-    let clear = v.style(ui.Style { overlay: d.beside is .Some(_), blocks_input: false })
+    // Above the sound bars, which are a view of macOS.
+    let clear = v.style(ui.Style { overlay: true, blocks_input: false })
     v.col("held", ui.Box { w: .Fill, h: .Fill, style: clear, pad: ui.Insets { left: std.num.max(x + inset, 0.0), top: std.num.max(y, 0.0), right: 0.0, bottom: 0.0 } }) { mut v =>
-        let st = v.style(ui.Style { overlay: d.beside is .Some(_), blocks_input: false, bg: .Some(l.float()), radius: mix(9.0, 12.0, tile), squircle: true, clip_children: true, scale: 1.0 + 0.025 * lift, shadow_blur: 5.0 + 17.0 * lift, shadow_dy: 1.0 + 7.0 * lift, shadow_alpha: 0.12 + 0.16 * lift })
+        let st = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(l.float()), radius: mix(9.0, 12.0, tile), squircle: true, clip_children: true, scale: 1.0 + 0.025 * lift, shadow_blur: 5.0 + 17.0 * lift, shadow_dy: 1.0 + 7.0 * lift, shadow_alpha: 0.12 + 0.16 * lift })
         v.row("row", ui.Box { w: .Fixed { pt: mix(IN - inset, PIN_W, tile) }, h: .Fixed { pt: mix(ROW, PIN_H, tile) }, gap: 9.0, align: .Center, style: st, pad: ui.Insets { left: mix(8.0, (PIN_W - 20.0) / 2.0, tile), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
             if url.is_empty() { symbol(mut v, "i", "circle", 16.0, 11.0, ink) } else { site_icon(s, l, mut v, url, false, icon, 1.0) }
             if tile > 0.5 { return }

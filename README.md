@@ -36,7 +36,7 @@ cd vein
 tools/update.sh
 ```
 
-`tools/update.sh` downloads Chromium, builds Vein, tests it and puts it in `/Applications`. Run it again when the sidebar tells you that a newer Chromium is ready.
+`tools/update.sh` downloads Chromium, builds Vein, tests it and puts it in `/Applications`. Run it again when the sidebar tells you that a newer Chromium is ready. Only a Vein that you built looks for that. When you install a new version from the sidebar, you get the one from GitHub, which does not look for it.
 
 </details>
 
@@ -54,6 +54,7 @@ tools/update.sh
 | **Command bar** | Tabs, history, addresses, searches, actions and your own words. |
 | **Sleeping tabs** | A tab without use for 4 hours goes to sleep. A click loads it again. |
 | **Split view** | Two pages side by side. Drag a tab to a half of the page. |
+| **Updates** | Vein gets a new version by itself. One click on the line in the sidebar installs it, and your tabs stay. |
 | **Sound** | Small bars show which tab plays. One click mutes it. |
 | **Media Player** | A card in the sidebar for the media that plays, with play, skip, place and volume. |
 | **Web apps** | "Install as App…" gives a site its own icon and window. |
@@ -130,7 +131,6 @@ pub fn Browser.by_use(b: Browser, recent: [u64]) -> Vec<u64> {
 - Netflix and other sites with protected video.
 - Video that exists only as H.264, and AAC sound. YouTube plays.
 - Saved passwords, passkeys, and sync between two Macs.
-- Update itself. The sidebar tells you when a newer Chromium is ready. Then download Vein again, or run `tools/update.sh`.
 
 ## Contribute
 

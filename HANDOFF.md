@@ -6,7 +6,7 @@ Last updated: 2026-12-30
 
 Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `tools/cef.pin`). All work is in the public GitHub repository `Mehulparekh144/vein` (MIT license), branch `main`, as small PRs with before and after pictures.
 
-- **Sidebar:** vertical tabs, groups, pinned icons, spaces with name, icon and own colors (Settings → Colors: wheel, transparency, grain), drag, right-click menus.
+- **Sidebar:** vertical tabs, groups, pinned tabs as tiles (three in a row), spaces with name, icon and own colors (Settings → Colors: wheel, transparency, grain), drag, right-click menus.
 - **Command bar (`⌘T`):** tabs, history, addresses, searches, quick words (`gh xyz`), commands.
 - **Pages:** find, zoom, downloads, questions for camera and other rights, HTTP sign-in, error pages, full screen, picture in picture.
 - **Private space**, ad and tracker blocker with a counter, settings, start screen.
@@ -20,11 +20,11 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Local development:** `native/pages/local.m` finds the servers of the user, waits for one that does not run, and accepts the certificates of this Mac.
 - **Web apps:** "Install as App…" (File menu, tab menu, command bar) writes a small app to `~/Applications/Vein Apps`. `native/mac/install.m` makes it, `native/mac/webapp.m` opens it.
 - **Google Chrome:** import of bookmarks and history, export of the tabs as a bookmarks file.
-- **Clear Browsing Data**, and a notice in the sidebar when a newer Chromium is ready.
+- **Clear Browsing Data**, and updates: `native/mac/update.m` looks for a release each day (one minute after the start), checks the SHA-256 that GitHub gives, the signature and the version, and shows a line. A click changes the app and starts it again. The files wait in `~/Library/Application Support/Vein/Update`.
 - **Reports:** Help → Report a Problem…, and one question after a crash. `native/mac/report.m` sends to the server in `reports/`, and that makes a public issue. See `docs/REPORTS.md`.
 - **Mac:** icon, menus, links from other apps, disk image.
 
-`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. They say "Make it yours" and make no claims: no numbers and no other browsers, see "Position" in `docs/PRODUCT.md`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. The newest version on the GitHub releases page is 1.1.2: passkeys of a phone, reports from Vein, and games that hold the mouse. 1.1.1 has the new logo. 1.1.0 is the first one with the smaller app, the cache limit and the sleeping tabs.
+`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. They say "Make it yours" and make no claims: no numbers and no other browsers, see "Position" in `docs/PRODUCT.md`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. The newest version on the GitHub releases page is 1.1.3: it is the first one that updates itself, and pinned tabs are tiles. 1.1.2 has passkeys of a phone, reports from Vein, and games that hold the mouse. 1.1.1 has the new logo. 1.1.0 is the first one with the smaller app, the cache limit and the sleeping tabs.
 
 ## How to run
 
@@ -42,11 +42,11 @@ tools/update.sh beta        # the same, and it takes a beta too
 
 Quit a running Vein before a build in the same folder.
 
-Tests, rules for changes and old bugs that must not come back: `CONTRIBUTING.md`. What protects the GitHub repository: `docs/GUARDRAILS.md`. Nobody can push to `main`, only a pull request with the green check `all` gets in.
+Tests, rules for changes and old bugs that must not come back: `CONTRIBUTING.md`. A risky change needs a review before the merge, see "Pull requests" there. What protects the GitHub repository: `docs/GUARDRAILS.md`. Nobody can push to `main`, only a pull request with the green check `all` gets in.
 
 ## Security: accepted limits
 
-A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a second audit before 1.1.0 (`[sec 1/4]` to `[sec 4/4]`), and a third one of all changes before 1.1.2. These points stay open on purpose:
+A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a second audit before 1.1.0 (`[sec 1/4]` to `[sec 4/4]`), and one of all changes before 1.1.2 and before 1.1.3. These points stay open on purpose:
 
 - A program of the same user can change `/Applications/Vein.app`. Only a signature of an Apple developer stops that.
 - CEF does not sign its builds. The hash comes from the same server as the build. After the first check, the build trusts `vendor/cef`.
@@ -62,6 +62,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 
 ## Known issues
 
+- **Extensions:** when an extension stops the job of its removal, it still runs until the restart. Then Vein deletes its files, and it goes from all profiles, because they share the files. When it stops Turn Off, it stays on, and Vein says so. When it is in more than one profile, and the user quits before the end of its removal, it stays in the list, and the user must remove it again. After a crash in the first seconds after such a removal or after Turn Off, it can run in that profile again, and the list does not show that. When the user adds the same extension again in another profile, it also starts in the first one, and the list does not show it there.
 - **Reports:** a report has no address for an answer. Everybody can send to the server, and only its limits stop a flood: 5 in a minute. Delete the server to stop all. The same crash from many people makes many issues.
 - `docs/AUDIT.md` lists the open defects. The first ones to fix: 10 (a page that breaks off), 11 (delete a space without a question).
 - With the find bar open, the page gets the keyboard when an extension closes a tab.
@@ -87,19 +88,22 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 - F keys, keypad Enter and `+` cannot be recorded as shortcuts. The text file can have them.
 - The first start after a build takes about 2 s. Later starts take about 0.25 s.
 - The app has an ad hoc signature and is not notarized. Another Mac blocks the first start until the user allows it. After each update, macOS asks one time for Keychain access, because the signature is new. "Always Allow" ends it until the next update. An "Apple Development" certificate should end it (not tested, this Mac has none): sign in to Xcode with an Apple Account (free), make the certificate there, and `tools/bundle.sh` uses it for the installed copy.
-- Chromium needs a new CEF version often, for security. Vein shows when there is one. `tools/update.sh` does all steps. Stable builds of CEF have only even numbers, so they can be weeks behind Chrome.
+- Vein 1.1.2 and older do not have the update inside Vein. Their users download the next version one time by hand.
+- A new version waits in `Update/Vein`. A download works in `Update/New` and comes to its place with two renames, because the user can click at each moment. `Update/tried` holds a version that did not work: the user gets this one from the website, and Vein does not load it again each day. The next version gets a new try.
+- The update trusts GitHub: the hash and the file come from the same account. A signature with a name would be a second proof. It needs the Apple Developer account.
+- Chromium needs a new CEF version often, for security. Only a copy that `tools/bundle.sh install` made shows when there is one, so look at it before each release. `tools/update.sh` does all steps. Stable builds of CEF have only even numbers, so they can be weeks behind Chrome.
 - Blood is pre-alpha. Its version is pinned to 0.0.25 in `package.blood`.
 
 Not tested, because it needs a person at the Mac: motion on a real screen, sign-in with a Google account, calls with a real camera, non-US keyboards, the macOS question for the default browser, the window of the disk image in Finder, a game that holds the real mouse.
 
 ## Next steps
 
-0. The security audit before 1.1.2 is done: 0 critical, 0 high, and 5 medium findings, all about an extension that wants to harm the user. Pull request 132 fixes them. 41 low findings are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-3/FINAL-REPORT.md`. The next audit reads what changed: give it `run-3/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
+0. The security audit before 1.1.3 is done: 0 critical, 0 high, 4 medium and 61 low findings. Pull request 139 fixes two of the 4 medium ones, `[evict 1/1]` fixes the third, and the others are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-4/FINAL-REPORT.md`. The next audit reads what changed: give it `run-4/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
 1. Less work for the processor: change 4 in `docs/PERFORMANCE.md` (a slower main loop at rest, frozen pages).
 2. Use the app for a day. Write down what is missing.
 3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
 4. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
 5. Extensions: install the ones that you use, and write down what does not work. The badge and the lines in the page menu are the next parts.
-6. For other people: an Apple Developer signature, notarization and an update method. The download button opens the newest GitHub release. The website is online at `https://getvein.pages.dev/`. It is the project `getvein` of Cloudflare Pages. After a change of `site/`, run `npx wrangler pages deploy site --project-name getvein --branch main`. Cloudflare Web Analytics counts the visits (dash.cloudflare.com → Web Analytics). Vein and other browsers with a blocker are not in its numbers. For an address of your own: add it to the project at Cloudflare, change it in `site/index.html`, `site/sitemap.xml` and `README.md`, and change the host in Web Analytics. `tests/site.mjs` finds a place in `site/` that you forget.
-7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name. Test the file first: after the release, GitHub lets nobody replace it or move its tag. When the sidebar changed, take new pictures with `tools/showcase.mjs`. Before it: run the incremental security audit, set the version in `package.blood`, and put the size of the download in `README.md` and `site/index.html`.
+6. For other people: an Apple Developer signature and notarization. The download button opens the newest GitHub release. The website is online at `https://getvein.pages.dev/`. It is the project `getvein` of Cloudflare Pages. After a change of `site/`, run `npx wrangler pages deploy site --project-name getvein --branch main`. Cloudflare Web Analytics counts the visits (dash.cloudflare.com → Web Analytics). Vein and other browsers with a blocker are not in its numbers. For an address of your own: add it to the project at Cloudflare, change it in `site/index.html`, `site/sitemap.xml` and `README.md`, and change the host in Web Analytics. `tests/site.mjs` finds a place in `site/` that you forget.
+7. A new release: `tools/dmg.sh`, then `gh release create vX.Y.Z build/Vein.dmg`. Keep the file name. Test the file first: after the release, GitHub lets nobody replace it or move its tag. When the sidebar changed, take new pictures with `tools/showcase.mjs`. Before it: run `tools/update.sh` for a newer Chromium, run the incremental security audit, set the version in `package.blood`, and put the size of the download in `README.md` and `site/index.html`.
 8. Make `start`, `settings`, `panels`, `sidebar`, `shell` and `pages` work on the Macs of GitHub, and add them to `.github/workflows/check.yml`. They failed there on 2026-12-30. Causes seen: a screen with fewer pixels, a slower Mac.
