@@ -3,7 +3,7 @@
 #import "vein.h"
 #include <sqlite3.h>
 
-static NSString *chrome_dir(void) { return [g_root stringByAppendingPathComponent:@"../../Google/Chrome"].stringByStandardizingPath; }
+static NSString *chrome_dir(void) { return [g_library stringByAppendingPathComponent:@"../Google/Chrome"].stringByStandardizingPath; }
 
 static id json_at(NSString *path) {
     NSData *d = [NSData dataWithContentsOfFile:path];

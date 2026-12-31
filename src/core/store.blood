@@ -71,11 +71,11 @@ priv fn remove(path: str) -> bool needs { std.sys.Fs, std.sys.Stdio } {
     try { if std.sys.Fs.exists(path)? { std.sys.Fs.remove_tree(path)? }; true } catch { std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("vein: $path is still there: ${kind.message()}"); false } }
 }
 
+priv fn files(dir: str) -> Vec<str> needs { std.sys.Fs } { [f.name.clone() for f in try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] }] }
+
 /// Removes the files of the extensions that are not in the list, while Chromium does not run. Without this at the start, a crash brings an extension back: Chromium writes some seconds later that it is off.
 pub fn App.sweep_extensions(s: App, data: str) needs { std.sys.Fs, std.sys.Stdio } {
-    for f in try { std.sys.Fs.list("$data/Extensions")? } catch { std.sys.IoError { .. } => [] } {
-        if !s.b.extensions.any({ e => e.id == f.name }) { let _ = remove("$data/Extensions/${f.name}") }
-    }
+    for f in files("$data/Extensions") { if !s.b.extensions.any({ e => e.id == f }) { let _ = remove("$data/Extensions/$f") } }
 }
 
 /// Removes the files of the extensions and the profiles that the user deleted. Chromium does not run any more.
@@ -94,6 +94,8 @@ pub fn App.wipe(mut s: App, data: str, cache: str) needs { std.sys.Fs, std.sys.S
     s.b.extensions = []
     s.dirty = true
     s.save()
+    // `Chromium` can be a link to another disk. Only the link would go then, and the folder there can hold more than the files of Vein. So the profiles go first.
+    for f in files("$data/Chromium") { if f == "Default" || f.starts_with("Vein-") && (std.num.parse_u64(f[5..f.len()]) ?? 0) > 1 { let _ = remove("$data/Chromium/$f") } }
     for p in ["$data/Chromium", "$data/Icons", "$data/Extensions", s.import_file(), "${s.paths.history}.bad", cache.clone()] { let _ = remove(p) }
 }
 

@@ -3,8 +3,8 @@
 #import "update.h"
 #import <CommonCrypto/CommonDigest.h>
 
-/// The release that waits in `part(@"Vein")`, the newer Chromium, and the folder of Vein in the Library. `g_root` can lead to another disk, where a folder `Update` is not ours.
-static NSString *g_next, *g_chromium, *g_library;
+/// The release that waits in `part(@"Vein")`, and the newer Chromium.
+static NSString *g_next, *g_chromium;
 static bool g_looks;
 
 static NSString *part(NSString *name) { return [[g_library stringByAppendingPathComponent:@"Update"] stringByAppendingPathComponent:name]; }
@@ -137,8 +137,7 @@ static void look_chromium(void) {
 }
 
 /// Looks a minute after the start and then each day. The requests have no cookies and no name of the user.
-void watch_updates(NSString *library) {
-    g_library = library.stringByResolvingSymlinksInPath; // The disk of a link is not the disk of its folder.
+void watch_updates(void) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         clear();
         [NSFileManager.defaultManager removeItemAtPath:part(@"Old") error:nil]; // Vein runs from its place, so nobody needs the one before.

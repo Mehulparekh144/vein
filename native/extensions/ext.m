@@ -8,7 +8,7 @@
 extern __typeof__(&cef_browser_view_create) p_view;
 extern __typeof__(&cef_window_create_top_level) p_window;
 
-static NSString *ext_dir(NSString *ident) { return [[g_root stringByDeletingLastPathComponent] stringByAppendingPathComponent:[@"Extensions" stringByAppendingPathComponent:ident]]; }
+static NSString *ext_dir(NSString *ident) { return [g_library stringByAppendingPathComponent:[@"Extensions" stringByAppendingPathComponent:ident]]; }
 
 NSImage *ext_icon(NSString *ident) {
     NSData *px = [NSData dataWithContentsOfFile:[ext_dir(ident) stringByAppendingPathComponent:@"vein.rgba"]];
@@ -34,6 +34,7 @@ static NSMutableArray<Job *> *g_jobs;
 static cef_browser_t *g_manager;
 static cef_browser_view_t *g_view;
 static bool g_ended, g_opened; // the page of the job is there
+static NSString *const EARLY = @"The profile is not ready";
 static void next_job(void), close_window(void);
 
 /// Only the page of the job counts. An extension can open more pages from it.
@@ -156,7 +157,7 @@ static void next_job(void) {
     cef_string_t url = cstr(u);
     cef_browser_settings_t bs = {.size = sizeof bs};
     cef_request_context_t *context;
-    if (!context_of(g_jobs[0].home, &context)) { Job *j = g_jobs[0]; [g_jobs removeObjectAtIndex:0]; finish(j, @"The profile is not ready"); next_job(); return; }
+    if (!context_of(g_jobs[0].home, &context)) { Job *j = g_jobs[0]; [g_jobs removeObjectAtIndex:0]; finish(j, EARLY); next_job(); return; }
     if (context) ADD(&context->base);
     g_opened = false;
     g_view = p_view(&g_client, &url, &bs, NULL, context, &g_page_rules);
@@ -291,15 +292,25 @@ static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident, N
                     "await d.updateExtensionConfiguration({extensionId: '%@', fileAccess: false}); return ''; })()", ident];
                 NSString *options = part(m, @"options_ui", @"page");
                 if (!options.length) options = part(@{@"": m}, @"", @"options_page");
-                // Chromium can load the extension also when the answer comes too late. Then this takes the right to read files away, or turns the extension off.
-                NSString *safe = [NSString stringWithFormat:@"chrome.developerPrivate.updateExtensionConfiguration({extensionId: '%@', fileAccess: false})"
-                    ".catch(() => chrome.management.setEnabled('%@', false)).then(() => '', () => '')", ident, ident];
-                for (NSString *home in to) manage(home.longLongValue, nil, js, ext_dir(ident), ^(NSString *bad) {
-                    if (bad.length) manage(home.longLongValue, nil, safe, nil, ^(NSString *end) {});
-                    // The new files are in place, also when this profile did not start yet.
-                    if (!bad.length || was) push(EV_EXT, home.longLongValue, was ? 3 : 1, [@[ident, name, part(m, @"action", @"default_popup"), options, from ? @"1" : @""] componentsJoinedByString:@"\t"]);
-                    if (home == to.lastObject) tell(bad.length ? @"install_error" : @"", bad.length ? bad : nil);
-                });
+                // Chromium can load the extension also when the answer comes too late, or not at all. Then this takes the right to read files away. "" = it is there without this right, "none" = it is not there.
+                // shortcut: it looks one time. An extension that needs even longer to load has no row until its next install, and the next start of Vein removes its files.
+                NSString *safe = [NSString stringWithFormat:@"chrome.management.get('%@').then(() => chrome.developerPrivate.updateExtensionConfiguration({extensionId: '%@', fileAccess: false})"
+                    ".then(() => '', () => chrome.management.setEnabled('%@', false).then(() => 'off')), () => 'none')", ident, ident, ident];
+                for (NSString *home in to) {
+                    void (^end)(NSString *) = ^(NSString *bad) {
+                        // The new files are in place, also when this profile did not start yet.
+                        if (!bad.length || was) push(EV_EXT, home.longLongValue, was ? 3 : 1, [@[ident, name, part(m, @"action", @"default_popup"), options, from ? @"1" : @""] componentsJoinedByString:@"\t"]);
+                        if (home == to.lastObject) tell(bad.length ? @"install_error" : @"", bad.length ? bad : nil);
+                    };
+                    manage(home.longLongValue, nil, js, ext_dir(ident), ^(NSString *bad) {
+                        if (!bad.length) { end(nil); return; }
+                        manage(home.longLongValue, nil, safe, nil, ^(NSString *no) {
+                            // It can run now, and it can read files. Without a row in the list, the next start of Vein removes its files.
+                            bool unknown = !was && ![@[@"", @"none", EARLY] containsObject:no];
+                            end(!no.length ? nil : unknown ? [NSString stringWithFormat:@"“%@” can still run. Restart Vein, and it is gone.", name] : bad);
+                        });
+                    });
+                }
             };
             if (was && !can.count) go(NSAlertFirstButtonReturn); else [a beginSheetModalForWindow:g_host.window completionHandler:go];
         });

@@ -15,7 +15,7 @@ static bool is_mine(NSString *path) {
 
 /// The newest crash after `since`. macOS writes one file for each: a line about the file, then the crash as JSON. `pages` = the process of a page counts too.
 static NSDictionary *crash_after(NSDate *since, bool pages) {
-    NSString *library = g_root.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+    NSString *library = g_library.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
     NSURL *dir = [NSURL fileURLWithPath:[library stringByAppendingPathComponent:@"Logs/DiagnosticReports"]];
     NSDictionary *found;
     for (NSURL *f in [NSFileManager.defaultManager contentsOfDirectoryAtURL:dir includingPropertiesForKeys:@[NSURLCreationDateKey] options:0 error:nil]) {
@@ -146,7 +146,7 @@ void vein_report(void) { POOL; report(crash_after([NSDate dateWithTimeIntervalSi
 void report_crash(void) {
     // macOS needs some seconds for its file, and the window comes first.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        NSString *mark = [g_root.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"last-start"];
+        NSString *mark = [g_library stringByAppendingPathComponent:@"last-start"];
         NSDate *last = [NSFileManager.defaultManager attributesOfItemAtPath:mark error:nil].fileModificationDate;
         NSDictionary *crash = last ? crash_after(last, false) : nil;
         [NSData.data writeToFile:mark atomically:YES];
