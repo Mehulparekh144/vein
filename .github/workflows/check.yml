@@ -39,6 +39,8 @@ jobs:
       - run: node tests/crx.mjs
       # The other tests with a window do not work on this machine yet: its screen has fewer pixels, and it is slower.
       - run: node tests/e2e.mjs
+      - run: node tests/features.mjs
+        timeout-minutes: 15
       - run: node tests/release.mjs
 
   # One name for the rule. It is red when a job above fails, stops or does not run.
