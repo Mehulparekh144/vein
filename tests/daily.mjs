@@ -28,6 +28,7 @@ const page = {
       d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 16000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); b(36, "data"); d.setUint32(40, n * 2, true);
       for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, 40 * Math.sin(i / 3), true); return URL.createObjectURL(new Blob([d], { type: "audio/wav" })); };
     did = []; play = (s = 60, muted) => { a = new Audio(wave(s)); a.muted = !!muted; return a.play().then(() => 1); }</script>`,
+  "/sign-in": `<form><input id="user"><input id="word" type="password"></form><script>heard = 0; oninput = () => heard++</script>`,
   "/form": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
 };
 /// An extension that uses most parts of Chromium that an extension can use.
@@ -44,6 +45,16 @@ const probe = {
   })`,
   "page.js": `chrome.runtime.sendMessage("heard").then((x) => (document.documentElement.dataset.probe = x))`,
   "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><p>Popup of Probe`, "options.html": "<title>options</title>", "icon.png": readFileSync(new URL("../site/img/icon.png", import.meta.url)),
+};
+/// It fills a sign-in form as the known password managers do: from its popup, with a shortcut, and only in the tab on the screen.
+const keeper = {
+  "manifest.json": JSON.stringify({ manifest_version: 3, name: "Keeper", version: "1", permissions: ["tabs"], optional_permissions: ["privacy"], host_permissions: ["http://*/*"], action: { default_popup: "popup.html" }, icons: { 128: "icon.png" }, background: { service_worker: "sw.js" },
+    content_scripts: [{ matches: ["http://*/*"], js: ["page.js"], all_frames: true }], commands: { _execute_action: { suggested_key: { default: "Ctrl+Shift+Y" } }, fill: { suggested_key: { default: "Ctrl+Shift+L" }, description: "Fill" }, all: { suggested_key: { default: "Ctrl+A" }, description: "A key of the menu bar" } } }),
+  "sw.js": `importScripts("fill.js"); chrome.commands.onCommand.addListener((name, tab) => fill(name + " " + new URL(tab.url).pathname));`,
+  "fill.js": `const fill = async (name) => { const [t] = await chrome.tabs.query({ active: true, currentWindow: true }); return chrome.tabs.sendMessage(t.id, { name, word: "test word" }); };`,
+  "page.js": `chrome.runtime.onMessage.addListener((m, from, reply) => { for (const [id, x] of [["user", m.name], ["word", m.word]]) { const i = document.getElementById(id); i.value = x; i.dispatchEvent(new Event("input", { bubbles: true })); } reply("filled"); });`,
+  "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><button id="b">Fill ann</button><script src="fill.js"></script><script src="popup.js"></script>`,
+  "popup.js": `b.onclick = () => fill("ann").then(close)`, "icon.png": probe["icon.png"],
 };
 const shop = {}, arts = new Set();
 let hits = 0;
@@ -1018,6 +1029,43 @@ const checks = {
     await next.open("/type"); await sleep(800);
     assert.equal(await next.js("/type", "document.documentElement.dataset.probe"), undefined);
     await next.quit();
+  },
+
+  async "password manager"() {
+    const app = await start(), good = crx(keeper), small = `chrome-extension://${good.id}/popup.html`, form = () => app.js("/sign-in", "[user.value, word.value, heard].join('|')");
+    shop[good.id] = good.file;
+    await app.open("/store/item");
+    await app.js("/store/item", `add("${good.id}"); 1`);
+    await app.sheet(/Add “Keeper”/);
+    await app.send("button Add Extension");
+    await until("the extension", () => app.state().extensions[0]);
+    await app.open("/sign-in"); await sleep(400);
+    if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-before.png`);
+    const shows = async () => (await app.paths()).includes(small) && /glass 1/.test(await app.send("views")), fills = async (what) => until(`filled: ${what}`, async () => (await form()) === what).catch(async (e) => { throw new Error(`${e.message}, not ${await form()}`); });
+    // The popup, from its button and with its shortcut.
+    await app.send("choose Keeper"); await app.send(MENU); await until("the popup", shows);
+    // It can ask for more permissions, and it always gets an answer.
+    assert.equal(await app.js(small, `Promise.all(["privacy", "tabs"].map((x) => chrome.permissions.request({ permissions: [x] }))).then(String)`), "false,true");
+    await app.js(small, "b.click(), 1"); await fills("ann|test word|2");
+    await until("no popup", async () => !(await shows()));
+    await sleep(700);
+    await app.send("key cmd+shift+y"); await until("the popup with the shortcut", shows);
+    if (process.env.SHOTS) { await sleep(400); await app.send(`shot ${process.env.SHOTS}-popup.png`); }
+    await app.send("key escape"); await until("no popup", async () => !(await shows()));
+    // The shortcut fills the form. The keys of the menu bar stay.
+    await app.send("key cmd+shift+l"); await fills("fill /sign-in|test word|4");
+    await app.send("key cmd+a"); await sleep(500);
+    assert.match(await form(), /^fill \/sign-in\|test word\|4$/);
+    // In a private space and when it is off, it hears no shortcut.
+    await app.send("menu File/New Private Space"); await app.open("/sign-in?private"); await sleep(400);
+    await app.send("key cmd+shift+l"); await sleep(500);
+    assert.equal(await form(), "fill /sign-in|test word|4");
+    await app.send("menu Spaces/Next Space"); await sleep(300);
+    // The menu button moves with the space.
+    await until("off", async () => { await app.send("choose Manage/Keeper/Turn Off"); await app.send(MENU); await sleep(300); return app.state().extensions[0].off; });
+    await app.send("key cmd+shift+l"); await sleep(500);
+    assert.equal(await form(), "fill /sign-in|test word|4");
+    await app.quit();
   },
 
   async "extension tabs"() {

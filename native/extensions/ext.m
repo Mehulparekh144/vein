@@ -225,6 +225,8 @@ static NSData *icon(NSString *dir, NSDictionary *m) {
     return [path hasPrefix:[dir.stringByStandardizingPath stringByAppendingString:@"/"]] ? [NSData dataWithContentsOfFile:path] : nil;
 }
 
+static NSArray<NSString *> *g_on;                    // the extensions that work in the space on the screen
+static NSDictionary<NSString *, NSString *> *g_keys; // "id\tcommand" by shortcut. nil = read the manifests again
 static NSMutableArray<void (^)(void)> *g_wishes; // one after the other
 static NSMutableSet<NSString *> *g_stopped;         // "id profile" that the user turned off or removed since the start
 static NSMutableSet<NSString *> *g_leaving;         // "id profile" that the user removed. A second removal would turn it on again.
@@ -279,6 +281,7 @@ static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident, N
                 for (NSString *h in to) { [g_stopped removeObject:key_of(ident, h)]; [g_leaving removeObject:key_of(ident, h)]; }
                 [fm removeItemAtPath:ext_dir(ident) error:nil];
                 [fm moveItemAtPath:dir toPath:ext_dir(ident) error:nil];
+                g_keys = nil;
                 tabs_file(ext_dir(ident));
                 save_icon([NSBitmapImageRep imageRepWithData:icon(ext_dir(ident), m) ?: NSData.data].CGImage, [ext_dir(ident) stringByAppendingPathComponent:@"vein.rgba"]);
                 // Chromium keeps an extension from a folder only in its developer mode.
@@ -326,6 +329,28 @@ void vein_plugin(uint64_t home) {
     p.message = @"Choose the folder of the plugin. It has a file with the name manifest.json.";
     p.prompt = @"Choose";
     [p beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) { if (r == NSModalResponseOK) add(p.URL.path); }];
+}
+
+/// Tells which extensions can take a shortcut now: one id in each line.
+void vein_on(const uint8_t *p, size_t n) {
+    POOL;
+    NSArray *on = [utf8(p, n) componentsSeparatedByString:@"\n"];
+    if (![on isEqual:g_on]) { g_on = on; g_keys = nil; }
+}
+
+/// "id\tcommand" of the extension that has this shortcut, or nil. The shortcuts of the menu bar come first, so no extension can take Copy or Quit.
+// shortcut: the user cannot change these keys, add them to the settings when two extensions want the same one.
+NSString *ext_command(NSString *chord) {
+    if (!g_keys) {
+        NSMutableDictionary *all = [NSMutableDictionary new];
+        for (NSString *ident in g_on) {
+            NSData *d = ident.length ? [NSData dataWithContentsOfFile:[ext_dir(ident) stringByAppendingPathComponent:@"manifest.json"]] : nil;
+            NSDictionary *keys = d ? ext_keys([NSJSONSerialization JSONObjectWithData:d options:0 error:nil]) : nil;
+            for (NSString *k in keys) all[k] = all[k] ?: [NSString stringWithFormat:@"%@\t%@", ident, keys[k]];
+        }
+        g_keys = all;
+    }
+    return menu_has(chord) ? nil : g_keys[chord];
 }
 
 /// 0 = turns the extension off, 1 = on, 2 = asks to remove it. `p` = "id\tname".

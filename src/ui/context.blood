@@ -189,12 +189,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .DeleteSpace { space } => s.delete_space(space)
         .Profile { space, profile } => s.use_profile(space, profile)
         .NewProfile { space } => s.ask(.Profile { space }, "", mut c)
-        .Pop { ix: at } => {
-            if !s.b.own_extensions().contains(at) { return }
-            if s.b.extensions[at].popup.is_empty() { Web.clicked(s.b.extensions[at].profile, s.b.extensions[at].id); return }
-            Web.popup(s.b.extensions[at].page(s.b.extensions[at].popup), s.b.home(s.b.space), 8.0, BELOW, s.bits & 1)
-            return
-        }
+        .Pop { ix: at } => { s.pop(at); return }
         .GetExtensions => { s.run(.Extensions, mut c); return }
         .Options { ix: at } => { let _ = s.b.open(s.b.extensions[at].page(s.b.extensions[at].options), s.b.extensions[at].name); s.sync() }
         // The list changes when Chromium did it.
@@ -204,6 +199,13 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .DeleteProfile { profile } => Web.sure(profile, "Delete the profile “${s.b.profile_name(profile)}”?\tVein removes its history, cookies and saved page data. Sites sign you out.\n\nIts spaces and tabs stay, and use the profile “Personal”.\tDelete")
     }
     s.touch(mut c)
+}
+
+/// Does what a click on the button of an extension does: shows its popup, or tells it.
+pub fn App.pop(s: App, at: u64) needs { Web } {
+    if !s.b.own_extensions().contains(at) { return }
+    if s.b.extensions[at].popup.is_empty() { Web.clicked(s.b.extensions[at].profile, s.b.extensions[at].id); return }
+    Web.popup(s.b.extensions[at].page(s.b.extensions[at].popup), s.b.home(s.b.space), 8.0, BELOW, s.bits & 1)
 }
 
 priv fn App.name(s: App, of: Of) -> str {

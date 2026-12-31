@@ -53,6 +53,8 @@
       update: async (id) => ({ ...frame({}, id), focused: true }),
       remove: async (tab) => { await ask({ what: "close", tab }); },
     },
+    // shortcut: Chromium needs a window of Chrome to ask for more permissions, so the answer is no, show a question of Vein when an extension must have one.
+    permissions: { request: (p) => chrome.permissions.contains(p) },
     runtime: { openOptionsPage: async () => { const m = runtime.getManifest(); await make({ url: m.options_ui?.page ?? m.options_page }); } },
   };
   for (const [group, list] of Object.entries(mine)) for (const [name, f] of Object.entries(list)) {
@@ -67,7 +69,7 @@
       onCreated: (t) => [t], onActivated: (t) => [{ tabId: t.id, windowId: t.windowId }], onRemoved: (t) => [t.id, { windowId: t.windowId, isWindowClosing: false }],
       onUpdated: (t, { keys, status }) => [t.id, { ...(status && { status }), ...Object.fromEntries(keys.filter((k) => t[k] !== undefined).map((k) => [k, t[k]])) }, { ...t, ...(status && { status }) }],
     },
-    windows: { onFocusChanged: (t) => [t.windowId] }, action: { onClicked: (t) => [t] },
+    windows: { onFocusChanged: (t) => [t.windowId] }, action: { onClicked: (t) => [t] }, commands: { onCommand: (t, { command }) => [command, t] },
   }, all = {};
   for (const [group, list] of Object.entries(events)) for (const [name, args] of Object.entries(list)) {
     const own = new Set();

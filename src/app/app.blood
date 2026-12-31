@@ -91,7 +91,9 @@ pub extern service Web {
     /// Opens the page that answers the extensions of a profile, once. It asks with event 52, and `served` brings the answer to question `n`.
     fn helper(home: u64) = "vein_helper";
     fn served(home: u64, n: u32, json: [u8]) = "vein_served";
-    /// The user picked an extension without a popup.
+    /// The extensions that can take a shortcut now: one id in each line. Event 51 with flag 9 brings "id, command" with a tab character between them.
+    fn on(ids: [u8]) = "vein_on";
+    /// The user picked an extension without a popup, or pressed the shortcut of its command: "id, command".
     fn clicked(home: u64, id: [u8]) = "vein_clicked";
     /// Tells the helper what the user did with a card: the JSON of `Press`.
     fn pressed(home: u64, json: [u8]) = "vein_pressed";
@@ -215,7 +217,9 @@ pub fn App.sync(s: App) needs { Web } {
         .None => Web.show(0, "", 0)
     }
     // An extension works also in a space without a tab. This starts the profile too.
-    if !s.b.own_extensions().is_empty() { Web.helper(s.b.home(s.b.space)) }
+    let own = s.b.own_extensions()
+    if !own.is_empty() { Web.helper(s.b.home(s.b.space)) }
+    Web.on(std.text.join([s.b.extensions[ix].id.clone() for ix in own if !s.b.extensions[ix].off], "\n"))
     // A page or an extension can close a tab while the user types here.
     if s.bar is .Some(_) || s.set is .Some(_) { Web.focus(0) }
 }
@@ -583,13 +587,17 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         50 => s.take_chrome(mut c)
         51 => match ev.flag {
             0 => s.say("puzzlepiece.extension", text, .None, mut c)
-            2 => { s.b.extensions.retain { e => e.id != text || e.profile != ev.tab }; s.touch(mut c) }
+            2 => { s.b.extensions.retain { e => e.id != text || e.profile != ev.tab }; s.sync(); s.touch(mut c) }
             4 => Web.refresh(s.b.extension_lines())
-            5 | 7 => { for e in mut s.b.extensions { if e.id == text && e.profile == ev.tab { e.off = ev.flag == 5 } }; s.touch(mut c) }
+            5 | 7 => { for e in mut s.b.extensions { if e.id == text && e.profile == ev.tab { e.off = ev.flag == 5 } }; s.sync(); s.touch(mut c) }
             // It stopped its removal. All profiles share its files, and they go at the next start when no profile has it in the list.
-            6 => { s.b.extensions.retain { e => e.id != text }; s.touch(mut c) }
+            6 => { s.b.extensions.retain { e => e.id != text }; s.sync(); s.touch(mut c) }
             // The user can quit before the end of the removal. The files go with the last row. When another profile has it they stay, so this row stays too, until the end.
-            8 => if !s.b.extensions.any({ e => e.id == text && e.profile != ev.tab }) { s.b.extensions.retain { e => e.id != text }; s.touch(mut c) }
+            8 => if !s.b.extensions.any({ e => e.id == text && e.profile != ev.tab }) { s.b.extensions.retain { e => e.id != text }; s.sync(); s.touch(mut c) }
+            // The user pressed a shortcut of an extension. Chromium has this name for the button.
+            9 => if (try text.split_once("\t")) is .Ok(p) {
+                for ix in s.b.own_extensions() { if s.b.extensions[ix].id == p.before { if p.after == "_execute_action" { s.pop(ix) } else { Web.clicked(s.b.extensions[ix].profile, text) } } }
+            }
             _ => {
                 // A new version does not bring one back that the user removed.
                 if ev.flag == 3 && !s.b.extensions.any({ e => e.profile == ev.tab && text.starts_with("${e.id}\t") }) { return }
@@ -598,6 +606,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
                 let _ = s.icons.remove(id)
                 Web.helper(ev.tab)
                 s.want.push(id)
+                s.sync()
                 if ev.flag == 1 { s.say("puzzlepiece.extension", "${s.b.extensions[i].name} is ready", .None, mut c) }
                 s.touch(mut c)
             }

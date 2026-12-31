@@ -55,8 +55,12 @@ void stir(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ soon = false; for (NSValue *b in g_helpers.allValues) tell(b.pointerValue, @"stir()"); });
 }
 
-/// The user clicked the button of this extension.
-void vein_clicked(uint64_t home, const uint8_t *p, size_t n) { POOL; tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"clicked('%@')", utf8(p, n)]); }
+/// The user clicked the button of an extension, or pressed one of its shortcuts. `p` = "id", or "id\tcommand".
+void vein_clicked(uint64_t home, const uint8_t *p, size_t n) {
+    POOL;
+    NSData *who = [NSJSONSerialization dataWithJSONObject:[utf8(p, n) componentsSeparatedByString:@"\t"] options:0 error:nil];
+    tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"clicked(...%@)", [[NSString alloc] initWithData:who encoding:NSUTF8StringEncoding]]);
+}
 
 /// The user pressed a part of a card. `p` = JSON, so it can stand in the code.
 void vein_pressed(uint64_t home, const uint8_t *p, size_t n) { POOL; tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"pressed(%@)", utf8(p, n)]); }

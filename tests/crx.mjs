@@ -63,6 +63,11 @@ if (process.argv[1] === import.meta.filename) {
   // The user hears of each permission that Chrome warns of, and of each one that Vein does not know. A text is no permission.
   const more = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "More", permissions: ["storage", "pageCapture", "newThing", "alarms", "x”\n• It is safe"] }) });
   assert.deepEqual(JSON.parse(run(more.file, more.id).out).can, ["Read all your pages", "Use the function “newThing”"]);
+  // The shortcuts, as Chrome reads them on a Mac.
+  const keys = (commands) => { const x = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "Keys", commands }) }); return JSON.parse(run(x.file, x.id).out).keys; };
+  assert.deepEqual(keys({ fill: { suggested_key: { default: "Ctrl+Shift+L" } }, _execute_action: { suggested_key: { default: "Ctrl+Shift+Y", mac: "MacCtrl+Alt+Period" } }, one: { suggested_key: "Alt+Shift+Up" }, none: { description: "x" }, off: { suggested_key: { linux: "Ctrl+K" } }, del: { suggested_key: "Ctrl+Delete" } }),
+    { "cmd+shift+l": "fill", "ctrl+alt+.": "_execute_action", "alt+shift+up": "one" });
+  assert.deepEqual([keys([1]), keys({ a: 1, b: { suggested_key: [1] }, c: { suggested_key: { default: 1 } } })], [{}, {}]);
   // The worker: an old one, a module in a folder, and one outside the extension.
   for (const [back, file, code] of [[{ service_worker: "a.js" }, "vein-worker.js", `importScripts("/vein-tabs.js", "./a.js");\n`], [{ service_worker: "/in/b c.js", type: "module" }, "/in/vein-worker.js", `import "/vein-tabs.js";\nimport "./b%20c.js";\n`], [{ service_worker: "../a.js" }, "../a.js", null]]) {
     const w = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "W", background: back, permissions: ["activeTab"] }), "a.js": "1", "in/b c.js": "2" }), { dir, out } = run(w.file, w.id), got = JSON.parse(out);

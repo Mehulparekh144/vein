@@ -128,6 +128,24 @@ NSArray<NSString *> *ext_powers(NSDictionary *m) {
     return out.array;
 }
 
+/// The shortcuts of the extension: its command by the name that Vein has for the keys, for example "cmd+shift+l". "Ctrl" in a manifest is Command on a Mac.
+NSDictionary<NSString *, NSString *> *ext_keys(NSDictionary *m) {
+    NSDictionary *names = @{@"Ctrl": @"cmd", @"Command": @"cmd", @"MacCtrl": @"ctrl", @"Alt": @"alt", @"Option": @"alt", @"Shift": @"shift", @"Comma": @",", @"Period": @"."}, *all = m[@"commands"];
+    NSMutableDictionary *out = [NSMutableDictionary new];
+    if ([all isKindOfClass:NSDictionary.class]) for (NSString *command in all) {
+        id keys = [all[command] isKindOfClass:NSDictionary.class] ? all[command][@"suggested_key"] : nil;
+        if ([keys isKindOfClass:NSDictionary.class]) keys = keys[@"mac"] ?: keys[@"default"];
+        // Delete in a manifest is another key than Delete in Vein.
+        if (![keys isKindOfClass:NSString.class] || [keys hasSuffix:@"+Delete"]) continue;
+        NSMutableArray *parts = [NSMutableArray new];
+        for (NSString *p in [keys componentsSeparatedByString:@"+"]) [parts addObject:names[p] ?: p.lowercaseString];
+        NSMutableString *chord = [NSMutableString new];
+        for (NSString *p in @[@"cmd", @"ctrl", @"alt", @"shift"]) if ([parts containsObject:p]) [chord appendFormat:@"%@+", p];
+        out[[chord stringByAppendingString:parts.lastObject]] = command;
+    }
+    return out;
+}
+
 /// Puts `vein-tabs.js` before the code of the extension: in each page and in the service worker.
 static void add_tabs(NSString *dir, NSMutableDictionary *m) {
     NSFileManager *fm = NSFileManager.defaultManager;
