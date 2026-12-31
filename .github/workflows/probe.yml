@@ -3,7 +3,7 @@ on: { push: { branches: ["probe/**"] } }
 permissions: { contents: read }
 jobs:
   app:
-    strategy: { fail-fast: false, matrix: { os: [macos-26], how: [random], ref: [v1.1.5, v1.1.6], seed: [1, 2], include: [{ os: macos-26, how: random, ref: v1.1.5, seed: 3 }] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-26], how: [random], ref: [v1.1.5, v1.1.6], seed: [3, 4], include: [{ os: macos-26, how: random, ref: v1.1.6, seed: 5 }] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -23,6 +23,7 @@ jobs:
           VEIN_LOG=1 build/Vein.app/Contents/MacOS/Vein --use-mock-keychain > out/app.txt 2> out/err.txt & sleep 8
           osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "Vein") to true' || true
           python3 probe/run.py ${{ matrix.how }} ${{ matrix.seed }} | tee out/steps.txt
+          cp ~/Library/Logs/DiagnosticReports/*Vein* out/ 2>/dev/null; ls -R "$VEIN_HOME/Library/Application Support/Vein" | head -40 > out/files.txt; true
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "${{ matrix.how }}-${{ matrix.ref }}-${{ matrix.seed }}", path: out }

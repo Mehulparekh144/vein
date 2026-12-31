@@ -79,7 +79,7 @@ if sys.argv[1] == "random":
     acts = {
         "tab": lambda: tab(R.randrange(7)), "tab2": lambda: tab(R.randrange(7)), "tabs fast": lambda: ([act("click", 90, row(R.randrange(7))) for _ in range(4)], tab(R.randrange(7))),
         "nudge": lambda: tab(R.randrange(7), "nudge"), "song": song, "song2": song,
-        "panel": lambda: (menu_mouse("add", R.uniform(0.2, 2)), nap(0.3, 2.5), act("key", 53)),
+        "panel": lambda: (menu_mouse("add", R.uniform(0.2, 2)), time.sleep(1.5), nap(0.3, 2.5), act("key", 53)),
         "menu": lambda: (act("at", 66, 12), nap(0.2, 2.5), act("key", 53)),
         "settings": lambda: (menu_mouse("set", R.uniform(0.2, 1)), nap(0.3, 1), act("click", 230, 223), nap(0.2, 0.8), act("click", 818, 174), nap(0.1, 1), act("click", 818, 174) if R.random() < .7 else 0, nap(0.1, 0.8), act("key", 53)),
         "bar": lambda: (act("key", CODE["t"], "cmd"), nap(0.05, 1), act("key", 53)), "bar row": lambda: (act("click", 90, row(7)), nap(0.05, 1), act("key", 53)),
@@ -88,9 +88,11 @@ if sys.argv[1] == "random":
         "move": lambda: [act("move", R.uniform(10, 240), R.uniform(60, 600)) for _ in range(4)],
     }
     for n in names: sh("open", "-a", app, f"http://127.0.0.1:8123/{n}"); time.sleep(1)
-    time.sleep(2); song(); time.sleep(3)
+    time.sleep(2); song(); time.sleep(3); pid = sh("pgrep", "-x", "Vein").stdout.split(); say(f"pid {pid}")
     while time.time() - t0 < 560:
-        k = R.choice(list(acts)); done.append(k); acts[k](); nap(0, 0.6)
+        k = R.choice(list(acts)); done.append(k); say(k); acts[k](); nap(0, 0.6)
+        now = sh("pgrep", "-f", "build/Vein.app/Contents/MacOS/Vein$").stdout.split() or sh("pgrep", "-x", "Vein").stdout.split()
+        if now != pid: fail(f"Vein was {pid} and is {now}"); pid = now; time.sleep(3) if not now else 0
         if len(done) % 4 == 0:
             calm(); time.sleep(4.5); a = title()
             if ("plays" in a) != (flag() == "1"): fail(f"sign {flag()} but the page says {a}")
