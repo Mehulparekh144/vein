@@ -98,7 +98,7 @@ static NSArray<NSString *> *texts(id list) { return [list isKindOfClass:NSArray.
 NSArray<NSString *> *ext_powers(NSDictionary *m) {
     NSMutableOrderedSet *sites = [NSMutableOrderedSet orderedSetWithArray:[texts(m[@"host_permissions"]) arrayByAddingObjectsFromArray:texts(m[@"optional_host_permissions"])]], *out = [NSMutableOrderedSet new];
     if ([m[@"content_scripts"] isKindOfClass:NSArray.class]) for (NSDictionary *c in m[@"content_scripts"]) if ([c isKindOfClass:NSDictionary.class]) [sites addObjectsFromArray:texts(c[@"matches"])];
-    bool all = false;
+    bool all = m[@"devtools_page"] != nil; // It can read and change each page that the user inspects.
     NSMutableOrderedSet *hosts = [NSMutableOrderedSet new];
     for (NSString *p in sites) {
         NSArray *part = [p componentsSeparatedByString:@"/"];
