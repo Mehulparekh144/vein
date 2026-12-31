@@ -234,7 +234,8 @@ static void run(NSString *line) {
         NSNumber *code = codes[p.lastObject];
         NSDictionary *chars = @{@"return": @"\r", @"tab": @"\t", @"escape": @"\x1b", @"delete": @"\x7f",
             @"left": @"\uF702", @"right": @"\uF703", @"down": @"\uF701", @"up": @"\uF700"};
-        key(chars[p.lastObject] ?: p.lastObject, code.unsignedShortValue, m, [w.lastObject isEqualToString:@"repeat"]);
+        // A keyboard sends "L" with shift. For "l", the menu bar takes ⇧⌘L as ⌘L.
+        key(chars[p.lastObject] ?: (m & NSEventModifierFlagShift ? p.lastObject.uppercaseString : p.lastObject), code.unsignedShortValue, m, [w.lastObject isEqualToString:@"repeat"]);
         if (m && ![w.lastObject isEqualToString:@"hold"]) let_go();
     } else if ([w[0] isEqualToString:@"letgo"]) {
         let_go();

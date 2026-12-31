@@ -1073,7 +1073,7 @@ const checks = {
     await app.send("key cmd+a"); await sleep(500);
     assert.match(await form(), /^fill \/sign-in\|test word\|4$/);
     // Its lines in the right-click menu. Only the lines for this place and this site show.
-    const lines = async (choose) => { if (choose) await app.send(`choose ${choose}`); return (await app.send("rclick 300 28")).match(/^menu \| (.*)$/m)?.[1]; };
+    const lines = async (choose) => { if (choose) await app.send(`choose ${choose}`); const from = app.out.length; await app.send("rclick 300 28"); return until("the menu", () => app.out.slice(from).match(/^menu \| (.*)$/m)?.[1], 3000); };
     await app.js("/sign-in", "user.value = '', user.focus(), 1");
     assert.match(await until("the lines", async () => { const x = await lines(); return /Passwords/.test(x) && x; }), /\| - \| Keeper: Passwords \| - \| Inspect Element$/);
     if (process.env.SHOTS) await app.send(`menushot ${process.env.SHOTS}-lines.png`);
