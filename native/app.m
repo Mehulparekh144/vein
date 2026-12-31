@@ -54,7 +54,7 @@ bool testing(void) {
 void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text) {
     // A page can make addresses without end. Blood must get the start: without it, the tab would keep the address of the page before.
     if (text.length > 1 << 16) text = [text substringToIndex:[text rangeOfComposedCharacterSequenceAtIndex:1 << 16].location];
-    if (testing()) { printf("event %u %llu %u %s\n", kind, tab, flag, [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String ?: ""); fflush(stdout); }
+    if (testing() || getenv("VEIN_LOG")) { printf("event %u %llu %u %s\n", kind, tab, flag, [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String ?: ""); fflush(stdout); }
     [g_events addObject:@[@(kind), @(tab), @(flag), text ?: @""]];
     if (g_events.count == 1) (void)write(g_pipe[1], "x", 1);
     if (kind == EV_TITLE) stir();

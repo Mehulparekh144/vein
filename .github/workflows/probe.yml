@@ -1,0 +1,25 @@
+name: probe
+on: { push: { branches: ["probe/**"] } }
+permissions: { contents: read }
+jobs:
+  app:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26], how: [panel, plain] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$(sed -n 's/^ *toolchain: "\(.*\)"$/\1/p' package.blood)"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: tools/bundle.sh
+      - name: real clicks
+        run: |
+          clang -fobjc-arc -framework Cocoa probe/act.m -o act; mkdir out
+          export VEIN_HOME=$(mktemp -d); D="$VEIN_HOME/Library/Application Support/Vein"; mkdir -p "$D"; echo '{"x":10,"y":40,"w":1000,"h":680}' > "$D/window.json"
+          VEIN_LOG=1 build/Vein.app/Contents/MacOS/Vein --use-mock-keychain > out/app.txt 2> out/err.txt & sleep 8
+          osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "Vein") to true' || true
+          python3 probe/run.py ${{ matrix.how }} | tee out/steps.txt
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: "${{ matrix.how }}-${{ matrix.os }}", path: out }
