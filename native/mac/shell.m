@@ -201,7 +201,7 @@ void vein_bar(void) {
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
     NSPoint at = NSEvent.mouseLocation;
     // Somebody who moves the window two times does not double-click.
-    bool twice = now - last < NSEvent.doubleClickInterval && hypot(at.x - from.x, at.y - from.y) < 5;
+    bool twice = now - last < NSEvent.doubleClickInterval && (testing() || hypot(at.x - from.x, at.y - from.y) < 5); // a test does not move the real mouse
     last = twice ? 0 : now;
     from = at;
     NSString *how = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
