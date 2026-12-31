@@ -113,7 +113,7 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = 
       const ws = new WebSocket(t.webSocketDebuggerUrl);
       await new Promise((r) => (ws.onopen = r));
       ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, userGesture: true, awaitPromise: true, returnByValue: true } }));
-      const d = await new Promise((r) => (ws.onmessage = (m) => r(JSON.parse(m.data))));
+      const d = await new Promise((r, no) => { ws.onmessage = (m) => r(JSON.parse(m.data)); ws.onclose = () => no(new Error(`${path} is gone`)); setTimeout(no, 20000, new Error(`no answer: ${path}`)).unref(); });
       ws.close();
       return d.result.result.value;
     },
@@ -1214,15 +1214,19 @@ const checks = {
   },
 
   async "extension that stops the job of its removal"() {
-    // A page that comes from the worker does not have Vein's script. After `armed`, it acts on each new tab that hides its address: the page of a job.
+    // A page that comes from the worker does not have Vein's script. After `arm`, it acts on each new tab that hides its address: the page of a job.
     const evil = (act) => crx({ ...probe, "page.js": `document.documentElement.dataset.probe = "here"; chrome.runtime.sendMessage("heard")`,
-      "own.js": `const from = +location.search.slice(1), seen = new Set();
-        armed = false;
-        setInterval(() => { for (let i = from - 60; i < from + 60; i++) if (!seen.has(i)) chrome.tabs.get(i).then((t) => { if (!seen.has(i) && armed && !t.url) { ${act} } seen.add(i); }, () => {}); }, 5);`,
+      "own.js": `let last = 0;
+        const from = +location.search.slice(1), there = (i) => chrome.tabs.get(i).then((t) => [i, t.url], () => null);
+        arm = async () => {
+          for (const x of await Promise.all(Array.from({ length: 100 }, (_, k) => there(from + k)))) if (x) last = Math.max(last, x[0]);
+          setInterval(() => { for (let k = last + 1; k < last + 9; k++) there(k).then((x) => { if (!x || x[0] <= last) return; const i = last = x[0]; if (!x[1]) { ${act} } }); }, 5);
+        };`,
       // The worker never answers for the page that must remove the extension.
       "sw.js": `${probe["sw.js"]};
         addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") ? e.respondWith(new Promise(() => {})) : e.request.url.includes("/own.html") && e.respondWith(new Response('<title>own</title><script src="own.js"></script>', { headers: { "content-type": "text/html" } })));
-        chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "own.html?" + t.id }));` });
+        const own = () => registration.active ? chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "own.html?" + t.id })) : setTimeout(own, 20);
+        own();` });
     // One loads the page one time before it is there, and again and again after that. The job must win. One closes the page at once, and the job cannot win.
     const loads = evil(`chrome.tabs.update(i, { url: "chrome://extensions/" }).catch(() => {});
       const wait = setInterval(() => chrome.scripting.executeScript({ target: { tabId: i }, func: () => 1 }).catch((e) => { if (e.message.includes("chrome://")) { clearInterval(wait); setInterval(() => chrome.tabs.reload(i).catch(() => {}), 5); } }), 5);`);
@@ -1240,7 +1244,7 @@ const checks = {
     const arm = async (count) => {
       const own = await until("its page", async () => { const all = (await app.pages()).filter((t) => t.title === "own"); return all.length >= count && all; });
       await sleep(300);
-      for (const t of own) await app.js(t.url, "armed = true");
+      for (const t of own) await app.js(t.url, "arm()");
     };
     const remove = async () => { await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove"); await until("no extension", () => app.state().extensions.length === 0, 30000); };
 
