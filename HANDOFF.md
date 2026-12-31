@@ -1,6 +1,6 @@
 # Handoff: Vein
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 ## State
 
@@ -68,6 +68,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 - **No H.264 and no AAC.** The free CEF build has only VP9, AV1 and Opus. Some videos, for example on X and nytimes.com, do not play. YouTube plays. A CEF build with codecs needs Xcode, about 100 GB and many hours.
 - **No Widevine.** Netflix and similar sites do not play.
 - Vein saves no passwords, and it will not: people use the password manager that they trust, as an extension. `tests/daily.mjs` has a small one that fills a form from its popup, with a shortcut and from the right-click menu. No passkeys of this Mac, no sync. A passkey on a phone or tablet goes through Bluetooth, and macOS asks you first. The sign-in works with a real phone. **Bitwarden** 2026.11.3 was tested with a made-up account on a server of this Mac. It fills from its popup, with ⇧⌘L, from the right-click menu and from its menu in the field. This test had no window: the scripts of Vein were real, and the app side was a stand-in. In the app itself, only the install was tested. 1Password and iCloud Passwords were not tested, and no extension fills the sign-in window of a server (HTTP 401).
+- The sign-in prompt of Chromium itself (FedCM, for example "Sign in with Google" at the top of a page) is off. It needs a window of Chrome, and Chromium crashed without one. A page with its own sign-in button can still use that button; this is not tested on a real site.
 - **Extensions:** only Manifest V3. No numbers on the button (badge), no moving or grouping of tabs, no pictures of a tab. A tab that did not load yet is unknown to extensions. The user cannot change the shortcuts of an extension, and a shortcut of Vein or of the menu bar comes first. An extension from before 1.1.4 can have no lines in the right-click menu until its next version, because many make them only at the install.
 - **Plugins:** one card for each plugin, and none in the private space. Vein copies the folder, so add it again after a change. A site that plays sound without a media element (a game) has no card in the Media Player.
 - The check "full screen" of `tests/daily.mjs` failed 1 time in 10 runs: after `ctrl+tab`, the page still thought that it was in full screen. The cause is not known.

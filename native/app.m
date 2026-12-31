@@ -156,8 +156,10 @@ static int CEF_CALLBACK on_second(cef_browser_process_handler_t *s, cef_command_
     return 1;
 }
 static cef_browser_process_handler_t g_proc = {.base = BASE(cef_browser_process_handler_t), .on_schedule_message_pump_work = on_schedule, .on_already_running_app_relaunch = on_second};
-/// Services that send the names of form fields, the time or an account check to Google. Vein has no use for them.
-static NSString *const QUIET = @"AutofillServerCommunication,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,NetworkTimeServiceQuerying";
+/// Parts of Chromium that Vein turns off. The first ones send the names of form fields, the time or an account check to Google.
+static NSString *const QUIET = @"AutofillServerCommunication,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,NetworkTimeServiceQuerying"
+    // The sign-in prompt of Chromium (FedCM) needs a window of Chrome. Vein has none, and Chromium crashes there.
+    ",FedCm";
 
 static void CEF_CALLBACK on_arguments(cef_app_t *s, const cef_string_t *process, cef_command_line_t *line) {
     // Else Chromium wants to ask for passwords in a window of its own, which Vein does not have. See sheet.m.
