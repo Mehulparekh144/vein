@@ -73,9 +73,9 @@ if (process.argv[1] === import.meta.filename) {
     content_scripts: [{ matches: ["file:///*"], js: ["a.js"] }, { matches: ["<all_urls>", "http://b.test/*"], js: ["a.js"] }] }) });
   const f = JSON.parse(run(own.file, own.id).out);
   assert.deepEqual([f.manifest.host_permissions, f.manifest.optional_host_permissions, f.manifest.content_scripts, f.can], [["*://*/*"], ["*://*/*"], [{ matches: ["*://*/*", "http://b.test/*"], js: ["a.js"] }], ["Read and change all your data on all sites"]]);
-  // The question names the rights that the extension can ask for later.
   const tools = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "T", devtools_page: "d.html" }) });
   assert.deepEqual(JSON.parse(run(tools.file, tools.id).out).can, ["Read and change all your data on all sites"]);
+  // The question names the rights that the extension can ask for later.
   const later = crx({ "manifest.json": JSON.stringify({ manifest_version: 3, name: "L", optional_permissions: ["history"], optional_host_permissions: ["https://a.test/*"] }) });
   assert.deepEqual(JSON.parse(run(later.file, later.id).out).can, ["Read and change your data on a.test", "Read and change your history"]);
   // A manifest with wrong kinds of values.
