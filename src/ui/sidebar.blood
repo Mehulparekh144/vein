@@ -51,12 +51,12 @@ pub fn App.follow(mut s: App) {
         let top = i.to_f32() * STEP
         // For example, the card of the player comes below the list.
         if fresh || free && room < s.list.room && top >= was && top + ROW <= was + s.list.room {
-            s.list.y = std.num.max(top + 2.0 * STEP - room, std.num.min(top - STEP, was))
+            s.list.y = std.num.min(top, std.num.max(top + 2.0 * STEP - room, if fresh { std.num.min(top - STEP, was) } else { was }))
         }
     }
     s.list.y = std.num.max(0.0, std.num.min(s.list.y, rows.len().to_f32() * STEP + ROW - room))
-    if (fresh || room < s.list.room) && s.b.space == s.list.space { s.list.jumps += s.list.y - was }
-    s.list.room = room
+    if (fresh || room != s.list.room) && s.b.space == s.list.space { s.list.jumps += s.list.y - was }
+    if free { s.list.room = room }
     if fresh {
         s.list.tab = tab
         s.list.space = s.b.space

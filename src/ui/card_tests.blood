@@ -68,3 +68,50 @@ test "a card does not cover the active tab, and the list stays where the user lo
     s.follow()
     assert s.list.y == 0.0
 }
+
+test "a card that comes and goes moves the list only as much as necessary" {
+    let card = "{\"id\":\"$PLAYER\",\"n\":1,\"face\":{\"title\":\"Song\",\"progress\":0.5,\"volume\":0.5}}"
+    let s = app()
+    for i in 0..40 { let _ = s.b.open("https://a.test/$i", "") }
+    s.list.tall = 820.0
+    s.follow()
+    // The list glides back when the card closes.
+    let (y, jumps) = (s.list.y, s.list.jumps)
+    s.news(0, card)
+    s.follow()
+    s.news(0, "{\"id\":\"$PLAYER\"}")
+    s.follow()
+    assert s.list.y == y && s.list.jumps == jumps
+    // A tab at the top edge is in view already.
+    let id = s.b.tabs[10].id
+    s.b.activate(id)
+    s.follow()
+    let top = (s.b.list().find_index({ r => r == (Row.Tab { id }) }) ?? 0).to_f32() * STEP
+    s.list.y = top
+    s.news(0, card)
+    s.follow()
+    assert s.list.y == top
+    // A window with room for one row shows this one.
+    for i in 11..20 { let pin = s.b.tabs[i].id; s.b.put(pin, .Pinned) }
+    s.news(0, "{\"id\":\"$PLAYER\"}")
+    s.list.tall = 420.0
+    s.follow()
+    s.news(0, card)
+    s.follow()
+    assert s.list.y <= top
+}
+
+test "a card that opens while a row is in the hand" {
+    let s = app()
+    for i in 0..20 { let _ = s.b.open("https://a.test/$i", "") }
+    s.list.tall = 820.0
+    s.follow()
+    let y = s.list.y
+    s.held = .Some(Drag { row: .Tab { id: s.b.active() ?? 0 }, x: 0.0, y: 0.0, grab: ui.canvas.Pt.new(0.0, 0.0), left: 0.0, top: 0.0, n: 0 })
+    s.news(0, "{\"id\":\"$PLAYER\",\"n\":1,\"face\":{\"title\":\"Song\"}}")
+    s.follow()
+    assert s.list.y == y
+    s.held = .None
+    s.follow()
+    assert s.list.y == y + s.cards_tall()
+}
