@@ -143,8 +143,8 @@ try {
   await app.open("http://plain.vein-test.com/plain");
   await until("the question before a site without HTTPS", () => app.js("/plain", "!!document.getElementById('proceed-button')"));
   assert.ok(!hits.includes("/plain"), "the site opened before the answer");
-  await app.js("/plain", "document.getElementById('proceed-button').click()");
-  await until("site without HTTPS", () => tab("/plain")?.title.startsWith("T /plain"));
+  // The button works only when the script of the page is ready.
+  await until("site without HTTPS", async () => tab("/plain")?.title.startsWith("T /plain") || void await app.js("/plain", "document.getElementById('proceed-button')?.click()"));
 
   // Vein has no window for the sign-in prompt of Chromium, and Chromium crashed there. The page gets a "no" at once.
   await app.open("loc sign-in");
