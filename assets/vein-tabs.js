@@ -5,7 +5,7 @@
   // Chromium takes the popup for a tab, so Vein marks its address. The name of the window stays when the popup opens another page.
   const POPUP = "vein-popup", views = chrome.extension?.getViews;
   if (globalThis.top === globalThis && location.hash.endsWith(POPUP)) { globalThis.name = POPUP; history.replaceState(null, "", location.href.replace(/#?vein-popup$/, "")); }
-  if (views) Object.defineProperty(chrome.extension, "getViews", { value: (q) => (q?.type === "popup" ? views({}).filter((w) => w.name === POPUP) : views(q)), configurable: true, writable: true });
+  if (views) Object.defineProperty(chrome.extension, "getViews", { value: (q) => (q?.type === "popup" ? views({}).filter((w) => w.name === POPUP) : views(q).filter((w) => q?.type !== "tab" || w.name !== POPUP)), configurable: true, writable: true });
 
   const real = { get: tabs.get.bind(tabs), update: tabs.update.bind(tabs) }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
