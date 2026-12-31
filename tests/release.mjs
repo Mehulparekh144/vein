@@ -115,6 +115,13 @@ try {
   const where = home(), disk = join(where, "Library/Application Support/Vein/Update/New/disk");
   mkdirSync(disk, { recursive: true });
   execFileSync("hdiutil", ["attach", "-quiet", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", disk, older]);
+  release = says("v0.0.1", good);
+  v = start(where);
+  await until("the disk image closes", () => !existsSync(v.data("Update")));
+  await v.quit();
+  // One version failed: the next one gets a new try.
+  mkdirSync(v.data("Update"));
+  writeFileSync(v.data("Update/tried"), "97.0.0");
   // A newer version takes the place of the one that waits, and one that does not arrive leaves it there.
   release = says("v98.0.0", hash(older), "98.0.0.dmg");
   v = start(where);

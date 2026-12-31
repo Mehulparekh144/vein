@@ -43,11 +43,11 @@ static bool whole(NSString *app, NSString *version) {
 /// The disk of a file. Between two disks, a move is a long copy, and a power cut in it would leave no Vein.
 static id disk_of(NSString *path) { return [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil][NSFileSystemNumber]; }
 
-/// False = Vein runs from the disk image or on another disk, belongs to another user, or the last try failed.
-static bool can_swap(void) {
+/// False = Vein runs from the disk image or on another disk, belongs to another user, or this version failed before. The next version gets a new try.
+static bool can_swap(NSString *version) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *app = NSBundle.mainBundle.bundlePath;
-    return [fm isWritableFileAtPath:app] && [fm isWritableFileAtPath:app.stringByDeletingLastPathComponent] && [disk_of(app) isEqual:disk_of(g_library)] && ![fm fileExistsAtPath:part(@"tried")];
+    return [fm isWritableFileAtPath:app] && [fm isWritableFileAtPath:app.stringByDeletingLastPathComponent] && [disk_of(app) isEqual:disk_of(g_library)] && ![[NSString stringWithContentsOfFile:part(@"tried") encoding:NSUTF8StringEncoding error:nil] isEqual:version];
 }
 
 /// From now on, the user gets this version from the website.
@@ -61,7 +61,7 @@ static void clear(void) {
 }
 
 static void ready(NSString *version) {
-    line([NSString stringWithFormat:can_swap() ? @"Update to Vein %@. Vein restarts, and your tabs stay." : @"Vein %@ is here. Click to download it.", version], false);
+    line([NSString stringWithFormat:can_swap(version) ? @"Update to Vein %@. Vein restarts, and your tabs stay." : @"Vein %@ is here. Click to download it.", version], false);
     dispatch_async(dispatch_get_main_queue(), ^{ g_next = version; });
 }
 
@@ -85,9 +85,9 @@ static bool unpack(NSURL *file, NSString *sum, NSString *version) {
         [fm moveItemAtPath:part(@"Vein") toPath:part(@"New/Old") error:nil];
         ok = [fm moveItemAtPath:app toPath:part(@"Vein") error:nil];
     }
+    clear();
     // Tomorrow it would fail again, after the same 100 MB.
     if (!ok) tried(version);
-    clear();
     return true;
 }
 
@@ -112,7 +112,7 @@ static void look(bool asked) {
         if (![tag rangeOfString:@"^v[0-9]+\\.[0-9]+\\.[0-9]+$" options:NSRegularExpressionSearch].length) { end(@"GitHub did not answer. Try again later."); return; }
         NSString *version = [tag substringFromIndex:1];
         if (!newer(version)) { end([NSString stringWithFormat:@"Vein %@ is the newest version", mine()]); return; }
-        if (!can_swap() || whole(part(@"Vein"), version)) { ready(version); end(nil); return; }
+        if (!can_swap(version) || whole(part(@"Vein"), version)) { ready(version); end(nil); return; }
         if ([all[@"assets"] isKindOfClass:NSArray.class]) for (NSDictionary *a in all[@"assets"]) if ([a isKindOfClass:NSDictionary.class] && [a[@"name"] isEqual:@"Vein.dmg"]) file = a;
         NSURL *url = [NSURL URLWithString:[file[@"browser_download_url"] description] ?: @""];
         NSString *sum = [file[@"digest"] description];
@@ -138,7 +138,7 @@ static void look_chromium(void) {
 
 /// Looks a minute after the start and then each day. The requests have no cookies and no name of the user.
 void watch_updates(NSString *library) {
-    g_library = library;
+    g_library = library.stringByResolvingSymlinksInPath; // The disk of a link is not the disk of its folder.
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         clear();
         NSString *version = [NSDictionary dictionaryWithContentsOfFile:part(@"Vein/Contents/Info.plist")][@"CFBundleShortVersionString"];
@@ -164,7 +164,7 @@ int32_t vein_update(void) {
     NSString *app = NSBundle.mainBundle.bundlePath;
     NSFileManager *fm = NSFileManager.defaultManager;
     if (g_next) {
-        if (!can_swap()) return 2;
+        if (!can_swap(g_next)) return 2;
         tried(g_next);
         NSTask *t = [NSTask new];
         t.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
