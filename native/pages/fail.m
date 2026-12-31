@@ -3,17 +3,23 @@
 
 static NSMutableDictionary<NSNumber *, NSString *> *g_waiting; // by CEF identifier: the JavaScript for the next error page of Chromium
 static NSMutableDictionary<NSNumber *, NSURL *> *g_server;    // by CEF identifier: the next error page is for a server on this Mac that does not run
-static NSMutableDictionary<NSNumber *, NSString *> *g_crashed; // by CEF identifier: the address of a page that crashed
+static NSMutableDictionary<NSString *, NSString *> *g_instead; // by the data: address of a page of Vein: the address that it stands in for. "Back" can bring it again, so it stays until the end.
 
 static NSString *safe(NSString *s) { return CFBridgingRelease(CFXMLCreateStringByEscapingEntities(NULL, (__bridge CFStringRef)s, NULL)); }
 
-/// `code` 0 = the page crashed.
+/// Not an error of Chromium: those are below 0.
+enum { VEIN_STOPPED = 1 };
+
+/// `code` 0 = the page crashed. For VEIN_STOPPED, `detail` is the name of the tab, which stays.
 static NSString *html_of(int code, NSString *url, NSString *detail) {
-    NSString *host = [NSURL URLWithString:url].host ?: url, *title, *text, *icon;
+    NSString *host = [NSURL URLWithString:url].host ?: url, *title, *text;
+    NSString *icon = @"<path d='M6 3h8l4 4v14H6z'/><path d='M9.5 11v1M14.5 11v1M9 17c1.5-2 4.5-2 6 0'/>"; // a sheet of paper with a sad face
     if (!code) {
         title = @"Page crashed";
         text = @"This page had a fault or needed too much memory. Your other tabs still work. To report it, use the menu Help.";
-        icon = @"<path d='M6 3h8l4 4v14H6z'/><path d='M9.5 11v1M14.5 11v1M9 17c1.5-2 4.5-2 6 0'/>";
+    } else if (code == VEIN_STOPPED) {
+        title = @"Vein stopped on this page";
+        text = @"Vein did not load it again. Your other tabs still work, and nothing is lost.";
     } else if (code == ERR_INTERNET_DISCONNECTED) {
         title = @"No internet connection";
         text = @"This Mac is offline. Check the Wi-Fi or the cable, then try again.";
@@ -40,7 +46,7 @@ static NSString *html_of(int code, NSString *url, NSString *detail) {
         "a:hover{background:rgb(var(--ink),.12)}a:active{background:rgb(var(--ink),.17)}a:focus-visible{outline:2px solid;outline-offset:2px}"
         "small{display:block;font-size:12px;color:rgb(var(--ink),.62)}"
         "</style><main><svg viewBox='0 0 24 24' aria-hidden=true>%@</svg><h1>%@</h1><p>%@</p>%@<small>%@<br>%@</small></main>",
-        title, icon, title, safe(text), again, safe(url), safe(detail)];
+        code == VEIN_STOPPED ? safe(detail) : title, icon, title, safe(text), again, safe(url), code == VEIN_STOPPED ? @"" : safe(detail)];
 }
 
 void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code, const cef_string_t *text, const cef_string_t *url) {
@@ -73,20 +79,22 @@ void fail_fill(cef_browser_t *b) {
     if (f) { f->execute_java_script(f, &code, &none, 0); REL(f); }
 }
 
+static NSString *page_for(int code, NSString *url, NSString *detail) {
+    NSString *page = [@"data:text/html;base64," stringByAppendingString:[[html_of(code, url, detail) dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0]];
+    if (!g_instead) g_instead = [NSMutableDictionary new];
+    g_instead[page] = url;
+    return page;
+}
+NSString *stopped_page(NSString *name, NSString *url) { return page_for(VEIN_STOPPED, url, name); }
+NSString *stands_for(NSString *page) { return g_instead[page]; }
+
 void CEF_CALLBACK on_crash(cef_request_handler_t *s, cef_browser_t *b, cef_termination_status_t status, int code, const cef_string_t *text) {
-    if (!g_crashed) g_crashed = [NSMutableDictionary new];
     cef_frame_t *f = b->get_main_frame(b);
     NSString *url = f ? take(f->get_url(f)) : @"";
     int ident = b->get_identifier(b);
     REL(f);
     asks_drop(ident);
-    if (url.length && ![url hasPrefix:@"data:"] && !serve_again(b)) {
-        g_crashed[@(ident)] = url;
-        NSData *html = [html_of(0, url, str(text)) dataUsingEncoding:NSUTF8StringEncoding];
-        load_page(b, [@"data:text/html;base64," stringByAppendingString:[html base64EncodedStringWithOptions:0]]);
-    }
+    if (url.length && ![url hasPrefix:@"data:"] && !serve_again(b)) load_page(b, page_for(0, url, str(text)));
     REL(b);
 }
 
-NSString *crashed(int ident) { return g_crashed[@(ident)]; }
-void fail_forget(int ident) { [g_crashed removeObjectForKey:@(ident)]; }

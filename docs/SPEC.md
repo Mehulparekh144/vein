@@ -54,6 +54,7 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 36 | Media Player | A plugin of Vein. When a page plays media with sound, a card shows its picture, name and artist, with previous, play, next, the place and the volume. A page without its own previous and next moves 10 seconds. The newest sound is on top. The card stays for 5 minutes after a pause. A click on the name shows the tab. The settings turn it off. |
 | 37 | Colors | Settings → Colors: a wheel, the transparency of the glass and grain, for each space. "Reset" gives the look of a new space. |
 | 38 | Reports | Help → Report a Problem… shows a field for the words of the user, the versions and the log of the last crash. Send gives them to the server of `REPORTS.md`, which makes a public issue. The question says that everybody can read it. The user needs no account. After a crash, the next start asks one time. A picture of the window is a choice. Nothing leaves the Mac before Send. When the server does not answer, the question comes again with the same words. |
+| 39 | A page that stops Vein | When Vein crashes two times in a row in the first minute, with the same tab on the screen, the next start does not load this tab. It shows "Vein stopped on this page". The tab keeps its name and address. "Try Again" and `⌘R` load it. When Vein then crashes again, the next start shows the page at once. |
 
 ## 3. Binds file
 

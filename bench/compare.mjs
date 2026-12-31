@@ -36,6 +36,7 @@ async function start(name) {
     mkdirSync(data, { recursive: true });
     writeFileSync(join(data, "session.json"), JSON.stringify({ spaces: [{ id: 901, name: "Home", active: 1 }], groups: [], tabs: [{ id: 1, space: 901, place: "Loose", url: page, title: "Page" }], space: 901, next_id: 1000, closed: [] }));
   }
+  rmSync(join(data, "tries.json"), { force: true }); // `stop` looks like a crash to Vein
   paint = undefined;
   const from = now();
   spawn("open", name === "Vein" ? ["-g", "-n", "-a", apps[name], "--env", "VEIN_TEST=1", "--env", `VEIN_HOME=${home}`, "--args", ...more, `--compare=${root}`]

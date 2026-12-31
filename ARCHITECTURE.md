@@ -116,6 +116,7 @@ A **tab** is a row in `Browser`. A **page** is a browser of CEF with its process
 | Moment | Tab | Page |
 |---|---|---|
 | Vein starts | comes from `session.json` | only the active one exists |
+| Vein crashed at the last two starts with this tab | stays | a page of Vein: "Vein stopped on this page". `App.guard` counts, `vein_hold` shows it |
 | You open the tab the first time | | `vein_show` makes it |
 | You go to another tab | stays | stays in memory, hidden |
 | You do not use a tab for 4 hours | stays, its icon gets lighter | `Live.tired` picks it, `vein_rest` closes it when nothing gets lost, and `EV_SLEPT` tells Blood |
@@ -145,6 +146,7 @@ A tab of Vein is not in a window of Chrome, so the functions of Chromium for tab
 | `~/.config/vein/binds` | Quick words and shortcuts, as text |
 | `~/Library/Application Support/Vein/session.json` | Spaces, groups, tabs, profiles, settings |
 | `…/history.json`, `window.json` | Visited pages, place of the window |
+| `…/tries.json` | How many times Vein started with the same tab and crashed. It goes one minute after the start. |
 | `…/Chromium/`, `Chromium/Vein-<id>` | Cookies, cache and site data of the profiles |
 | `…/Icons/`, `Extensions/<id>` | Site icons, unpacked extensions |
 | `…/lock` | The running copy of Vein holds it. A second copy removes no files |

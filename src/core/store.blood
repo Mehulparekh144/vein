@@ -73,6 +73,38 @@ priv fn remove(path: str) -> bool needs { std.sys.Fs, std.sys.Stdio } {
 
 priv fn files(dir: str) -> Vec<str> needs { std.sys.Fs } { [f.name.clone() for f in try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => [] }] }
 
+/// How many times in a row Vein started with this tab on the screen and did not get to `calm`.
+@derive(Copy, std.Json)
+priv struct Tries { tab: u64, n: u32 }
+
+/// So much time after a start, the tab on the screen did not stop Vein.
+pub const CALM: u64 = 30 * 1_000_000_000
+
+priv fn App.tries_file(s: App) -> str { "${std.path.parent(s.paths.session) ?? "/tmp"}/tries.json" }
+
+/// A page that crashed Vein at the last two starts must not load again, or Vein never opens.
+/// shortcut: it takes the tab on the screen as the cause. An extension that crashes each start still does. Then count the starts without tabs too.
+pub fn App.guard(mut s: App) needs { Web, std.sys.Fs, std.sys.Clock } {
+    s.begun = std.sys.Clock.now()
+    let id = s.b.active() ?? 0
+    let past = try { read_json<Tries>(s.tries_file())? } catch { std.sys.IoError { .. } => .None }
+    let n = if past is .Some(t) && t.tab == id { t.n + 1 } else { 1 }
+    if n > 2 && id != 0 {
+        s.held_back = if s.b.split_of(id) is .Some(p) { [p.left, p.right] } else { [id] }
+        for t in s.held_back { if s.b.tab_ix(t) is .Some(i) { Web.hold(t, s.b.tabs[i].title) } }
+    }
+    // A disk that takes no file only turns the guard off.
+    let _ = try { save(s.tries_file(), Tries { tab: id, n })?; true } catch { std.sys.IoError { .. } => false }
+}
+
+/// The start went well: no crash for `age`, or a normal end. A page that still waits for the user keeps its count.
+pub fn App.calm(mut s: App, age: u64) needs { std.sys.Fs, std.sys.Clock } {
+    s.held_back.retain { t => s.b.tab_ix(t) is .Some(_) }
+    if s.begun == 0 || !s.held_back.is_empty() || std.sys.Clock.now() - s.begun < age { return }
+    s.begun = 0
+    let _ = try { std.sys.Fs.remove(s.tries_file())?; true } catch { std.sys.IoError { .. } => false }
+}
+
 /// Removes the files of the extensions that are not in the list, while Chromium does not run. Without this at the start, a crash brings an extension back: Chromium writes some seconds later that it is off.
 pub fn App.sweep_extensions(s: App, data: str) needs { std.sys.Fs, std.sys.Stdio } {
     for f in files("$data/Extensions") { if !s.b.extensions.any({ e => e.id == f }) { let _ = remove("$data/Extensions/$f") } }

@@ -1583,6 +1583,72 @@ const checks = {
     await app.quit();
   },
 
+  async "a page that stops Vein at each start"() {
+    let app = await start();
+    await app.open("/type");
+    await app.open("/next");
+    await app.quit();
+    const { tabs } = app.state(), again = async () => { app = await start(app.home); }, stop = async () => { app.p.kill("SIGKILL"); await app.done; };
+    const loads = () => until("the page", async () => (await app.paths()).join() === "/next");
+    const held = async () => { const { url } = await until("the page of Vein", async () => (await app.pages()).find((t) => t.url.startsWith("data:"))); await until("its text", () => app.js(url, "document.querySelector('small') && 1")); return (js) => app.js(url, js); };
+
+    // One crash is not a reason, and a normal end starts the count again.
+    await again(); await loads(); await stop();
+    await again(); await loads(); await app.quit();
+    await again(); await loads(); await stop();
+    await again(); await loads(); await stop();
+    await again();
+    if (process.env.SHOTS) { await sleep(1500); for (let i = 0; i < 12; i++) await app.send(`move 100 ${600 + (i % 2)}`); await app.send(`shot ${process.env.SHOTS}-stopped.png`); }
+    assert.equal(await (await held())("document.querySelector('main').innerText.split(/\\n+/).slice(0, 4).join('|')"), `Vein stopped on this page|Vein did not load it again. Your other tabs still work, and nothing is lost.|Try Again|${site}/next`);
+    assert.equal((await app.pages()).length, 1, "the page did not load");
+    // The tab keeps its name and its address, and it waits also after a normal end or a minute without a crash.
+    await app.send("rest 0");
+    await sleep(1500);
+    assert.deepEqual(app.state().tabs, tabs);
+    await app.quit();
+    await again(); await held();
+    // Also after the tab slept.
+    await app.send("key cmd+alt+up");
+    await until("another tab", async () => (await app.paths()).includes("/type"));
+    await app.send("rest 0");
+    await until("the sleep", async () => (await app.paths()).join() === "/type");
+    await app.send("key cmd+alt+down");
+    await (await held())("document.querySelector('a').click()");
+    await until("the page", async () => (await app.paths()).join() === "/next,/type");
+    // "Back" shows the page of Vein again. The tab keeps its address, and Reload still opens the real page.
+    await app.send("key cmd+["); await held();
+    await sleep(1500);
+    assert.deepEqual(app.state().tabs, tabs);
+    await app.send("key cmd+r");
+    await until("the page again", async () => (await app.paths()).join() === "/next,/type");
+    // The user tried it, and it stops Vein again: once is enough now.
+    await stop(); await again(); await held();
+    await app.send("key cmd+r");
+    await loads();
+    // It runs for a minute.
+    await app.send("rest 0");
+    await stop(); await again(); await loads(); await stop();
+    await again(); await loads();
+
+    // Each half of a split view can be the reason.
+    for (const c of ["key ctrl+shift+=", `text ${site}/child`, "key return"]) await app.send(c);
+    await until("the pair", () => app.state().splits[0]);
+    for (let i = 0; i < 2; i++) { await stop(); await again(); await until("both", async () => (await app.paths()).join() === "/child,/next"); }
+    await stop(); await again();
+    await until("both wait", async () => { const all = await app.pages(); return all.length === 2 && all.every((t) => t.url.startsWith("data:")); });
+    for (const t of await app.pages()) await until("its text", () => app.js(t.url, "document.querySelector('small') && 1"));
+    // The user opens one and closes the other: nothing waits any more.
+    await app.send("key cmd+r");
+    await until("one page", async () => (await app.paths()).includes("/child"));
+    for (const c of ["key cmd+alt+up", "key cmd+w"]) await app.send(c);
+    await until("one left", async () => (await app.pages()).length === 1);
+    await app.quit();
+    await again();
+    await sleep(1000);
+    assert.ok((await app.pages()).every((t) => t.url.startsWith(site)), "the good page waits again");
+    await app.quit();
+  },
+
   async "a file with a long name"() {
     const app = await start();
     for (const n of [1, 2]) {
