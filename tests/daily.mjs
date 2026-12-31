@@ -958,12 +958,13 @@ const checks = {
     await until("the link", async () => (await app.paths()).includes("/next"));
     await until("the space", () => app.state().spaces.find((s) => s.id === app.state().space).profile === work);
     assert.match(await app.js("/type", "document.cookie"), /app=1/);
+    await app.send("menu Spaces/Next Space"); await until("the first space", () => app.state().space === home);
     await app.quit();
     // Without the folder of the profile, as after "Clear Browsing Data", the app still opens in its own profile and not in the first one.
     const folder = join(app.home, `Library/Application Support/Vein/Chromium/Vein-${work}`), mail = pathToFileURL(join(app.home, "Mail.app") + "/").href;
     rmSync(folder, { recursive: true });
-    let late = await start(app.home);
-    await late.send("menu Spaces/Next Space"); await until("the first space", () => late.state().space === home);
+    const late = await start(app.home);
+    assert.ok(!existsSync(folder), "the profile started without its app");
     await late.send(`openurl ${mail}`);
     await until("the window", async () => (await titles(late)).includes("T /app/mail"));
     await late.js("/app/mail", `open("/new"), 1`);
