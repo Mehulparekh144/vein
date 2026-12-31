@@ -338,6 +338,15 @@ void vein_on(const uint8_t *p, size_t n) {
     if (![on isEqual:g_on]) { g_on = on; g_keys = nil; }
 }
 
+NSArray<NSString *> *ext_on(void) { return g_on; }
+/// The name of an extension for its lines in the right-click menu. nil = it did not ask for them.
+NSString *ext_menu(NSString *ident) {
+    NSData *d = [NSData dataWithContentsOfFile:[ext_dir(ident) stringByAppendingPathComponent:@"manifest.json"]];
+    NSDictionary *m = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+    NSArray *can = m[@"permissions"];
+    return [can isKindOfClass:NSArray.class] && [can containsObject:@"contextMenus"] ? ext_text(ext_dir(ident), m, @"name") : nil;
+}
+
 /// "id\tcommand" of the extension that has this shortcut, or nil. The shortcuts of the menu bar come first, so no extension can take Copy or Quit.
 // shortcut: the user cannot change these keys, add them to the settings when two extensions want the same one.
 NSString *ext_command(NSString *chord) {
@@ -370,11 +379,13 @@ void vein_extension(uint64_t home, const uint8_t *p, size_t n, uint32_t what) {
         if ([g_leaving containsObject:key]) return;
         [g_leaving = g_leaving ?: [NSMutableSet new] addObject:key];
         push(EV_EXT, home, 8, f[0]);
+        ext_forget(home, f[0]); // The user can quit before the end.
         turn();
         manage(home, [NSString stringWithFormat:@"chrome-extension://%@/manifest.json", f[0]], @"chrome.management.uninstallSelf({showConfirmDialog: false}).then(() => '')", nil, ^(NSString *bad) {});
         // The extension can change that page and stay. So Chromium's own page looks, and turns it off. Its files go when Vein quits.
         manage(home, nil, [NSString stringWithFormat:@"chrome.management.get('%@').then(() => chrome.management.setEnabled('%@', false).then(() => ''), () => '')", f[0], f[0]], nil,
             ^(NSString *bad) {
+                ext_forget(home, f[0]);
                 if (!bad.length) { push(EV_EXT, home, 2, f[0]); return; }
                 // The extension can close Chromium's page. All profiles share its files, and Vein removes them at the next start.
                 push(EV_EXT, 0, 0, [NSString stringWithFormat:@"“%@” can still run. Restart Vein, and it is gone from all profiles.", f[1]]);

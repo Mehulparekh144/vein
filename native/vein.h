@@ -127,6 +127,8 @@ void ext_end(void);
 NSImage *ext_icon(NSString *ident); // 16 points, for a menu
 void ext_start(void);
 NSString *ext_command(NSString *chord);
+NSArray<NSString *> *ext_on(void);
+NSString *ext_menu(NSString *ident);
 int CEF_CALLBACK on_console(cef_display_handler_t *s, cef_browser_t *b, cef_log_severity_t level, const cef_string_t *text, const cef_string_t *source, int line);
 
 // serve.m
@@ -138,6 +140,9 @@ void serve_forget(cef_browser_t *b);
 bool serve_again(cef_browser_t *b);
 bool serve_moves(cef_browser_t *b, NSString *url); // true = the helper must not go there
 void stir(void);
+NSDictionary<NSString *, NSArray<NSDictionary *> *> *ext_lines(uint64_t home);
+void ext_picked(uint64_t home, NSArray *what);
+void ext_forget(uint64_t home, NSString *ident);
 
 // popup.m
 int CEF_CALLBACK on_size(cef_display_handler_t *s, cef_browser_t *b, const cef_size_t *to);

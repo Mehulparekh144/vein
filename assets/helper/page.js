@@ -14,7 +14,6 @@ async function tabs(wish) {
 const short = ({ id, window, index, active, pinned }) => ({ id, window, index, active, pinned });
 
 /// The events that each extension waits for. Its worker sleeps most of the time, so this stays after a restart.
-/// shortcut: a removed extension stays in this list and its messages go nowhere, clean it when that costs time.
 const waiting = JSON.parse(localStorage.waiting ?? "{}");
 const send = (id, vein) => chrome.runtime.sendMessage(id, { vein }).catch(() => {});
 let was, line = Promise.resolve();
@@ -50,10 +49,58 @@ globalThis.clicked = async (id, command) => {
   if (t) send(id, [{ name, tab: short(t), command }]);
 };
 
+/// The lines of each extension in the right-click menu. An extension makes them once, so they stay after a restart, as in Chromium.
+const lines = JSON.parse(localStorage.lines ?? "{}");
+/// Vein makes the menu, so it has a copy. An extension can send any value, and only these kinds stay.
+const named = (x) => ["string", "number"].includes(typeof x), texts = (x) => [x ?? []].flat().map((t) => `${t}`.toWellFormed());
+const plain = (l) => ({ id: l.id, parentId: named(l.parentId) ? l.parentId : null, title: `${l.title ?? ""}`.slice(0, 300).toWellFormed(), type: ["checkbox", "radio", "separator"].includes(l.type) ? l.type : "normal", contexts: texts(l.contexts ?? "page"),
+  checked: !!l.checked, enabled: l.enabled !== false, visible: l.visible !== false, documentUrlPatterns: texts(l.documentUrlPatterns), targetUrlPatterns: texts(l.targetUrlPatterns) });
+function publish() {
+  localStorage.lines = JSON.stringify(lines);
+  console.debug(`vein -1 ${JSON.stringify(Object.fromEntries(Object.entries(lines).map(([who, own]) => [who, own.filter((l) => l.visible).map((l) => ({ ...l, id: JSON.stringify(l.id), parentId: l.parentId === null ? "" : JSON.stringify(l.parentId) }))])))}`);
+}
+publish();
+function change(from, { op, id, item, made }) {
+  if (!named(id) && op !== "keep" && op !== "removeAll") throw new Error("A line needs an id");
+  const gone = new Set([id]);
+  let own = lines[from] ?? [];
+  // A line below another one comes after it.
+  if (op === "remove") for (const l of own) if (gone.has(l.parentId)) gone.add(l.id);
+  if (op === "update") own = own.map((l) => (l.id === id ? plain({ ...l, ...item, id }) : l));
+  else own = own.filter((l) => (op === "keep" ? made.includes(l.id) : op !== "removeAll" && !gone.has(l.id)));
+  if (op === "create") own.push(plain({ ...item, id }));
+  // All extensions share the place for the lines.
+  if (JSON.stringify(own).length > 200000) throw new Error("These are too many lines for Vein");
+  lines[from] = own;
+  publish();
+}
+/// The user removed this extension.
+globalThis.forget = (id) => { delete lines[id]; delete waiting[id]; localStorage.waiting = JSON.stringify(waiting); publish(); };
+/// The user picked a line in the menu of the page in `tab`. `key` = the id of the line as JSON.
+globalThis.picked = async (from, key, tab, info) => {
+  const own = lines[from] ?? [], l = own.find((l) => JSON.stringify(l.id) === key), kind = l?.type;
+  if (!l) return;
+  if (kind === "checkbox" || kind === "radio") {
+    Object.assign(info, { wasChecked: l.checked, checked: kind === "radio" || !l.checked });
+    // The radio lines that stand together are one group.
+    const near = own.filter((o) => o.parentId === l.parentId), at = near.indexOf(l);
+    if (kind === "radio") for (const step of [-1, 1]) for (let i = at + step; near[i]?.type === kind; i += step) near[i].checked = false;
+    l.checked = info.checked;
+    publish();
+  }
+  const t = (await tabs({ what: "list" })).list.find((t) => t.tab === tab);
+  if (!t) return;
+  // Vein knows a frame by its address, and an extension by its number.
+  const same = info.frameUrl ? ((await chrome.webNavigation.getAllFrames({ tabId: t.id })) ?? []).filter((f) => f.frameId && f.url === info.frameUrl) : [];
+  if (same.length === 1) info.frameId = same[0].frameId;
+  send(from, [{ name: "onPicked", tab: short(t), info: { ...info, menuItemId: l.id, parentMenuItemId: l.parentId ?? undefined } }]);
+};
+
 async function serve(m, from) {
+  if (m.what === "lines") { change(from, m); return { list: [] }; }
   if (m.what === "wait") {
     // All extensions share the place for these names.
-    if (!/^on(Created|Activated|Removed|Updated|FocusChanged|Clicked|Command)$/.test(m.name)) throw new Error("Vein does not know this event");
+    if (!/^on(Created|Activated|Removed|Updated|FocusChanged|Clicked|Command|Picked)$/.test(m.name)) throw new Error("Vein does not know this event");
     waiting[from] = [...new Set([...(waiting[from] ?? []), String(m.name)])];
     localStorage.waiting = JSON.stringify(waiting);
     stir();
