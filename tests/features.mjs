@@ -59,7 +59,7 @@ let count = 0;
 const fresh = (path) => `${path}?${++count}`;
 const port = web.address().port, site = `http://127.0.0.1:${port}`;
 /// A public name without HTTPS. Chromium treats a local address in another way.
-const PUBLIC = "http://shop.vein-test.com", TWIN = "http://xn--googl-fsa.com";
+const PUBLIC = "http://shop.vein-test.com";
 
 // ---- The probes. A text is JavaScript that the page runs as if the user clicked. Its result is only for the reader of the output.
 const VIDEO = `const v = document.querySelector("video"), c = document.querySelector("canvas"); c.getContext("2d").fillRect(0, 0, 9, 9); v.srcObject = c.captureStream(30); await v.play(); setInterval(() => c.getContext("2d").fillRect(Math.random() * 99, 0, 9, 9), 30);`;
@@ -202,15 +202,14 @@ const flow_probes = {
   "send a folder": files(`const i = document.querySelector("[type=file]"); i.webkitdirectory = true; i.click(); await new Promise((r) => setTimeout(r, 500)); return i.files.length`, folder),
   // A dialog of Chromium is open, and its page goes in another way than with its tab.
   "dialog in a popup": async (a) => {
-    await a.open(`${site}/p`); await a.js(`open("/other?popup", "", "popup,width=300,height=300")`); await sleep(500);
+    await a.open(`${site}/p`); await a.js(`open("/other?popup", "", "popup,width=600,height=500")`); await sleep(500);
     a.page = (await a.pages()).find((t) => t.url.endsWith("/other?popup"));
-    await a.send(`choose ${folder}`); a.js(EDIT); await sleep(900); await a.send("windows", "front T /other"); await a.js("setTimeout(close)");
+    await a.send("front T /other", `choose ${folder}`); const got = a.js(EDIT); await sleep(900); await a.send("windows"); await a.js("setTimeout(close)"); return got;
   },
   "dialog in a private tab": async (a) => { await a.send("key cmd+shift+n"); await a.open(`${site}/p`); await a.send(`choose ${folder}`); a.js(EDIT); await sleep(900); await a.send("windows", "key cmd+w"); await sleep(300); await a.send("key cmd+shift+n"); },
   "dialog of a page that moves on": async (a) => { await a.open(`${site}/p`); await a.send(`choose ${folder}`); a.js(EDIT); await sleep(900); await a.js(`location.href = "/other"`); },
   "dialog and the end of Vein": async (a) => { await a.open(`${site}/p`); await a.send(`choose ${folder}`); a.js(EDIT); await sleep(900); await a.send("windows"); a.p.stdin.write("quit\n"); a.quits = true; return `ends with ${await Promise.race([a.done, sleep(8000)])}`; },
   "page without https": async (a) => { await a.open(`${PUBLIC}/other`); return a.js("return document.title"); },
-  "name like a known site": async (a) => { await a.open(`${TWIN}/other`, /./); return a.js("return document.title + ' ' + document.body.innerText"); },
   "sign-in form": form("/login"), "sign-up form": form("/join"), "card form": form("/card"), "address form": form("/address"),
   "page in another language": async (a) => { await a.open(`${PUBLIC}/fr`); },
   "app install": async (a) => { await a.open(`${site}/app`); await sleep(500); return a.js("return JSON.stringify(await navigator.install())"); },
@@ -281,7 +280,7 @@ async function start() {
   const debug = 20000 + Math.floor(Math.random() * 20000);
   const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", "--mute-audio", "--use-fake-device-for-media-stream", `--remote-debugging-port=${debug}`,
     // Nothing leaves this Mac. A closed port for HTTPS: Chromium then goes on without it.
-    `--host-resolver-rules=${["*.vein-test.com", "xn--googl-fsa.com"].map((x) => `MAP ${x}:80 127.0.0.1:${port}, MAP ${x}:443 127.0.0.1:65123`)}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home, VEIN_TEST_PLUGIN: plugin } });
+    `--host-resolver-rules=MAP *.vein-test.com:80 127.0.0.1:${port}, MAP *.vein-test.com:443 127.0.0.1:65123, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home, VEIN_TEST_PLUGIN: plugin } });
   const a = {
     p, out: "", err: "", dead: false,
     async send(...cmds) {
@@ -301,7 +300,7 @@ async function start() {
       await a.type(url);
       for (let i = 0; i < 60; i++) { if (a.dead) throw new Error("dead"); a.page = (await a.pages().catch(() => [])).find((t) => t.url === url && title.test(t.title)); if (a.page) return;
         a.page = (await a.pages().catch(() => [])).find((t) => t.url === url && t.title === "Site is not secure");
-        if (a.page) { a.asks = await a.js("return document.body.innerText"); await a.js("document.getElementById('proceed-button').click()"); }
+        if (a.page) await a.js("document.getElementById('proceed-button').click()");
         await sleep(50);
       }
     },

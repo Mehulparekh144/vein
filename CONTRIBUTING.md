@@ -50,6 +50,7 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `node tests/start.mjs` | First start and private space |
 | `node tests/shell.mjs` | Menus, window, links from other apps, About |
 | `node tests/daily.mjs` | Defects that a daily user would find: full screen, close, quit, links, many tabs |
+| `node tests/features.mjs` | Asks Chromium for each feature that a page or a plugin can use. Vein must still run. |
 | `node tests/release.mjs` | The update inside Vein: a wrong file, a real change of the app, and macOS says no |
 | `node tests/crx.mjs` | Files of the Chrome Web Store: signature, unpack, manifest. No window. |
 | `node tests/update.mjs` | The update script with a false server. It builds Vein and runs `tests/e2e.mjs`. It leaves no test copy, so run `tools/bundle.sh` after it. |
@@ -87,6 +88,9 @@ GitHub builds Vein for each pull request and runs `blood check`, `blood lint`, `
 These bugs were hard to find. Do not bring them back.
 
 - **Crash at start, about 1 in 50.** Chromium changes the memory allocator while it loads. Another thread that frees memory at that moment crashes. `vein_init` must load Chromium before the first window opens.
+- **A dialog of Chromium can stop Vein.** There are two causes. Run `tests/features.mjs` after each update of Chromium, and add a probe for a new feature with a dialog.
+  - Chromium looks for the window of Chrome that has the tab. Vein has none, and Chromium does not check for that. Turn the feature off in `QUIET` (`native/app.m`).
+  - A dialog is still open when its page goes. CEF frees an object that the dialog uses a moment later. `close_dialogs` in `native/pages/page.m` closes it before.
 - **Lost letters after a shortcut.** Shortcuts and typed text use two paths. `g_hold` in `native/app.m` holds keys until Blood has handled the shortcut.
 - **Lost letters in fast text (text expanders).** The Blood UI takes 64 events in one turn and loses text after that. `g_keys` limits the keys in one turn.
 - **Closed pages stayed alive.** Blood calls native functions without an autorelease pool. Each `vein_*` function that uses Objective-C objects needs `POOL;`.
