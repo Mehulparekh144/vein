@@ -14,11 +14,11 @@ const web = createServer((q, r) => {
     r.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": `attachment; filename="${url.searchParams.get("name")}"`, "content-length": 40 << 20 });
     const part = Buffer.alloc(1 << 20, 7);
     let n = 0;
-    const next = () => { if (++n > 40) return r.end(); r.write(part); setTimeout(next, url.searchParams.has("slow") ? 200 : 0); };
+    const next = () => { if (++n > 40) return r.end(); r.write(part); setTimeout(next, Number(url.searchParams.get("slow"))); };
     return next();
   }
   r.writeHead(200, { "content-type": "text/html" }).end(`<title>T start</title><style>body{margin:0;font:16px system-ui;color-scheme:light dark}a,button{position:fixed;left:0;width:100%;height:150px;border:0;display:grid;place-items:center;font:inherit}</style>
-    <a href="/file?name=Trail%20map.pdf" style="top:120px">Trail map</a><a href="/file?name=Lake%20tour.mp4&slow" style="top:270px">Lake tour</a>
+    <a href="/file?name=Trail%20map.pdf" style="top:120px">Trail map</a><a href="/file?name=Lake%20tour.mp4&slow=200" style="top:270px">Lake tour</a>
     <button style="top:420px" onclick="navigator.mediaDevices.getUserMedia({ video: true }).then(() => document.title = 'T yes', () => document.title = 'T no')">Call</button>`);
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
@@ -82,6 +82,20 @@ try {
   await mouse(700, 300);
   await send("click 565 98");
   await line(/^event 1 11 0 T yes/m);
+  // A private download ends after its space is gone. The list has the two other files, and nothing above them.
+  await send("key cmd+shift+n", "key cmd+t", `text http://127.0.0.1:${web.address().port}/file?name=Secret.bin&slow=50`, "key return");
+  await line(/^event 25 \d+ 0 [1-9].*Secret\.bin/m);
+  await send("menu Spaces/Delete Space");
+  await line(/^event 25 \d+ 2 .*Secret\.bin/m);
+  await send("click 178 794");
+  await sleep(1200);
+  await mouse(100, 646);
+  await shot("private");
+  await send("click 100 646"); await sleep(300);
+  assert.doesNotMatch(out.slice(mark), /^open /m, "the name of a private file stays");
+  await mouse(100, 742);
+  await send("click 100 742");
+  await line(/^open .*Trail%20map\.pdf/m);
   await send("quit");
   assert.equal(await Promise.race([done, sleep(8000)]), 0);
   assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus");

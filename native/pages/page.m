@@ -499,6 +499,12 @@ void vein_focus(int32_t page) {
     pointer_check();
 }
 
+int32_t vein_typing(void) {
+    POOL;
+    NSView *v = (NSView *)g_host.window.firstResponder;
+    return popup_open() ? 2 : [v isKindOfClass:NSView.class] && [v isDescendantOf:g_host];
+}
+
 /// NULL = its profile is not ready.
 static cef_browser_t *make(NSView *in, NSString *url, uint64_t home) {
     NSData *u = utf16(url);

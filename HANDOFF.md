@@ -46,7 +46,7 @@ Tests, rules for changes and old bugs that must not come back: `CONTRIBUTING.md`
 
 ## Security: accepted limits
 
-A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a second audit before 1.1.0 (`[sec 1/4]` to `[sec 4/4]`), and one of all changes before 1.1.2 and before 1.1.3. These points stay open on purpose:
+A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a second audit before 1.1.0 (`[sec 1/4]` to `[sec 4/4]`), and one of all changes before 1.1.2, 1.1.3 and 1.1.4. These points stay open on purpose:
 
 - A program of the same user can change `/Applications/Vein.app`. Only a signature of an Apple developer stops that.
 - CEF does not sign its builds. The hash comes from the same server as the build. After the first check, the build trusts `vendor/cef`.
@@ -56,16 +56,15 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 - A second bad session file replaces the first `.bad` file.
 - An exception of the blocker for `site:port` works for all ports of the site.
 - After a step back to an older Chromium, cookies can be lost.
-- A private download that still runs stays in the list after the private space closes.
+- A private download that still runs stays in the list after the private space closes, until it ends.
 - A device of the network that has a certificate gets a request when a page names it as the picture of its card.
 - An extension with `activeTab` gets all sites. Chrome gives it one site at the moment of a click. The question before the install says that.
 
 ## Known issues
 
-- **Extensions:** when an extension stops the job of its removal, it still runs until the restart. Then Vein deletes its files, and it goes from all profiles, because they share the files. When it stops Turn Off, it stays on, and Vein says so. When it is in more than one profile, and the user quits before the end of its removal, it stays in the list, and the user must remove it again. After a crash in the first seconds after such a removal or after Turn Off, it can run in that profile again, and the list does not show that. When the user adds the same extension again in another profile, it also starts in the first one, and the list does not show it there.
+- **Extensions:** when an extension stops the job of its removal, it still runs until the restart. Then Vein deletes its files, and it goes from all profiles, because they share the files. When it stops Turn Off, it stays on, and Vein says so. When it is in more than one profile, and the user quits before the end of its removal, it stays in the list, and the user must remove it again. After a crash in the first seconds after such a removal or after Turn Off, it can run in that profile again, and the list does not show that. When the user adds the same extension again in another profile, it also starts in the first one, and the list does not show it there. "Add Plugin…" or an install in a new profile without a tab fails the first time ("The profile is not ready"), and the next try works. When `Chromium` is a link to another disk from before 1.1.4, add each extension again: its old files are beside the target of the link, and it gets no new versions.
 - **Reports:** a report has no address for an answer. Everybody can send to the server, and only its limits stop a flood: 5 in a minute. Delete the server to stop all. The same crash from many people makes many issues.
 - `docs/AUDIT.md` lists the open defects. The first ones to fix: 10 (a page that breaks off), 11 (delete a space without a question).
-- With the find bar open, the page gets the keyboard when an extension closes a tab.
 - **No H.264 and no AAC.** The free CEF build has only VP9, AV1 and Opus. Some videos, for example on X and nytimes.com, do not play. YouTube plays. A CEF build with codecs needs Xcode, about 100 GB and many hours.
 - **No Widevine.** Netflix and similar sites do not play.
 - Vein saves no passwords, and it will not: people use the password manager that they trust, as an extension. `tests/daily.mjs` has a small one that fills a form from its popup, with a shortcut and from the right-click menu. No passkeys of this Mac, no sync. A passkey on a phone or tablet goes through Bluetooth, and macOS asks you first. The sign-in works with a real phone. **Bitwarden** 2026.11.3 was tested with a made-up account on a server of this Mac. It fills from its popup, with ⇧⌘L, from the right-click menu and from its menu in the field. This test had no window: the scripts of Vein were real, and the app side was a stand-in. In the app itself, only the install was tested. 1Password and iCloud Passwords were not tested, and no extension fills the sign-in window of a server (HTTP 401).
@@ -98,8 +97,8 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 
 ## Next steps
 
-0. The security audit before 1.1.3 is done: 0 critical, 0 high, 4 medium and 61 low findings. Pull request 139 fixes two of the 4 medium ones, `[evict 1/1]` fixes the third, and the others are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-4/FINAL-REPORT.md`. The next audit reads what changed: give it `run-4/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
-   **Open before 1.1.4:** this audit did not read pull requests 129 to 131 (password managers as extensions) and 142 (the removal of extensions).
+0. The security audit before 1.1.4 is done, with pull requests 129 to 131 and 142: 0 critical, 0 high, 0 medium and 72 low findings. `[keep 1/3]` to `[keep 3/3]` fix the most useful low ones, and the others are open. The audit did not read these three. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-5/FINAL-REPORT.md`. The next audit reads what changed: give it `run-5/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
+   **Next:** publish 1.1.4, see point 7.
 1. Less work for the processor: change 4 in `docs/PERFORMANCE.md` (a slower main loop at rest, frozen pages).
 2. Use the app for a day. Write down what is missing.
 3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.

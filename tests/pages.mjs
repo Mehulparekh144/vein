@@ -255,6 +255,23 @@ const checks = {
     await send("key escape", "key cmd+f");
     await event(22, id, "[12]", "2");
     await send("key escape");
+    // The page closes a tab that it opened while the user types in the bar. The keys still go to the bar and not to the page.
+    await js("/words", `w = open("/next"); onkeydown = (e) => { document.title = "got " + e.key }; 1`);
+    const next = await until("the new tab", () => session().tabs.find((t) => t.url.endsWith("/next"))?.id);
+    await send("menu Window/Previous Tab", "key cmd+f", "text needle");
+    out = ""; await js("/words", "w.close(); 1");
+    await until("no new tab", () => !session().tabs.some((t) => t.id === next));
+    out = ""; await send("text  one");
+    await event(22, id, 1, "1");
+    assert.equal(await js("/words", "document.title"), "T /words");
+    // In the page, the keys stay in the page.
+    await js("/words", `w = open("/next"); 1`);
+    const again = await until("the new tab", () => session().tabs.find((t) => t.url.endsWith("/next"))?.id);
+    await send("menu Window/Previous Tab", "key cmd+f", "click 700 700");
+    await js("/words", "w.close(); 1");
+    await until("no new tab", () => !session().tabs.some((t) => t.id === again));
+    await send("key x");
+    await until("the key", async () => (await js("/words", "document.title")) === "got x");
     await send("key cmd+w");
   },
 
