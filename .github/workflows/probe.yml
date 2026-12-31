@@ -3,16 +3,19 @@ on: { push: { branches: ["probe/**"] } }
 permissions: { contents: read }
 jobs:
   app:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26], how: [panel, plain] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-26], how: [many], ref: [v1.1.5, v1.1.6] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - run: |
           curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$(sed -n 's/^ *toolchain: "\(.*\)"$/\1/p' package.blood)"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-      - run: tools/bundle.sh
+      - run: |
+          git checkout ${{ matrix.ref }} -- src native assets tools package.blood
+          sed -i '' 's/    if (testing()) { printf("event/    if (testing() || getenv("VEIN_LOG")) { printf("event/' native/app.m
+          tools/bundle.sh
       - name: real clicks
         run: |
           clang -fobjc-arc -framework Cocoa probe/act.m -o act; mkdir out
@@ -22,4 +25,4 @@ jobs:
           python3 probe/run.py ${{ matrix.how }} | tee out/steps.txt
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "${{ matrix.how }}-${{ matrix.os }}", path: out }
+        with: { name: "${{ matrix.how }}-${{ matrix.ref }}", path: out }

@@ -34,6 +34,25 @@ def tabs(name):
     for i in (1, 3): act("click", 90, row(i)); tell(f"{name} tab {i}")
     act("click", 90, row(6)); tell(f"{name} song tab")
 
+MANY = sys.argv[1] == "many"
+def name():
+    try: d = json.load(open(home + "/Library/Application Support/Vein/session.json")); a = d["spaces"][0]["active"]; return next(t["url"].rsplit("/", 1)[1] for t in d["tabs"] if t["id"] == a)
+    except Exception as e: return repr(e)
+def hit(y, what="click"):
+    act("click", 90, y); time.sleep(1.8); print(f"   {what} at {y}: active is {name()}"); tell(f"{what} at {y}", 0.1); act("key", 53); time.sleep(0.6)
+if MANY:
+    for i in range(30): sh("open", "-a", app, f"http://127.0.0.1:8123/p{i}"); time.sleep(0.7)
+    sh("open", "-a", app, "http://127.0.0.1:8123/song"); time.sleep(3)
+    print("window", act("where")); tell("start")
+    act("click", 700, 400); tell("song plays", 4)
+    for y in (560, 520, 480, 300): hit(y)
+    act("click", 700, 400); act("move", 90, 300); tell("other page clicked", 1)
+    for i in range(12): act("wheel", 90, 300, -120)
+    tell("scrolled down", 1); hit(560); hit(300)
+    for i in range(12): act("wheel", 90, 300, 120)
+    tell("scrolled up", 1); hit(300); hit(560)
+    sys.exit()
+
 for i in range(6): sh("open", "-a", app, f"http://127.0.0.1:8123/p{i}"); time.sleep(1.2)
 sh("open", "-a", app, "http://127.0.0.1:8123/song"); time.sleep(2)
 print("window", act("where")); tell("start")

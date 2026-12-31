@@ -16,5 +16,6 @@ int main(int c, char **v) { @autoreleasepool {
     }
     CGPoint at = CGPointMake(r.origin.x + atof(v[2]), r.origin.y + atof(v[3]));
     post(kCGEventMouseMoved, at, 0); usleep(150000);
+    if (!strcmp(v[1], "wheel")) { CGEventRef e = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 1, atoi(v[4])); CGEventPost(kCGHIDEventTap, e); CFRelease(e); usleep(30000); }
     if (!strcmp(v[1], "click")) { post(kCGEventLeftMouseDown, at, 1); post(kCGEventLeftMouseUp, at, 1); }
 } return 0; }
