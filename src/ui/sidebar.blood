@@ -29,11 +29,13 @@ pub struct Scroll {
     pub jumps: f32 = 0.0
     /// The tab and the space of the last jump.
     tab: u64 = 0, space: u64 = 0
+    /// The height of the list.
+    room: f32 = 0.0
     /// The size of the window.
     pub tall: f32 = 0.0, pub wide: f32 = 0.0
 }
 
-/// Brings a new active tab into view, with one more row above or below it, and keeps the list inside its ends.
+/// Brings a new active tab into view, with one more row above or below it, and keeps the list inside its ends. When the list gets shorter, an active tab in view stays in view.
 pub fn App.follow(mut s: App) {
     if s.list.tall == 0.0 { return }
     let rows = s.b.list()
@@ -45,15 +47,17 @@ pub fn App.follow(mut s: App) {
     // A row in the hand stays below the hand.
     let free = if s.held is .Some(d) { d.done } else { true }
     let fresh = free && (tab != s.list.tab || s.b.space != s.list.space)
-    if fresh {
-        if rows.find_index({ r => r == (Row.Tab { id: tab }) }) is .Some(i) {
-            let top = i.to_f32() * STEP
-            s.list.y = std.num.max(top + 2.0 * STEP - room, std.num.min(top - STEP, was))
+    if rows.find_index({ r => r == (Row.Tab { id: tab }) }) is .Some(i) {
+        let top = i.to_f32() * STEP
+        // For example, the card of the player comes below the list.
+        if fresh || free && room < s.list.room && top >= was && top + ROW <= was + s.list.room {
+            s.list.y = std.num.min(top, std.num.max(top + 2.0 * STEP - room, if fresh { std.num.min(top - STEP, was) } else { was }))
         }
     }
     s.list.y = std.num.max(0.0, std.num.min(s.list.y, rows.len().to_f32() * STEP + ROW - room))
+    if (fresh || room != s.list.room) && s.b.space == s.list.space { s.list.jumps += s.list.y - was }
+    if free { s.list.room = room }
     if fresh {
-        if s.b.space == s.list.space { s.list.jumps += s.list.y - was }
         s.list.tab = tab
         s.list.space = s.b.space
     }
