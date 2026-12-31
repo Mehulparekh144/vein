@@ -367,7 +367,7 @@ async function probe(name, run) {
   crashes.push(name);
   console.log(`CRASH ${name}${a.at ? ` at ${a.at}` : ""}: ${await a.done}${a.windows?.length ? ` [windows: ${a.windows}]` : ""}\n  ${a.err.split("\n").filter((l) => /FATAL|Check failed|^CRASH|^at /.test(l)).slice(0, 16).join("\n  ")}`);
 }
-const page = (code) => async (a) => { await a.open(`${site}/p`); const got = a.js(code); await sleep(500); await a.yes(); return got; };
+const page = (code, at = site) => async (a) => { await a.open(`${at}/p`); const got = a.js(code); await sleep(500); await a.yes(); return got; };
 /// Runs the code in a page of the plugin. The first call adds the plugin, as the user does.
 const in_plugin = (code) => async (a) => {
   const find = () => { try { return JSON.parse(readFileSync(join(home, "Library/Application Support/Vein/session.json"))).extensions.find((x) => x.name === "Probe"); } catch {} };
@@ -379,7 +379,7 @@ const in_plugin = (code) => async (a) => {
 };
 
 const all = [...Object.entries(web_probes).map(([n, c]) => [n, page(c)]), ...Object.entries(flow_probes), ...Object.entries(plugin_probes).map(([n, c]) => [`plugin ${n}`, in_plugin(c)]),
-  ...(ALONE ? [...Object.entries(alone_probes).map(([n, c]) => [n, page(c)]), ...Object.entries(plugin_alone).map(([n, c]) => [`plugin ${n}`, in_plugin(c)])] : [])];
+  ...(ALONE ? [...Object.entries(alone_probes).map(([n, c]) => [n, page(c, n.startsWith("passkey") ? `http://localhost:${port}` : site)]), ...Object.entries(plugin_alone).map(([n, c]) => [`plugin ${n}`, in_plugin(c)])] : [])];
 const only = process.argv.slice(2);
 try {
   for (const [name, run] of all) if (!only.length || only.includes(name) || only.includes(name.split(" ")[0] + " *")) await probe(name, run);
