@@ -46,8 +46,9 @@ static NSString *html_of(int code, NSString *url, NSString *detail) {
 void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code, const cef_string_t *text, const cef_string_t *url) {
     if (!g_waiting) { g_waiting = [NSMutableDictionary new]; g_server = [NSMutableDictionary new]; }
     if (f->is_main(f) && code != ERR_ABORTED && !serve_again(b)) {
-        // For a wrong certificate Chromium has its own warning, which knows when the user can go on. Only the advertisement for Chrome goes.
-        bool warning = code <= ERR_CERT_COMMON_NAME_INVALID && code > ERR_CERT_END;
+        // For a wrong certificate, a site without HTTPS and a name like that of a known site, Chromium has its own warning, which knows when the user can go on.
+        // Only the advertisement for Chrome goes.
+        bool warning = (code <= ERR_CERT_COMMON_NAME_INVALID && code > ERR_CERT_END) || code == ERR_BLOCKED_BY_CLIENT;
         NSData *html = warning ? nil : [NSJSONSerialization dataWithJSONObject:html_of(code, str(url), str(text)) options:NSJSONWritingFragmentsAllowed error:nil];
         g_waiting[@(b->get_identifier(b))] = warning ? @"document.getElementById('enhanced-protection-message')?.remove()"
             : [NSString stringWithFormat:@"document.open();document.write(%@);document.close()", [[NSString alloc] initWithData:html encoding:NSUTF8StringEncoding]];
