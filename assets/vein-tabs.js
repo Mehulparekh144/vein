@@ -77,7 +77,7 @@
       const own = menus[op].bind(menus);
       const value = (...a) => {
         const done = typeof a.at(-1) === "function" ? a.pop() : null;
-        while (a.length && a.at(-1) === undefined) a.pop();
+        while (a.length && a.at(-1) == null) a.pop();
         const tell = () => (op === "create" ? copy(op, id, a[0]) : copy(op, ...a));
         if (!done && op !== "create") return own(...a).then(tell);
         const id = own(...a, () => { if (!runtime.lastError) tell(); done?.(); });

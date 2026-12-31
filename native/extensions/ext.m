@@ -379,12 +379,14 @@ void vein_extension(uint64_t home, const uint8_t *p, size_t n, uint32_t what) {
         if ([g_leaving containsObject:key]) return;
         [g_leaving = g_leaving ?: [NSMutableSet new] addObject:key];
         push(EV_EXT, home, 8, f[0]);
+        ext_forget(home, f[0]); // The user can quit before the end.
         turn();
         manage(home, [NSString stringWithFormat:@"chrome-extension://%@/manifest.json", f[0]], @"chrome.management.uninstallSelf({showConfirmDialog: false}).then(() => '')", nil, ^(NSString *bad) {});
         // The extension can change that page and stay. So Chromium's own page looks, and turns it off. Its files go when Vein quits.
         manage(home, nil, [NSString stringWithFormat:@"chrome.management.get('%@').then(() => chrome.management.setEnabled('%@', false).then(() => ''), () => '')", f[0], f[0]], nil,
             ^(NSString *bad) {
-                if (!bad.length) { ext_forget(home, f[0]); push(EV_EXT, home, 2, f[0]); return; }
+                ext_forget(home, f[0]);
+                if (!bad.length) { push(EV_EXT, home, 2, f[0]); return; }
                 // The extension can close Chromium's page. All profiles share its files, and Vein removes them at the next start.
                 push(EV_EXT, 0, 0, [NSString stringWithFormat:@"“%@” can still run. Restart Vein, and it is gone from all profiles.", f[1]]);
                 push(EV_EXT, home, 6, f[0]);

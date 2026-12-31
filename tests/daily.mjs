@@ -54,10 +54,10 @@ const keeper = {
   "sw.js": `importScripts("fill.js"); chrome.commands.onCommand.addListener((name, tab) => fill(name + " " + new URL(tab.url).pathname));
     chrome.contextMenus.onClicked.addListener((info, tab) => fill([info.menuItemId, info.checked ?? info.editable, info.selectionText ?? new URL(tab.url).pathname].join(" ") + (info.frameId ? " in a frame" : "")));
     // This one comes before the event of the install.
-    chrome.contextMenus.create({ id: "early", title: "Early", contexts: ["all"], documentUrlPatterns: ["http://127.0.0.1/type*"] }, () => chrome.runtime.lastError);
+    chrome.contextMenus.create({ id: "early", title: "Early", contexts: ["all"], documentUrlPatterns: ["http://127.0.0.1:*/type*"] }, () => chrome.runtime.lastError);
     chrome.runtime.onInstalled.addListener(async () => {
       for (const x of [{ id: "all", title: "Passwords", contexts: ["all"] }, { id: "old", title: "Old", contexts: ["all"] }, { id: "in-old", parentId: "old", title: "In old" }, { id: "fill", parentId: "all", title: "?", contexts: ["editable"], targetUrlPatterns: ["https://a.test/*"] }, { id: "here", parentId: "all", title: "Only here", contexts: ["all"], documentUrlPatterns: ["*://127.0.0.1/sign-in*"] }, { id: "link", parentId: "all", title: "For a link", contexts: ["link"] },
-        { id: "away", title: "On another site", contexts: ["all"], documentUrlPatterns: ["https://*.a.test/*"] }, { id: "keep", type: "checkbox", title: "Keep & use “%s”", contexts: ["selection"] }]) chrome.contextMenus.create(x, undefined);
+        { id: "away", title: "On another site", contexts: ["all"], documentUrlPatterns: ["https://*.a.test/*"] }, { id: "keep", type: "checkbox", title: "Keep & use “%s”", contexts: ["selection"] }]) chrome.contextMenus.create(x, null);
       await chrome.contextMenus.update("fill", { title: "Fill ann" }); await chrome.contextMenus.remove("old");
     });`,
   "fill.js": `const fill = async (name) => { const [t] = await chrome.tabs.query({ active: true, currentWindow: true }); return chrome.tabs.sendMessage(t.id, { name, word: "test word" }); };`,
