@@ -588,8 +588,8 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             5 | 7 => { for e in mut s.b.extensions { if e.id == text && e.profile == ev.tab { e.off = ev.flag == 5 } }; s.touch(mut c) }
             // It stopped its removal. All profiles share its files, and they go at the next start when no profile has it in the list.
             6 => { s.b.extensions.retain { e => e.id != text }; s.touch(mut c) }
-            // The user can quit before the end of the removal. The files go with the last row. With more rows they stay, so this row stays too, until the end.
-            8 => if [1u8 for e in s.b.extensions if e.id == text].len() == 1 { s.b.extensions.retain { e => e.id != text }; s.touch(mut c) }
+            // The user can quit before the end of the removal. The files go with the last row. When another profile has it they stay, so this row stays too, until the end.
+            8 => if !s.b.extensions.any({ e => e.id == text && e.profile != ev.tab }) { s.b.extensions.retain { e => e.id != text }; s.touch(mut c) }
             _ => {
                 // A new version does not bring one back that the user removed.
                 if ev.flag == 3 && !s.b.extensions.any({ e => e.profile == ev.tab && text.starts_with("${e.id}\t") }) { return }

@@ -1304,8 +1304,11 @@ const checks = {
     await until("it runs", runs, 20000);
     await leave(2);
     await until("it runs again", runs, 20000);
-    await remove(1);
-    assert.deepEqual([app.state().extensions[0].profile, await runs()], [0, false]);
+    // The list does not change yet, so the user can try again. The second removal must not turn it on again.
+    await remove(2); await remove(1);
+    assert.equal(app.out.match(/^event 51 \d+ 8 /gm).length, 1);
+    await sleep(3000);
+    assert.deepEqual([app.state().extensions.map((e) => e.profile), await runs()], [[0], false]);
     await app.quit();
   },
 

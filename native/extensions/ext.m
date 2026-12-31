@@ -85,7 +85,7 @@ static void CEF_CALLBACK on_no_page(cef_load_handler_t *s, cef_browser_t *b, cef
 }
 /// An extension knows the number of this tab. It can try to move it to its own site, or load it again and again. Then a job would end without its work, so the page loads one time.
 static int CEF_CALLBACK on_browse(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_request_t *r, int gesture, int redirect) {
-    bool moves = f->is_main(f) && (g_opened || ![take(r->get_url(r)) isEqualToString:g_jobs.firstObject.page]);
+    bool moves = f->is_main(f) && (g_opened || !g_jobs.firstObject.done || ![take(r->get_url(r)) isEqualToString:g_jobs.firstObject.page]);
     REL(r); REL(f); REL(b);
     return moves;
 }
@@ -227,6 +227,7 @@ static NSData *icon(NSString *dir, NSDictionary *m) {
 
 static NSMutableArray<void (^)(void)> *g_wishes; // one after the other
 static NSMutableSet<NSString *> *g_stopped;         // "id profile" that the user turned off or removed since the start
+static NSMutableSet<NSString *> *g_leaving;         // "id profile" that the user removed. A second removal would turn it on again.
 static NSString *key_of(NSString *ident, NSString *home) { return [NSString stringWithFormat:@"%@ %@", ident, home]; }
 static bool g_asked;                             // a store page waits for its answer
 
@@ -275,7 +276,7 @@ static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident, N
                 NSArray<NSString *> *to = [homes filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *h, NSDictionary *x) { return !looks || ![g_stopped containsObject:key_of(ident, h)]; }]];
                 if (!to.count) r = NSAlertSecondButtonReturn;
                 if (r != NSAlertFirstButtonReturn) { [fm removeItemAtPath:dir error:nil]; tell(@"user_cancelled", nil); return; }
-                for (NSString *h in to) [g_stopped removeObject:key_of(ident, h)];
+                for (NSString *h in to) { [g_stopped removeObject:key_of(ident, h)]; [g_leaving removeObject:key_of(ident, h)]; }
                 [fm removeItemAtPath:ext_dir(ident) error:nil];
                 [fm moveItemAtPath:dir toPath:ext_dir(ident) error:nil];
                 tabs_file(ext_dir(ident));
@@ -341,6 +342,8 @@ void vein_extension(uint64_t home, const uint8_t *p, size_t n, uint32_t what) {
     if (what < 2) { turn(); return; }
     // Chromium's page would ask again, in this window that nobody sees. Only the extension itself can go without a question, and it must be on for that.
     void (^go)(void) = ^{
+        if ([g_leaving containsObject:key]) return;
+        [g_leaving = g_leaving ?: [NSMutableSet new] addObject:key];
         push(EV_EXT, home, 8, f[0]);
         turn();
         manage(home, [NSString stringWithFormat:@"chrome-extension://%@/manifest.json", f[0]], @"chrome.management.uninstallSelf({showConfirmDialog: false}).then(() => '')", nil, ^(NSString *bad) {});
