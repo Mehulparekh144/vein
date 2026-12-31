@@ -69,7 +69,7 @@ try {
   await drag(100, row(3, 1), 60, 62);
   await saved("*c *a G .d .b");
   // The first tile goes behind the second one, and then down into the list.
-  await drag(26, 112, 65, 112);
+  await drag(26, 112, 105, 112);
   await saved("*a *c G .d .b");
   await drag(26, 112, 60, 420);
   await saved("*c G .d .b a");

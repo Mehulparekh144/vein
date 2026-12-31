@@ -5,11 +5,11 @@ pub const ROW: f32 = 34.0
 pub const STEP: f32 = 36.0
 pub const IN: f32 = SIDE_W - 16.0
 /// Pinned tabs in one row, their size and their distance.
-pub const PINS: u64 = 6
-pub const PIN_W: f32 = 36.0
-pub const PIN_GAP: f32 = (IN - 6.0 * PIN_W) / 5.0
+pub const PINS: u64 = 3
+pub const PIN_GAP: f32 = 6.0
+pub const PIN_W: f32 = (IN - 2.0 * PIN_GAP) / 3.0
 pub const PIN_H: f32 = 36.0
-pub const PIN_STEP: f32 = 42.0
+pub const PIN_STEP: f32 = PIN_H + PIN_GAP
 /// The height of the navigation and of the address, where a menu of the address opens, and where the tabs start.
 priv const NAV: f32 = 50.0
 priv const ADDRESS: f32 = 34.0
@@ -253,7 +253,7 @@ priv fn shield(mut v: ui.View<Msg>, l: Look, off: bool, count: str, n: u32) {
     }
 }
 
-/// Pinned tabs, six in a row. A pinned tab is a place, so its icon is enough. The active one has a piece of the line below it.
+/// Pinned tabs, three in a row. A pinned tab is a place, so its icon is enough. The active one has a border.
 priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
     let ids = s.b.pins()
     let drop = if s.held is .Some(d) { d.pins() } else { false }
@@ -265,26 +265,20 @@ priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
             let id = if i < ids.len() { ids[i] } else { 0 }
             let on = s.b.active() == .Some(id)
             let at = ui.Insets { left: (i % PINS).to_f32() * (PIN_W + PIN_GAP), top: (i / PINS).to_f32() * PIN_STEP, right: 0.0, bottom: 0.0 }
-            v.col("p$id", ui.Box { w: .Hug, h: .Hug, align: .Center, pad: at }) { mut v =>
-                let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.07)), pressed_bg: .Some(l.fill(0.12)), radius: 10.0, squircle: true, animate: true, fade_enter: true
-                    border_w: if id == 0 { 1.5 } else { 0.0 }, border: .Some(if id == 0 { l.accent } else { ui.Color.clear() }) })
-                v.row("tile", ui.Box { w: .Fixed { pt: PIN_W }, h: .Fixed { pt: PIN_H }, gap: 1.0, align: .Center, justify: .Center, style: st }) { mut v =>
+            v.col("p$id", ui.Box { w: .Hug, h: .Hug, pad: at }) { mut v =>
+                let st = v.style(ui.Style { bg: .Some(if id == 0 { ui.Color.clear() } else { l.fill(if on { 0.16 } else { 0.09 }) }), hover_bg: .Some(l.fill(if on { 0.16 } else { 0.13 })), pressed_bg: .Some(l.fill(0.19)), radius: 10.0, squircle: true, animate: true, fade_enter: true
+                    border_w: 1.5, border: .Some(if on || id == 0 { l.accent } else { ui.Color.clear() }) })
+                v.row("tile", ui.Box { w: .Fixed { pt: PIN_W }, h: .Fixed { pt: PIN_H }, gap: 3.0, align: .Center, justify: .Center, style: st }) { mut v =>
                     // The place for the tab in the hand.
                     if id == 0 { symbol(mut v, "i", "pin.fill", 18.0, 12.0, l.accent); return }
                     let t = s.b.tab_ix(id) ?? return
                     v.on_click(.Show { id })
                     v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
                     v.describe_click_label(s.b.tabs[t].title)
-                    let sound = s.live.has_sound_sign(id)
-                    site_icon(s, l, mut v, s.b.tabs[t].url, s.busy.contains(id), if sound { 16.0 } else { 20.0 }, 1.0)
-                    if sound { sound_sign(s, l, id, mut v) }
+                    site_icon(s, l, mut v, s.b.tabs[t].url, s.busy.contains(id), 20.0, 1.0)
+                    if s.live.has_sound_sign(id) { sound_sign(s, l, id, mut v) }
                 }
                 if id != 0 { more(mut v, .Tab { id }) }
-                if on {
-                    let line = v.style(ui.Style { bg: .Some(l.accent), radius: 1.5, fade_enter: true })
-                    v.rect("line", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 3.0 }, style: line })
-                    v.decorative()
-                }
             }
         }
     }
@@ -353,7 +347,7 @@ priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
 
 priv fn Live.has_sound_sign(l: Live, tab: u64) -> bool { if l.page_ix(tab) is .Some(p) { l.pages[p].playing || l.pages[p].muted } else { false } }
 
-/// Three bars that move while the page plays, or a speaker with a line when it has no sound. A click turns the sound off or on.
+/// The place of three bars that move while the page plays, or a speaker with a line when it has no sound. A click turns the sound off or on.
 priv fn sound_sign(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     let muted = if s.live.page_ix(id) is .Some(p) { s.live.pages[p].muted } else { false }
     let over = v.hover_within(v.scope_id().child("sound"))
@@ -363,24 +357,19 @@ priv fn sound_sign(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
         v.describe_click_label(if muted { "Turn the sound of the tab on" } else { "This tab plays sound. Turn it off" })
         if muted { symbol(mut v, "off", "speaker.slash.fill", 16.0, 11.0, l.ink(DIM)); return }
         if over { symbol(mut v, "on", "speaker.wave.2.fill", 16.0, 11.0, l.accent); return }
-        // With less motion, the bars stand still.
-        let still = s.bits & 2 != 0
-        v.canvas("bars", ui.Size { w: 12.0, h: 12.0 }) { mut c, t =>
-            bars(mut c, if still { [0.45, 0.9, 0.6] } else { [beat(t.cycle_ms(860)), beat(t.cycle_ms(1130) + 0.4), beat(t.cycle_ms(710) + 0.7)] }, l.accent)
-        }
+        // The place of the bars. `native/mac/look.m` shows them.
+        v.rect("bars", ui.Box { w: .Fixed { pt: 12.0 }, h: .Fixed { pt: 12.0 } })
         v.decorative()
     }
 }
 
-/// The height of a bar at this part of its turn, 0.25 to 1.
-priv fn beat(turn: f32) -> f32 { 0.625 + 0.375 * std.f32.sin(turn * motion.TAU) }
-
-priv fn bars(mut c: ui.canvas.Ctx, tall: [f32; 3], ink: ui.Color) {
-    let st = ui.canvas.StrokeStyle { width: 2.4, ink, caps: ui.CAP_ROUND }
-    for i in 0..3 {
-        let (x, h) = (1.6 + 4.4 * i.to_f32(), 4.6 * tall[i])
-        c.line(ui.canvas.Pt.new(x, 6.0 - h), ui.canvas.Pt.new(x, 6.0 + h), st)
-    }
+/// The tabs of this space that play: the place of the bars, and of the list that cuts them off. In the sidebar above the pages, the bars would cover what is above it.
+pub fn App.bars(s: App) -> Vec<(u64, ui.Id, Option<ui.Id>)> {
+    if !s.side && (s.shelf || s.asked() is .Some(_) || s.bar is .Some(_) || s.set is .Some(_) || s.turn is .Some(_) || (if s.held is .Some(d) { d.live && !d.done } else { false })) { return [] }
+    let app = ui.key("app")
+    let space = (if s.side { app.child("root") } else { app.child("peek").child("panel") }).child("side").child("in").child("shift").child("space")
+    let list = space.child("tabs${s.b.space}")
+    [(p.tab, (if s.b.is_pinned(p.tab) { space.child("pins").child("p${p.tab}").child("tile") } else { list.child("list").child("rows").child("t${p.tab}").child("s") }).child("sound").child("bars"), if s.b.is_pinned(p.tab) { Option<ui.Id>.None } else { .Some(list) }) for p in s.live.pages if p.playing && !p.muted]
 }
 
 /// The color of the line and the ring of a group. Without its own color it has that of the space.

@@ -964,11 +964,28 @@ const checks = {
     await app.js("/tone?b", "start()"); await said(b, 1);
     await sleep(2500);
     if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-sound.png`);
+    // The bars move in each picture, not only when something else happens.
+    const moves = async (want, where, mouse = "640 400") => {
+      const all = [], file = join(app.home, "bars.png");
+      await app.send(`move ${mouse}`); await sleep(1000);
+      // The first picture can show the frame before: the highlight of a row that the mouse left.
+      await app.send(`shot ${file}`); await sleep(200);
+      for (let i = 0; i < 9; i++) { await app.send(`shot ${file}`); all.push(readFileSync(file)); }
+      const n = all.slice(1).filter((x, i) => !x.equals(all[i])).length;
+      assert.ok(want ? n >= 7 : n === 0, `${where}: ${n} of 8 pictures moved`);
+    };
     // The end of one page is not the end of the other.
     await app.js("/tone", "c.suspend()"); await said(a, 0);
     assert.doesNotMatch(app.out, new RegExp(`^event 30 ${b} 0`, "m"));
+    await moves(true, "in the list");
     // A click on the sign turns the sound off, and the next one on.
-    for (const muted of [1, 0]) { await app.send("click 64 147"); await until(`mute ${muted}`, () => new RegExp(`^event 28 ${b} ${muted} $`, "m").test(app.out)); }
+    for (const muted of [1, 0]) { await app.send("click 64 147"); await until(`mute ${muted}`, () => new RegExp(`^event 28 ${b} ${muted} $`, "m").test(app.out)); await moves(!muted, `muted ${muted}`); }
+    await app.send("menu Window/Pin or Unpin Tab"); await moves(true, "on a tile");
+    // The hidden sidebar comes back above the page when the mouse is at the edge.
+    await app.send("key cmd+s"); await moves(false, "no sidebar");
+    await app.send("move 3 400"); await sleep(500); await moves(true, "above the page", "100 600");
+    if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-peek.png`);
+    await app.send("key cmd+s"); await app.send("menu Window/Pin or Unpin Tab");
     // Later it plays again.
     app.out = ""; await app.js("/tone", "c.resume()"); await said(a, 1);
     await app.send("key cmd+w"); await app.js("/tone", "c.close()"); await said(a, 0);

@@ -45,6 +45,15 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
                 let at = if list[i].0 is .Some(id) { place(mut r, id) } else { PANEL_NONE }
                 if at != cards[i] || relit { cards[i] = at; Web.glass(i.to_u32() + 1, at.x, at.y, at.w, at.h, list[i].1, s.bits & 1) }
             }
+            let playing = s.bars()
+            for (id, bars, list) in playing {
+                let ink = s.look().accent
+                let (at, clip) = (place(mut r, bars), if list is .Some(l) { place(mut r, l) } else { Panel { x: 0.0, y: 0.0, w: 0.0, h: s.list.tall } })
+                if at.w > 0.0 { Web.bars(id, at.x, at.y, clip.y, clip.y + clip.h, ink.r, ink.g, ink.b, (s.bits & 2) / 2 + (if s.side { 0 } else { 2 })) }
+            }
+            Web.bars(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
+            // `place` knows only the last frame. When the next one is not drawn yet, come back right after it.
+            if !playing.is_empty() && waits(mut r) { r.wake_now() }
             // A picture shows in the next frame, so ask for one.
             if s.b.active() is .None && s.mark.is_none() { let _ = r.with_window(ui.app.MAIN, { mut w => load_mark(mut s, mut w) }); if !s.mark.is_none() { r.invalidate(ui.app.MAIN) } }
             if s.wants_grain() || s.wants_wheel() { let _ = r.with_window(ui.app.MAIN, { mut w => s.load_look(mut w) }); r.invalidate(ui.app.MAIN) }
@@ -77,6 +86,15 @@ priv fn place(mut r: ui.app.Runner<ui.app.Main, Msg>, id: ui.Id) -> Panel {
     let at = slot.session.scene.rect_of(id)
     r.restore_slot(ix, move slot)
     if at is .Some(b) { Panel { x: b.x, y: b.y, w: b.w, h: b.h } } else { PANEL_NONE }
+}
+
+/// The window has a change that no frame shows yet.
+priv fn waits(mut r: ui.app.Runner<ui.app.Main, Msg>) -> bool {
+    let ix = r.find_slot(ui.app.MAIN) ?? return false
+    let slot = r.take_slot(ix) ?? return false
+    let more = slot.session.has_work()
+    r.restore_slot(ix, move slot)
+    more
 }
 
 /// Glass behind the whole window. Off when the person asked macOS for less transparency.
