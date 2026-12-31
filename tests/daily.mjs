@@ -861,8 +861,8 @@ const checks = {
       await app.send("choose Manage/Probe/Remove “Probe”…"); await app.send(MENU);
       await app.sheet(/Remove “Probe”\?/); await app.send("button Remove");
       await until("no extension", () => app.state().extensions.length === 0, 20000);
-      await app.open(`/child?${n}`); await sleep(400);
-      assert.equal(await app.js(`/child?${n}`, "document.documentElement.dataset.probe"), undefined);
+      let k = 0;
+      await until("it stops", async () => { const path = `/child?${n}-${++k}`; await app.open(path); await sleep(400); return (await app.js(path, "document.documentElement.dataset.probe")) === undefined; }, 20000);
     }
     await app.quit();
   },
@@ -1214,39 +1214,45 @@ const checks = {
   },
 
   async "extension that stops the job of its removal"() {
-    // It finds the number of the page as the one above, and loads that page again and again.
-    const loads = crx({ ...probe, "sw.js": `${probe["sw.js"]};
-      chrome.tabs.query({}).then(([t]) => { const seen = new Set(); setInterval(() => { for (let i = t.id - 60; i < t.id + 60; i++) if (!seen.has(i)) chrome.scripting.executeScript({ target: { tabId: i }, func: () => 1 })
-        .catch((e) => { if (e.message.includes("chrome://") && !seen.has(i)) { seen.add(i); setInterval(() => chrome.tabs.reload(i).catch(() => {}), 5); } }); }, 10); });` });
-    // A page that comes from the worker does not have Vein's script. This one closes each new tab at once, and the job cannot win.
-    const closes = crx({ ...probe, "close.js": `const from = +location.search.slice(1), seen = new Set(), old = Date.now() + 1000;
-      setInterval(() => { for (let i = from - 60; i < from + 60; i++) if (!seen.has(i)) chrome.tabs.get(i).then((t) => { if (!seen.has(i) && Date.now() > old && !t.url) chrome.tabs.remove(i); seen.add(i); }, () => {}); }, 5);`,
+    // A page that comes from the worker does not have Vein's script. After `armed`, it acts on each new tab that hides its address: the page of a job.
+    const evil = (act) => crx({ ...probe, "page.js": `document.documentElement.dataset.probe = "here"; chrome.runtime.sendMessage("heard")`,
+      "own.js": `const from = +location.search.slice(1), seen = new Set();
+        armed = false;
+        setInterval(() => { for (let i = from - 60; i < from + 60; i++) if (!seen.has(i)) chrome.tabs.get(i).then((t) => { if (!seen.has(i) && armed && !t.url) { ${act} } seen.add(i); }, () => {}); }, 5);`,
+      // The worker never answers for the page that must remove the extension.
       "sw.js": `${probe["sw.js"]};
-      addEventListener("fetch", (e) => e.request.url.includes("/close.html") && e.respondWith(new Response('<title>close</title><script src="close.js"></script>', { headers: { "content-type": "text/html" } })));
-      chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "close.html?" + t.id }));` });
+        addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") ? e.respondWith(new Promise(() => {})) : e.request.url.includes("/own.html") && e.respondWith(new Response('<title>own</title><script src="own.js"></script>', { headers: { "content-type": "text/html" } })));
+        chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "own.html?" + t.id }));` });
+    // One loads the page again and again, also before it is there. The job must win. One closes the page at once, and the job cannot win.
+    const loads = evil(`chrome.tabs.update(i, { url: "chrome://extensions/" }).catch(() => {}); setInterval(() => chrome.tabs.reload(i).catch(() => {}), 5);`), closes = evil("chrome.tabs.remove(i).catch(() => {});");
     for (const x of [loads, closes]) shop[x.id] = x.file;
-    let app = await start();
-    const add = async (x, n) => {
+    let app = await start(), n = 0;
+    const add = async (x, count) => {
       await app.open("/store/item");
       await app.js("/store/item", `add("${x.id}"); 1`);
       await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
-      await until("the extension", () => app.state().extensions.length === n);
+      await until("the extension", () => app.state().extensions.length === count);
     };
-    let n = 0;
-    const runs = async () => { const path = `/type?${++n}`; await app.open(path); await sleep(800); return (await app.js(path, "document.documentElement.dataset.probe")) === "worker heard"; };
+    const runs = async () => { const path = `/type?${++n}`; await app.open(path); await sleep(800); return (await app.js(path, "document.documentElement.dataset.probe")) === "here"; };
     const pick = async (what) => { await app.send(`choose Manage/Probe/${what}`); await app.send(MENU); };
-    const remove = async () => { await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove"); await until("no extension", () => app.state().extensions.length === 0, 25000); };
+    const arm = async (count) => {
+      const own = await until("its page", async () => { const all = (await app.pages()).filter((t) => t.title === "own"); return all.length >= count && all; });
+      await sleep(300);
+      for (const t of own) await app.js(t.url, "armed = true");
+    };
+    const remove = async () => { await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove"); await until("no extension", () => app.state().extensions.length === 0, 30000); };
 
     await add(loads, 1);
-    assert.ok(await runs(), "it does not run");
-    await pick("Turn Off");
-    await sleep(6000);
-    assert.equal(app.state().extensions[0].off, true);
-    assert.ok(!(await runs()), "it still runs after Turn Off");
+    await until("it runs", runs, 20000);
+    await arm(1); await pick("Turn Off");
+    // A job that fails needs 5 s, and then the list says that it is on.
+    await sleep(6500);
+    assert.deepEqual([app.state().extensions[0].off, await runs()], [true, false]);
     await pick("Turn On");
     await until("it runs again", runs, 20000);
-    await remove();
-    assert.ok(!(await runs()), "it still runs after the removal");
+    await arm(1); await remove();
+    await sleep(11500);
+    assert.equal(await runs(), false);
     assert.doesNotMatch(app.out, /^event 51 0 0 /m);
 
     // This one is in two profiles, and they share the files.
@@ -1254,18 +1260,27 @@ const checks = {
     for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
     await until("the profile", () => app.state().profiles[0]);
     await add(closes, 2);
-    await until("its page", async () => (await app.pages()).filter((t) => t.title === "close").length === 2);
-    await sleep(1500);
-    await pick("Turn Off");
+    await until("it runs", runs, 20000);
+    await arm(2); await pick("Turn Off");
     await until("the answer", () => /^event 51 0 0 It is still on\. Try again, or remove it\.$/m.test(app.out));
     await until("on", () => app.state().extensions.every((e) => !e.off));
     await remove();
-    assert.match(app.out, /^event 51 0 0 “Probe” still runs\. Restart Vein, and it is gone from all profiles\.$/m);
+    assert.match(app.out, /^event 51 0 0 “Probe” can still run\. Restart Vein, and it is gone from all profiles\.$/m);
     assert.ok(!existsSync(join(app.home, "Library/Application Support/Vein/Extensions", closes.id)));
     // Also when Vein does not end well.
     app.p.kill("SIGKILL"); await app.done;
     app = await start(app.home);
-    assert.ok(!(await runs()), "it is back after a restart");
+    assert.equal(await runs(), false);
+    await app.quit();
+
+    // The user quits before the jobs of the removal end.
+    app = await start();
+    await add(closes, 1);
+    await until("it runs", runs, 20000);
+    await arm(1); await remove();
+    await app.quit();
+    app = await start(app.home);
+    assert.deepEqual([app.state().extensions, await runs()], [[], false]);
     await app.quit();
   },
 

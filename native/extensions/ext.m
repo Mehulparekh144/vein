@@ -33,7 +33,7 @@ NSImage *ext_icon(NSString *ident) {
 static NSMutableArray<Job *> *g_jobs;
 static cef_browser_t *g_manager;
 static cef_browser_view_t *g_view;
-static bool g_ended, g_opened; // the page of the job is open
+static bool g_ended, g_opened; // the page of the job is there
 static void next_job(void), close_window(void);
 
 /// Only the page of the job counts. An extension can open more pages from it.
@@ -43,7 +43,7 @@ static bool of_job(cef_browser_t *b) { return g_manager && g_manager->get_identi
 static void finish(Job *j, NSString *bad) {
     void (^done)(NSString *) = j.done;
     j.done = nil;
-    if (done) { done(bad); close_window(); }
+    if (done && !g_ended) { done(bad); close_window(); }
 }
 
 static void CEF_CALLBACK on_result(cef_dev_tools_message_observer_t *s, cef_browser_t *b, int ident, int ok, const void *p, size_t n) {
@@ -61,6 +61,7 @@ static cef_dev_tools_message_observer_t g_observer = {.base = BASE(cef_dev_tools
 /// The page is there. Its end of loading is too late: an extension can ask for more loads, and then the end does not come.
 static void CEF_CALLBACK on_page(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_transition_type_t how) {
     if (g_jobs.count && of_job(b) && f->is_main(f) && [take(f->get_url(f)) isEqualToString:g_jobs[0].page]) {
+        g_opened = true;
         NSDictionary *m = @{@"id": @7, @"method": @"Runtime.evaluate", @"params": @{@"expression": g_jobs[0].js, @"awaitPromise": @YES, @"returnByValue": @YES, @"userGesture": @YES}};
         NSData *d = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
         cef_browser_host_t *h = b->get_host(b);
@@ -71,8 +72,7 @@ static void CEF_CALLBACK on_page(cef_load_handler_t *s, cef_browser_t *b, cef_fr
 }
 /// An extension knows the number of this tab. It can try to move it to its own site, or load it again and again. Then a job would end without its work, so the page loads one time.
 static int CEF_CALLBACK on_browse(cef_request_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_request_t *r, int gesture, int redirect) {
-    bool top = f->is_main(f), moves = top && (g_opened || ![take(r->get_url(r)) isEqualToString:g_jobs.firstObject.page]);
-    if (top && !moves) g_opened = true;
+    bool moves = f->is_main(f) && (g_opened || ![take(r->get_url(r)) isEqualToString:g_jobs.firstObject.page]);
     REL(r); REL(f); REL(b);
     return moves;
 }
@@ -136,14 +136,13 @@ void ext_start(void) {
     [NSTimer scheduledTimerWithTimeInterval:testing() ? 2 : 60 repeats:NO block:look];
 }
 
-static NSString *const NOT_READY = @"The profile is not ready";
 static void next_job(void) {
     if (!g_jobs.count || g_manager || g_ended) return;
     NSData *u = utf16(g_jobs[0].page);
     cef_string_t url = cstr(u);
     cef_browser_settings_t bs = {.size = sizeof bs};
     cef_request_context_t *context;
-    if (!context_of(g_jobs[0].home, &context)) { Job *j = g_jobs[0]; [g_jobs removeObjectAtIndex:0]; j.done(NOT_READY); next_job(); return; }
+    if (!context_of(g_jobs[0].home, &context)) { Job *j = g_jobs[0]; [g_jobs removeObjectAtIndex:0]; j.done(@"The profile is not ready"); next_job(); return; }
     if (context) ADD(&context->base);
     g_opened = false;
     g_view = p_view(&g_client, &url, &bs, NULL, context, &g_page_rules);
@@ -328,16 +327,16 @@ void vein_extension(uint64_t home, const uint8_t *p, size_t n, uint32_t what) {
     if (what < 2) { turn(); return; }
     // Chromium's page would ask again, in this window that nobody sees. Only the extension itself can go without a question, and it must be on for that.
     void (^go)(void) = ^{
+        push(EV_EXT, home, 2, f[0]); // Now, because the user can quit before the end of the jobs.
         turn();
         manage(home, [NSString stringWithFormat:@"chrome-extension://%@/manifest.json", f[0]], @"chrome.management.uninstallSelf({showConfirmDialog: false}).then(() => '')", nil, ^(NSString *bad) {});
         // The extension can change that page and stay. So Chromium's own page looks, and turns it off. Its files go when Vein quits.
         manage(home, nil, [NSString stringWithFormat:@"chrome.management.get('%@').then(() => chrome.management.setEnabled('%@', false).then(() => ''), () => '')", f[0], f[0]], nil,
             ^(NSString *bad) {
-                if (!bad.length) { push(EV_EXT, home, 2, f[0]); return; }
-                if ([bad isEqualToString:NOT_READY]) { push(EV_EXT, 0, 0, bad); return; }
+                if (!bad.length) return;
                 // The extension can close Chromium's page. Without its files, no profile can start it again.
                 [NSFileManager.defaultManager removeItemAtPath:ext_dir(f[0]) error:nil];
-                push(EV_EXT, 0, 0, [NSString stringWithFormat:@"“%@” still runs. Restart Vein, and it is gone from all profiles.", f[1]]);
+                push(EV_EXT, 0, 0, [NSString stringWithFormat:@"“%@” can still run. Restart Vein, and it is gone from all profiles.", f[1]]);
                 push(EV_EXT, home, 6, f[0]);
             });
     };
