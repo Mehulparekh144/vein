@@ -105,9 +105,9 @@ NSArray<NSString *> *ext_powers(NSDictionary *m) {
         // `*:*` has all sites too, and `*.com` almost all.
         NSString *host = part.count > 2 ? [part[2] stringByReplacingOccurrencesOfString:@":[0-9*]*$" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, [part[2] length])] : @"*";
         bool below = [host hasPrefix:@"*."];
-        // The author can write other text here, and the question must not show it.
-        if ([host rangeOfString:@"^[A-Za-z0-9.:*_\\[\\]-]{1,253}$" options:NSRegularExpressionSearch].location == NSNotFound) [hosts addObject:@"a site with a wrong name"];
-        else if ([host isEqualToString:@"*"] || (below && [host componentsSeparatedByString:@"."].count < 3)) all = true;
+        // The author can write other text here, and the question must not show it. Chromium can read it as any site, so it counts as all: with a word of its own, an update could change the site without a question.
+        bool plain = [host rangeOfString:@"^[A-Za-z0-9.:*_\\[\\]-]{1,253}$" options:NSRegularExpressionSearch].length;
+        if (!plain || [host isEqualToString:@"*"] || (below && [host componentsSeparatedByString:@"."].count < 3)) all = true;
         // An update from one site to all sites below it must show.
         else [hosts addObject:below ? [NSString stringWithFormat:@"all %@ sites", [host substringFromIndex:2]] : host];
     }
