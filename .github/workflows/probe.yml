@@ -3,9 +3,9 @@ on: { push: { branches: ["probe/**"] } }
 permissions: { contents: read }
 jobs:
   app:
-    strategy: { fail-fast: false, matrix: { os: [macos-26], how: [many], ref: [v1.1.5, v1.1.6] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-26], how: [random], ref: [v1.1.5, v1.1.6], seed: [1, 2], include: [{ os: macos-26, how: random, ref: v1.1.5, seed: 3 }] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -22,7 +22,7 @@ jobs:
           export VEIN_HOME=$(mktemp -d); D="$VEIN_HOME/Library/Application Support/Vein"; mkdir -p "$D"; echo '{"x":10,"y":40,"w":1000,"h":680}' > "$D/window.json"
           VEIN_LOG=1 build/Vein.app/Contents/MacOS/Vein --use-mock-keychain > out/app.txt 2> out/err.txt & sleep 8
           osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "Vein") to true' || true
-          python3 probe/run.py ${{ matrix.how }} | tee out/steps.txt
+          python3 probe/run.py ${{ matrix.how }} ${{ matrix.seed }} | tee out/steps.txt
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "${{ matrix.how }}-${{ matrix.ref }}", path: out }
+        with: { name: "${{ matrix.how }}-${{ matrix.ref }}-${{ matrix.seed }}", path: out }

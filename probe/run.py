@@ -6,7 +6,7 @@ const wave = (s) => { const n = s * 8000, d = new DataView(new ArrayBuffer(44 + 
  d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 16000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); b(36, "data"); d.setUint32(40, n * 2, true);
  for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, 4000 * Math.sin(i / 3), true); return URL.createObjectURL(new Blob([d], { type: "audio/wav" })); };
 let a; onclick = () => { a ??= new Audio(wave(200)); a.paused ? a.play() : a.pause(); }; onbeforeunload = (e) => { if (a) e.preventDefault(); };
-setInterval(() => document.body.textContent = `Song ${a ? (a.paused ? "paused" : "plays") : "waits"} ${document.visibilityState}`, 300);
+setInterval(() => document.title = document.body.textContent = `Song ${a ? (a.paused ? "paused" : "plays") : "waits"} ${document.visibilityState}`, 300);
 </script>"""
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
@@ -52,6 +52,51 @@ if MANY:
     for i in range(12): act("wheel", 90, 300, 120)
     tell("scrolled up", 1); hit(300); hit(560)
     sys.exit()
+
+if sys.argv[1] == "random":
+    import random
+    seed = int(sys.argv[2]); R = random.Random(seed); done = []; bad = 0
+    def say(x): print(f"{time.time() - t0:6.1f} {x}", flush=True)
+    t0 = time.time(); nap = lambda a, b: time.sleep(R.uniform(a, b))
+    CODE = dict(a=0, s=1, d=2, e=14, t=17, r=15, l=37)
+    def word(w):
+        for c in w: act("key", CODE[c])
+    def calm():
+        for _ in range(2): act("key", 53); time.sleep(0.25)
+    def flag(): e = re.findall(r"^event 30 \d+ (\d)", open(log, errors="replace").read(), re.M); return e[-1] if e else "-"
+    def title():
+        try: d = json.load(open(home + "/Library/Application Support/Vein/session.json")); return next(t["title"] for t in d["tabs"] if t["url"].endswith("song"))
+        except Exception as e: return repr(e)
+    def fail(what):
+        global bad; bad += 1; say(f"FAIL {what} | last: {done[-9:]}"); sh("screencapture", "-x", f"out/fail-{bad:02}.png")
+    names = [f"p{i}" for i in range(6)] + ["song"]
+    def tab(i, how="click"):
+        y = row(i) + R.uniform(-9, 9); act(how, R.uniform(60, 170), y); end = time.time() + 3
+        while time.time() < end and name() != names[i]: time.sleep(0.3)
+        if name() != names[i]: fail(f"{how} on row {i} ({names[i]}): active is {name()}")
+    def menu_mouse(w, stay): act("at", 66, 12); time.sleep(stay); word(w); act("key", 36)
+    def song(): act("click", 90, row(6)); time.sleep(0.6); act("click", 700, 400)
+    acts = {
+        "tab": lambda: tab(R.randrange(7)), "tab2": lambda: tab(R.randrange(7)), "tabs fast": lambda: ([act("click", 90, row(R.randrange(7))) for _ in range(4)], tab(R.randrange(7))),
+        "nudge": lambda: tab(R.randrange(7), "nudge"), "song": song, "song2": song,
+        "panel": lambda: (menu_mouse("add", R.uniform(0.2, 2)), nap(0.3, 2.5), act("key", 53)),
+        "menu": lambda: (act("at", 66, 12), nap(0.2, 2.5), act("key", 53)),
+        "settings": lambda: (menu_mouse("set", R.uniform(0.2, 1)), nap(0.3, 1), act("click", 230, 223), nap(0.2, 0.8), act("click", 818, 174), nap(0.1, 1), act("click", 818, 174) if R.random() < .7 else 0, nap(0.1, 0.8), act("key", 53)),
+        "bar": lambda: (act("key", CODE["t"], "cmd"), nap(0.05, 1), act("key", 53)), "bar row": lambda: (act("click", 90, row(7)), nap(0.05, 1), act("key", 53)),
+        "reload": lambda: (act("key", CODE["r"], "cmd"), nap(0.6, 1.5), act("key", 36)),
+        "away": lambda: (sh("open", "-a", "Finder"), nap(0.3, 2), sh("open", "-a", app)), "wheel": lambda: [act("wheel", 90, 300, R.choice([-90, 90])) for _ in range(5)],
+        "move": lambda: [act("move", R.uniform(10, 240), R.uniform(60, 600)) for _ in range(4)],
+    }
+    for n in names: sh("open", "-a", app, f"http://127.0.0.1:8123/{n}"); time.sleep(1)
+    time.sleep(2); song(); time.sleep(3)
+    while time.time() - t0 < 560:
+        k = R.choice(list(acts)); done.append(k); acts[k](); nap(0, 0.6)
+        if len(done) % 4 == 0:
+            calm(); time.sleep(4.5); a = title()
+            if ("plays" in a) != (flag() == "1"): fail(f"sign {flag()} but the page says {a}")
+            tab(R.randrange(7))
+        if bad > 12: break
+    say(f"{len(done)} actions, {bad} failures"); sys.exit()
 
 for i in range(6): sh("open", "-a", app, f"http://127.0.0.1:8123/p{i}"); time.sleep(1.2)
 sh("open", "-a", app, "http://127.0.0.1:8123/song"); time.sleep(2)
