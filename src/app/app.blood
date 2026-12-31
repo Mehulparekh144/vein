@@ -65,7 +65,7 @@ pub extern service Web {
     fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
     /// Takes the rows of `menu_text()`. A chosen item sends event 40 with the action name as text.
     fn menubar(rows: [u8]) = "vein_menubar";
-    /// 1 = the Terminal runs the update.
+    /// Restarts Vein in the new version, or looks for one. 1 = the Terminal runs the update, 2 = the user must download it.
     fn update() -> i32 = "vein_update";
     /// Shows the last crash, and sends it as a report after a yes. Then event 55 comes.
     fn report() = "vein_report";
@@ -175,7 +175,7 @@ pub struct App {
     pub icons: Map<str, Icon>
     /// Hosts with an icon file to load.
     pub want: Vec<str> = []
-    /// The version of a newer Chromium, for the sidebar.
+    /// The line about an update in the sidebar.
     pub newer: str = ""
     /// The first save error, for the sidebar.
     pub problem: str = ""
@@ -491,8 +491,9 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .ImportChrome => if Web.import_chrome(s.import_file()) != 0 { s.say("questionmark.circle", "Google Chrome has no data on this Mac", .None, mut c) }
         .ExportTabs => Web.export(s.b.bookmarks())
         .Update => {
-            let on = Web.update() != 0
-            s.say("arrow.down.circle", if on { "The update runs in the Terminal" } else { "Run tools/update.sh in the Vein folder" }, .None, mut c)
+            let how = Web.update()
+            if how == 1 { s.say("arrow.down.circle", "The update runs in the Terminal", .None, mut c) }
+            if how == 2 { let _ = s.b.open("https://getvein.pages.dev/", "Vein"); s.sync() }
         }
         .Extensions => { let _ = s.b.open("https://chromewebstore.google.com/", "Chrome Web Store"); s.sync() }
         .AddPlugin => if s.b.is_private(s.b.space) { s.say("puzzlepiece.extension", "The private space has no plugins", .None, mut c) } else { Web.plugin(s.b.home(s.b.space)) }
@@ -619,7 +620,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         6 => if at is .Some(_) { s.gone(ev.tab, mut c) }
         41 => if ev.flag != 0xFFFF_FFFF { s.choose(ev.flag.to_u64(), mut c) }
         43 => s.recorded(text)
-        44 => s.newer = text.clone()
+        44 => if ev.flag == 1 { s.say("arrow.down.circle", text, .None, mut c) } else { s.newer = text.clone() }
         45 => if at is .Some(i) { s.warn_full(s.b.tabs[i].url, ev.flag == 1, mut c) }
         40 => if Action.from_name(text) is .Some(a) { s.run(a, mut c) }
         // A link from another app. A long address arrives empty.

@@ -87,7 +87,7 @@ pub fn sidebar(s: App, l: Look, open: f32, mut v: ui.View<Msg>) {
             // One line at a time. A problem comes before an update.
             let (first, act, icon): (str, Option<Action>, str) = if !s.problem.is_empty() { (s.problem.clone(), .None, "exclamationmark.triangle.fill") }
                 else if !s.binds.errors.is_empty() { ("Quick Words file, ${s.binds.errors[0]}", .Some(.EditBinds), "exclamationmark.triangle.fill") }
-                else { ("Update to Chromium ${s.newer}", .Some(.Update), "arrow.down.circle.fill") }
+                else { (s.newer.clone(), .Some(.Update), "arrow.down.circle.fill") }
             let update = act == Option.Some(Action.Update)
             if !update || !s.newer.is_empty() {
                 let st = v.style(ui.Style { font: font(11.0), color: .Some(l.ink(BODY)) })

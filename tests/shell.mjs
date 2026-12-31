@@ -204,7 +204,7 @@ try {
   // A newer Chromium shows at the bottom of the sidebar. A click runs the update in the Terminal.
   process.env.VEIN_TEST_UPDATES = `http://${site}/updates.json`;
   app = start();
-  await app.line(/event 44 0 0 999\.0\.8\.7/);
+  await app.line(/event 44 0 0 Update to Chromium 999\.0\.8\.7/);
   await app.line(/ready/);
   await app.send("frame 0 0 1280 820");
   await sleep(400);

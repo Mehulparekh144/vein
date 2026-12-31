@@ -50,6 +50,7 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `node tests/start.mjs` | First start and private space |
 | `node tests/shell.mjs` | Menus, window, links from other apps, About |
 | `node tests/daily.mjs` | Defects that a daily user would find: full screen, close, quit, links, many tabs |
+| `node tests/release.mjs` | The update inside Vein: a wrong file, a real change of the app, and macOS says no |
 | `node tests/crx.mjs` | Files of the Chrome Web Store: signature, unpack, manifest. No window. |
 | `node tests/update.mjs` | The update script with a false server. It builds Vein and runs `tests/e2e.mjs`. It leaves no test copy, so run `tools/bundle.sh` after it. |
 | `node bench/speed.mjs` | Speed and memory, about one minute. |
@@ -77,7 +78,7 @@ Only a test copy (`tools/bundle.sh` without a word after it) can run the tests. 
    - Fix each finding, or write why not. Put the result below "Evidence". GitHub does not check this rule.
    - All other changes need no review.
 
-GitHub builds Vein for each pull request and runs `blood check`, `blood lint`, `blood test`, `site.mjs`, `crx.mjs` and `e2e.mjs`. The other tests work only on your Mac, so run the ones that fit your change. For a person from outside, the maintainer must start the tests with a button. A change gets into `main` only when the check `all` is green, see [docs/GUARDRAILS.md](docs/GUARDRAILS.md).
+GitHub builds Vein for each pull request and runs `blood check`, `blood lint`, `blood test`, `site.mjs`, `crx.mjs`, `e2e.mjs` and `release.mjs`. The other tests work only on your Mac, so run the ones that fit your change. For a person from outside, the maintainer must start the tests with a button. A change gets into `main` only when the check `all` is green, see [docs/GUARDRAILS.md](docs/GUARDRAILS.md).
 
 [Pull request 88](https://github.com/Mehulparekh144/vein/pull/88) is an example. Your code gets the [MIT license](LICENSE) of Vein.
 
