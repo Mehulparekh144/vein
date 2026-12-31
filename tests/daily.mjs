@@ -891,16 +891,18 @@ const checks = {
 
   async "a card does not cover the tab that plays"() {
     const app = await start();
-    for (let i = 0; i < 17; i++) await app.open(`/next?${i}`);
+    for (let i = 0; i < 26; i++) await app.open(`/next?${i}`);
     const song = await app.open("/talk"), heard = (x) => until(`sound off ${x}`, () => new RegExp(`^event 28 ${song} ${x} $`, "m").test(app.out));
     await app.js("/talk", "play()"); await until("the card", () => /^event 52 0 0 .*"face":/m.test(app.out)); await sleep(800);
+    // The window draws only when an event comes, so these moves let the list glide to its place.
+    const settle = async () => { for (let i = 0; i < 14; i++) await app.send(`move 100 ${300 + (i % 2)}`); };
     if (process.env.SHOTS) await app.send(`shot ${process.env.SHOTS}-covered.png`);
     // The sign of the sound is in its row, one row above the end of the list. The card is below it.
     await app.send("click 64 609"); await heard(1); await app.send("click 64 609"); await heard(0);
     // The user looks at the start of the list. A new card does not take the list away.
     await app.js("/talk", "location.reload()"); await until("no card", () => !/"face":/.test(app.out.match(/^event 52 .*$/gm).at(-1))); await until("the page again", () => app.js("/talk", "typeof play === 'function'"));
-    await app.send("swipe 100 400 2000"); await sleep(500);
-    await app.js("/talk", "play()"); await until("the card again", () => /"face":/.test(app.out.match(/^event 52 .*$/gm).at(-1))); await sleep(800);
+    await app.send("swipe 100 300 0 9000"); await settle();
+    await app.js("/talk", "play()"); await until("the card again", () => /"face":/.test(app.out.match(/^event 52 .*$/gm).at(-1))); await settle();
     await app.send("click 100 111"); await until("the first tab", () => app.state().spaces[0].active === app.state().tabs[0].id);
     await app.quit();
   },
