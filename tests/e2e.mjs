@@ -129,10 +129,11 @@ try {
   await app.send("key cmd+alt+left");
   await until("space switch", () => state().space === state().spaces[0].id);
 
-  // Vein has no window for the sign-in prompt of Chromium, and Chromium crashed there. The page gets a "no" and shows its own button.
+  // Vein has no window for the sign-in prompt of Chromium, and Chromium crashed there. The page gets a "no" at once.
   await app.open("loc sign-in");
   await until("sign-in page", () => tab("/sign-in")?.title.startsWith("T /sign-in ended"));
-  assert.ok(!hits.includes("/accounts"), "Chromium still asks the sign-in service");
+  assert.equal(tab("/sign-in").title, "T /sign-in ended NotSupportedError");
+  assert.ok(!hits.includes("/idp.json"), "Chromium still asks the sign-in service");
   await app.send("key cmd+w");
 
   // A page that fails keeps its address.
