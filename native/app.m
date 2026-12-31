@@ -23,7 +23,7 @@ NSView *g_host;
 - (void)resizeSubviewsWithOldSize:(NSSize)old { place_pages(); }
 @end
 CGFloat g_left;
-NSString *g_root;
+NSString *g_root, *g_library;
 bool g_ready;
 static bool g_quit, g_hold, g_record, g_switching;
 static int g_keys;
@@ -239,6 +239,13 @@ int32_t vein_init(void) {
 /// Ends a turn of the UI loop. Keys flow again once Blood has taken the shortcut.
 void vein_turn(void) { g_keys = 0; if (g_events.count == 0) g_hold = false; }
 
+static NSString *without_links(NSString *path) {
+    char *real = realpath(path.fileSystemRepresentation, NULL);
+    NSString *p = real ? @(real) : path;
+    free(real);
+    return p;
+}
+
 /// Starts Chromium and puts its container in the window. 0 = failed.
 int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     POOL;
@@ -247,12 +254,11 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     for (NSWindow *w in NSApp.windows) if (w.isVisible && w.canBecomeMainWindow) win = w;
     if (!win) return 0;
 
-    icon_dir([[utf8(dir, n) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"Icons"]);
     // Chromium makes a profile only in this folder, and it compares paths without links.
     [NSFileManager.defaultManager createDirectoryAtPath:utf8(dir, n) withIntermediateDirectories:YES attributes:nil error:nil];
-    char *real = realpath(utf8(dir, n).fileSystemRepresentation, NULL);
-    g_root = real ? @(real) : utf8(dir, n);
-    free(real);
+    g_root = without_links(utf8(dir, n));
+    g_library = without_links(utf8(dir, n).stringByDeletingLastPathComponent);
+    icon_dir([g_library stringByAppendingPathComponent:@"Icons"]);
     NSData *data = utf16(g_root), *name = utf16(@"Vein Safe Storage"), *who = utf16(@"Vein");
     cef_settings_t s = {.size = sizeof s, .external_message_pump = 1, .persist_session_cookies = 1, .log_severity = LOGSEVERITY_ERROR};
     // An argument can open the pages of the user to other programs, for example `--remote-debugging-port`.
@@ -277,9 +283,9 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     layout();
     g_ready = true;
     menu_bar();
-    window_rules(win, [[utf8(dir, n) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"window.json"]);
+    window_rules(win, [g_library stringByAppendingPathComponent:@"window.json"]);
     on_schedule(NULL, 0);
-    watch_updates([utf8(dir, n) stringByDeletingLastPathComponent]);
+    watch_updates();
     report_crash();
     static dispatch_source_t low;
     low = dispatch_source_create(DISPATCH_SOURCE_TYPE_MEMORYPRESSURE, 0, DISPATCH_MEMORYPRESSURE_WARN | DISPATCH_MEMORYPRESSURE_CRITICAL, dispatch_get_main_queue());

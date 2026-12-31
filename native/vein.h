@@ -45,7 +45,8 @@ static inline NSString *utf8(const uint8_t *p, size_t n) {
 
 // app.m
 extern NSView *g_host;   // holds the pages
-extern NSString *g_root; // the folder of all profiles
+extern NSString *g_root; // the folder of all profiles. It can be a link to another disk, so nothing else of Vein is beside it.
+extern NSString *g_library; // the folder of Vein in the Library
 extern CGFloat g_left;   // width of the sidebar
 extern bool g_ready;     // Chromium runs
 extern __typeof__(&cef_browser_host_create_browser_sync) p_create;
@@ -227,7 +228,7 @@ bool menu_has(NSString *chord);
 void window_rules(NSWindow *win, NSString *file);
 
 // update.m
-void watch_updates(NSString *library);
+void watch_updates(void);
 
 // report.m
 void report_crash(void);

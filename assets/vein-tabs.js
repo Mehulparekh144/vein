@@ -54,7 +54,7 @@
       getLastFocused: async (o) => (await windows(o)).now,
       get: async (id, o) => { const x = await windows(o), w = id === -2 ? x.now : x.all.find((w) => w.id === id); if (!w) throw new Error(`No window with id: ${id}.`); return w; },
       // A window of an extension is a tab. It has the number of the tab, so `remove` closes only this tab and not a space.
-      create: async (o = {}) => { const t = await make({ url: [o.url].flat()[0], active: o.focused }); return { ...frame({}, t.id), focused: true, type: o.type ?? "normal", tabs: [t] }; },
+      create: async (o = {}) => { if (o.incognito) throw new Error("Vein cannot open a private window for an extension"); const t = await make({ url: [o.url].flat()[0], active: o.focused }); return { ...frame({}, t.id), focused: true, type: o.type ?? "normal", tabs: [t] }; },
       update: async (id) => ({ ...frame({}, id), focused: true }),
       remove: async (tab) => { await ask({ what: "close", tab }); },
     },

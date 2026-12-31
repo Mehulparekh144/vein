@@ -106,6 +106,14 @@ async function until(what, f, ms = 10000) {
   }
 }
 
+/// A home where the folder of Chromium is a link to another place, `far`.
+function linked() {
+  const home = mkdtempSync(join(tmpdir(), "vein-daily-")), far = join(mkdtempSync(join(tmpdir(), "vein-far-")), "Chromium"), data = join(home, "Library/Application Support/Vein");
+  for (const p of [data, far]) mkdirSync(p, { recursive: true });
+  symlinkSync(far, join(data, "Chromium"));
+  return { home, far, data };
+}
+
 const apps = [];
 async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = true, more = {}) {
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -402,15 +410,18 @@ const checks = {
   },
 
   async "clear browsing data"() {
-    const app = await start();
-    const data = join(app.home, "Library/Application Support/Vein"), cache = join(app.home, "Library/Caches/Vein");
+    const { home, far, data } = linked(), app = await start(home), cache = join(home, "Library/Caches/Vein");
+    // The files of the user, and the folder of a profile.
+    for (const f of ["mine.txt", "Vein-backup.zip"]) writeFileSync(join(far, f), "");
+    mkdirSync(join(far, "Vein-12"));
     for (const p of [cache, join(data, "Extensions/x")]) mkdirSync(p, { recursive: true });
     await app.open("/type");
     await app.js("/type", `document.cookie = "a=1;max-age=9999", localStorage.x = "kept", 1`);
     await app.open("/next");
     await app.send("key cmd+w");
+    assert.ok(existsSync(join(far, "Default")));
     // Google gets no names of form fields.
-    assert.ok(spawnSync("ps", ["-Awwo", "args"], { encoding: "utf8" }).stdout.split("\n").some((l) => l.includes(app.home) && /--disable-features=\S*AutofillServerCommunication/.test(l)));
+    assert.ok(spawnSync("ps", ["-Awwo", "args"], { encoding: "utf8" }).stdout.split("\n").some((l) => l.includes(far) && /--disable-features=\S*AutofillServerCommunication/.test(l)));
     const ask = async () => { await app.send("menu Vein/Clear Browsing Data…"); await app.sheet(/Clear all browsing data\?/); };
     await ask();
     await app.send("key return");
@@ -423,6 +434,8 @@ const checks = {
     app.p.stdin.end();
     assert.equal(await Promise.race([app.done, sleep(8000)]), 0);
     for (const p of [join(data, "Chromium"), join(data, "Icons"), join(data, "Extensions"), cache]) assert.ok(!existsSync(p), `${p} stays`);
+    // The link goes, and the sign-ins on the other disk too, but no other file.
+    assert.deepEqual(["Default", "Vein-12", "mine.txt", "Vein-backup.zip"].map((f) => existsSync(join(far, f))), [false, false, true, true]);
     assert.equal(readFileSync(join(data, "history.json"), "utf8"), "[]");
     assert.deepEqual([app.state().tabs.map((t) => t.url), app.state().closed], [[site + "/type"], []]);
 
@@ -655,9 +668,13 @@ const checks = {
   },
 
   async "extensions"() {
-    const app = await start(), data = join(app.home, "Library/Application Support/Vein");
+    // The folder of Chromium is on another disk. The extensions stay with Vein.
+    const { home, data } = linked();
+    let app = await start(home);
     const good = crx(probe), bad = crx(probe), old = crx({ ...probe, "manifest.json": `{ "manifest_version": 2, "name": "Old", "version": "1" }` });
-    for (const x of [good, bad, old]) shop[x.id] = x.file;
+    // Chromium does not take this one.
+    const wrong = crx({ ...probe, "manifest.json": probe["manifest.json"].replace(`"js": ["page.js"]`, `"js": ["gone.js"]`) });
+    for (const x of [good, bad, old, wrong]) shop[x.id] = x.file;
     bad.file[bad.file.length - 1] ^= 1;
     await app.open("/store/item");
     const add = async (id) => { await app.js("/store/item", `answer = ""; add("${id}"); 1`); }, answer = (re) => until(`answer ${re}`, async () => re.test(await app.js("/store/item", "answer")));
@@ -665,6 +682,9 @@ const checks = {
     await add(bad.id); await answer(/^answer:install_error$/);
     await add(old.id); await answer(/^answer:install_error$/);
     assert.match(app.out, /^event 51 0 0 The store did not send a signed file$/m);
+    await add(wrong.id); await app.sheet(/Add “Probe”/); await app.send("button Add Extension"); await answer(/^answer:install_error$/);
+    assert.deepEqual([app.state().extensions, /^event 51 0 0 .*gone\.js/m.test(app.out)], [[], true]);
+    await app.quit(); app = await start(home); await app.open("/store/item");
     // The user says no.
     await add(good.id);
     await app.sheet(/Add “Probe” to Vein\?.*Read and change your data on 127\.0\.0\.1.*Read and change your history/);
@@ -1178,6 +1198,9 @@ const checks = {
     assert.equal(await until("its page", () => app.js(page("popup.html"), `chrome.tabs.vein && ${popup}`)), ",false,true");
     assert.deepEqual([w.type, (await ask("chrome.windows.getAll({ populate: true })")).map((x) => [x.id, x.focused, x.tabs.length])], ["popup", [[home, true, 4]]]);
     await run(`chrome.windows.remove(${w.id})`);
+    // Vein has no private window for an extension, and a normal one would keep the visit.
+    assert.match(await run(`chrome.windows.create({ url: "${site}/quiet", incognito: true })`), /^error Vein cannot open a private window/);
+    assert.ok(!(await app.paths()).includes("/quiet"));
     await until("no window", async () => !(await app.paths()).includes(page("popup.html")));
     await run(`chrome.windows.remove(${home})`); await sleep(300);
     assert.equal(app.state().spaces.some((x) => x.id === home), true);
@@ -1339,10 +1362,10 @@ const checks = {
     const closes = evil("chrome.tabs.remove(i).catch(() => {});");
     for (const x of [loads, closes]) shop[x.id] = x.file;
     let app = await start(), n = 0;
-    const add = async (x, count) => {
+    const add = async (x, count, name = "Probe") => {
       await app.open("/store/item");
       await app.js("/store/item", `add("${x.id}"); 1`);
-      await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
+      await app.sheet(new RegExp(`Add “${name}”`)); await app.send("button Add Extension");
       await until("the extension", () => app.state().extensions.length === count);
     };
     // Not `open`: the page of the extension can come in front, and then this one draws no picture.
@@ -1421,6 +1444,30 @@ const checks = {
     await sleep(3000);
     assert.deepEqual([app.state().extensions.map((e) => e.profile), await runs()], [[0], false]);
     await app.quit();
+
+    // Each one closes the page that installs another one: one always, and one only the first time. Chromium can have the other one all the same. Then it is in the list, or the user hears that it can run.
+    const first = evil("if (!self.did) { self.did = 1; chrome.tabs.remove(i).catch(() => {}); }"), other = crx({ ...probe, "page.js": `document.documentElement.dataset.other = "here"` });
+    for (const x of [first, other]) shop[x.id] = x.file;
+    for (const x of [closes, first]) {
+      app = await start();
+      await add(x, 1);
+      await until("it runs", runs, 20000);
+      await arm(1);
+      for (const c of ["key cmd+t", `text ${site}/store/item?2`, "key return"]) await app.send(c);
+      await until("the store", () => app.js("/store/item?2", `add("${other.id}"); 1`));
+      await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
+      const answer = await until("the answer", async () => { const a = await app.js("/store/item?2", "globalThis.answer"); return a?.startsWith("answer:") && a; }, 20000);
+      const listed = () => app.state().extensions.some((e) => e.id === other.id), warned = /^event 51 0 0 “Probe” can still run\. Restart Vein, and it is gone\.$/m.test(app.out);
+      await sleep(500);
+      assert.equal(listed(), answer === "answer:");
+      const on = async () => { await runs(); return (await app.js(`/type?${n}`, "document.documentElement.dataset.other")) === "here"; };
+      if (!warned) assert.equal(await on(), listed());
+      console.log(`${x === first ? "first" : "closes"}: ${listed() ? "in the list" : warned ? "can still run" : "not there"}`);
+      const had = listed();
+      await app.quit(); app = await start(app.home);
+      await until("the same after a restart", async () => (await on()) === had);
+      await app.quit();
+    }
   },
 
   async "two copies"() {
