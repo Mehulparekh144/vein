@@ -139,11 +139,11 @@ try {
   await app.send("key cmd+alt+left");
   await until("space switch", () => state().space === state().spaces[0].id);
 
-  // A double-click on the empty top makes the window larger, and the next one brings its size back. One click does nothing, and a button there keeps its own clicks.
+  // A double-click on the empty top makes the window larger, and the next one brings its size back. One click does nothing, and a button there keeps its own clicks, also one that is off.
   const frame = async () => { const from = app.out().length; await app.send("frame"); return (await until("frame", () => app.out().slice(from).match(/^frame (.*) buttons/m)))[1]; };
   await app.send("frame 60 60 800 600");
   const small = await frame();
-  for (const clicks of [["click 100 25"], ["click 225 25", "click 225 25"]]) { await app.send(...clicks); await sleep(700); assert.equal(await frame(), small, clicks[0]); }
+  for (const clicks of [["click 100 25"], ["click 225 25", "click 225 25"], ["click 196 25", "click 196 25"]]) { await app.send(...clicks); await sleep(700); assert.equal(await frame(), small, clicks[0]); }
   for (const at of ["100 25", "600 4"]) {
     await app.send(`click ${at}`, `click ${at}`); await until(`larger, ${at}`, async () => (await frame()) !== small); await sleep(700);
     await app.send(`click ${at}`, `click ${at}`); await until(`small again, ${at}`, async () => (await frame()) === small); await sleep(700);

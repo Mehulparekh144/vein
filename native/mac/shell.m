@@ -191,8 +191,9 @@ static void buttons(bool show) {
 }
 void vein_buttons(int32_t on) { POOL; g_no_buttons = !on; buttons(on || g_host.window.styleMask & NSWindowStyleMaskFullScreen); }
 
-/// The user clicked the empty top of the window. macOS sees no title bar there, so Vein does what a double-click on one does.
+/// The user clicked the empty top of the window. Up to macOS 15, macOS itself does what a double-click on a title bar does there. From macOS 26 on it does not, so Vein does it.
 void vein_bar(void) {
+    if (@available(macOS 26, *)) {} else if (!testing()) return; // the clicks of a test never reach macOS
     static NSTimeInterval last;
     static NSPoint from;
     NSWindow *win = g_host.window;
