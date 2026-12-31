@@ -20,7 +20,7 @@ Settings → Rules → Rulesets. Nobody is an exception, also not the owner. Thi
 
 `.github/workflows/check.yml` runs for each pull request and for each change of `main`. The job `all` is green only when all other jobs are.
 
-- It builds Vein on a new Mac and runs the unit tests, `site.mjs`, `reports.mjs`, `crx.mjs`, `e2e.mjs` and `release.mjs`. The other tests with a window failed there on 2026-12-30, so run them on your Mac.
+- It builds Vein on a new Mac and runs the unit tests, `site.mjs`, `reports.mjs`, `crx.mjs`, `e2e.mjs`, `features.mjs` and `release.mjs`. The other tests with a window failed there on 2026-12-30, so run them on your Mac.
 - The workflow can only read the repository, and there are no secrets. The code of a stranger runs on a machine that GitHub deletes after it, and only after the owner presses "Approve and run".
 - Do not use `pull_request_target`. It gives the code of a stranger the rights of the repository.
 - Only actions of GitHub are possible, and only with the full commit number. Dependabot sends new numbers one time a month.

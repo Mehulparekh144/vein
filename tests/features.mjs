@@ -182,6 +182,11 @@ const alone_probes = {
   "passkey and password": `await navigator.credentials.get({ password: true, publicKey: { challenge: new Uint8Array(32) } })`,
 };
 /// The page wants to change a folder. Chromium asks with its own dialog.
+/// Waits for a question of Chromium. Without it, the probe tests nothing.
+const question = async (a) => {
+  for (let i = 0; i < 60; i++) { const from = a.out.length; await a.send("windows"); if (a.out.slice(from).includes("NativeWidgetMacNSWindow (no title bar)")) return; await sleep(100); }
+  assert.fail("no question of Chromium came");
+};
 const EDIT = `await showDirectoryPicker({ mode: "readwrite" })`;
 const click = (path, ...more) => async (a) => { await a.open(site + path); await sleep(700); await a.send("click 610 235", ...more); };
 const form = (path) => async (a) => {
@@ -204,11 +209,20 @@ const flow_probes = {
   "dialog in a popup": async (a) => {
     await a.open(`${site}/p`); await a.js(`open("/other?popup", "", "popup,width=600,height=500")`); await sleep(500);
     a.page = (await a.pages()).find((t) => t.url.endsWith("/other?popup"));
-    await a.send("front T /other", `choose ${folder}`); const got = a.js(EDIT); await sleep(900); await a.send("windows"); await a.js("setTimeout(close)"); return got;
+    await a.send("front T /other", `choose ${folder}`); a.js(EDIT); await question(a); await a.js("setTimeout(close)");
   },
-  "dialog in a private tab": async (a) => { await a.send("key cmd+shift+n"); await a.open(`${site}/p`); await a.send(`choose ${folder}`); a.js(EDIT); await sleep(900); await a.send("windows", "key cmd+w"); await sleep(300); await a.send("key cmd+shift+n"); },
-  "dialog of a page that moves on": async (a) => { await a.open(`${site}/p`); await a.send(`choose ${folder}`); a.js(EDIT); await sleep(900); await a.js(`location.href = "/other"`); },
-  "dialog and the end of Vein": async (a) => { await a.open(`${site}/p`); await a.send(`choose ${folder}`); a.js(EDIT); await sleep(900); await a.send("windows"); a.p.stdin.write("quit\n"); a.quits = true; return `ends with ${await Promise.race([a.done, sleep(8000)])}`; },
+  "dialog in a private tab": async (a) => { await a.send("key cmd+shift+n"); await a.open(`${site}/p`); await a.send(`choose ${folder}`); a.js(EDIT); await question(a); await a.send("key cmd+w"); await sleep(300); await a.send("key cmd+shift+n"); },
+  "dialog of a page that moves on": async (a) => { await a.open(`${site}/p`); await a.send(`choose ${folder}`); a.js(EDIT); await question(a); await a.js(`location.href = "/other"`); },
+  "dialog and the end of Vein": async (a) => { await a.open(`${site}/p`); await a.send(`choose ${folder}`); a.js(EDIT); await question(a); a.p.stdin.write("quit\n"); a.quits = true; return `ends with ${await Promise.race([a.done, sleep(8000)])}`; },
+  // The page of another tab goes: this page gets a "no", and it can ask again.
+  "dialog and another tab": async (a) => {
+    await a.open(`${site}/p`); const first = a.page;
+    await a.send(`choose ${folder}`); a.js(`window.end = "no answer"; try { ${EDIT} } catch (e) { window.end = e.name; }`); await question(a);
+    await a.open(`${site}/other`); await a.send("key cmd+w"); await sleep(500);
+    a.page = first;
+    assert.equal(await a.js("return window.end"), "AbortError");
+    a.js(EDIT); await question(a);
+  },
   "page without https": async (a) => { await a.open(`${PUBLIC}/other`); return a.js("return document.title"); },
   "sign-in form": form("/login"), "sign-up form": form("/join"), "card form": form("/card"), "address form": form("/address"),
   "page in another language": async (a) => { await a.open(`${PUBLIC}/fr`); },
@@ -347,7 +361,7 @@ async function probe(name, run) {
     await a.send("key ctrl+tab"); await sleep(120); await a.send("key ctrl+tab", "key escape");
     for (let i = 0; i < 9 && (await a.pages()).length > tabs; i++) { await a.send("button OK", "button Cancel", "button Leave", "key cmd+w"); await sleep(120); }
     await a.alive(); await sleep(60); await a.alive();
-  } catch (e) { if (!a.dead) { await sleep(300); if (!a.dead && /does not answer/.test(e.message)) { crashes.push(name); console.log(`HANGS ${name}: ${e.message}`); a.p.kill("SIGKILL"); await a.done; return; } got ??= e.message; } }
+  } catch (e) { if (e instanceof assert.AssertionError && !a.dead) { crashes.push(name); console.log(`FAILS ${name}: ${e.message}`); a.p.kill("SIGKILL"); await a.done; return; } if (!a.dead) { await sleep(300); if (!a.dead && /does not answer/.test(e.message)) { crashes.push(name); console.log(`HANGS ${name}: ${e.message}`); a.p.kill("SIGKILL"); await a.done; return; } got ??= e.message; } }
   if (process.env.SHOW) console.log(a.out.slice(from), a.err);
   if (!a.dead) { const shown = [...new Set([...a.out.slice(from).matchAll(/^(share sheet|color sampler|list|print panel|file panel|open |full screen|menu )/gm)].map((m) => m[1].trim()))]; return console.log(`ok ${name}: ${String(got).slice(0, 150)}${a.asked ? ` [asked: ${a.asked}]` : ""}${shown.length ? ` [${shown}]` : ""}${a.windows?.length ? ` [windows: ${a.windows}]` : ""}`); }
   crashes.push(name);
@@ -370,7 +384,7 @@ const only = process.argv.slice(2);
 try {
   for (const [name, run] of all) if (!only.length || only.includes(name) || only.includes(name.split(" ")[0] + " *")) await probe(name, run);
   if (app && !app.dead) { await app.send("quit").catch(() => {}); await Promise.race([app.done, sleep(8000)]); }
-  assert.deepEqual(crashes, [], "these features stop the app");
+  assert.deepEqual(crashes, [], "these features stop the app, or their probe does not work");
   assert.doesNotMatch(app.out, /^ACTIVE/m, "the test took the focus");
   console.log("features: ok");
 } finally {

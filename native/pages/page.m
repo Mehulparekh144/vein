@@ -435,8 +435,13 @@ static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b
 /// and then they still use an object that CEF frees with the page: Vein crashed. Here that object still lives.
 // shortcut: a dialog does not say which page it belongs to, so a dialog of another tab closes too, as with Cancel. Remove this when CEF tells its dialogs that the page goes.
 static void close_dialogs(void) {
-    // A window with a title bar is not a dialog of a page.
-    for (NSWindow *w in NSApp.windows) if ([w.className isEqualToString:@"NativeWidgetMacNSWindow"] && !(w.styleMask & NSWindowStyleMaskTitled)) [w close];
+    for (NSWindow *w in NSApp.windows) {
+        // A window with a title bar is not a dialog of a page.
+        if (![w.className isEqualToString:@"NativeWidgetMacNSWindow"] || w.styleMask & NSWindowStyleMaskTitled) continue;
+        // Escape first: without an answer, the page of another tab waits with no end and cannot ask again.
+        [w.contentView cancelOperation:nil];
+        [w close];
+    }
 }
 
 static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b) {

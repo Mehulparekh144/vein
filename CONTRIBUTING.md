@@ -79,7 +79,7 @@ Only a test copy (`tools/bundle.sh` without a word after it) can run the tests. 
    - Fix each finding, or write why not. Put the result below "Evidence". GitHub does not check this rule.
    - All other changes need no review.
 
-GitHub builds Vein for each pull request and runs `blood check`, `blood lint`, `blood test`, `site.mjs`, `crx.mjs`, `e2e.mjs` and `release.mjs`. The other tests work only on your Mac, so run the ones that fit your change. For a person from outside, the maintainer must start the tests with a button. A change gets into `main` only when the check `all` is green, see [docs/GUARDRAILS.md](docs/GUARDRAILS.md).
+GitHub builds Vein for each pull request and runs `blood check`, `blood lint`, `blood test`, `site.mjs`, `crx.mjs`, `e2e.mjs`, `features.mjs` and `release.mjs`. The other tests work only on your Mac, so run the ones that fit your change. For a person from outside, the maintainer must start the tests with a button. A change gets into `main` only when the check `all` is green, see [docs/GUARDRAILS.md](docs/GUARDRAILS.md).
 
 [Pull request 88](https://github.com/Mehulparekh144/vein/pull/88) is an example. Your code gets the [MIT license](LICENSE) of Vein.
 
