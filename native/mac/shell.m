@@ -191,6 +191,22 @@ static void buttons(bool show) {
 }
 void vein_buttons(int32_t on) { POOL; g_no_buttons = !on; buttons(on || g_host.window.styleMask & NSWindowStyleMaskFullScreen); }
 
+/// The user clicked the empty top of the window. macOS sees no title bar there, so Vein does what a double-click on one does.
+void vein_bar(void) {
+    static NSTimeInterval last;
+    static NSPoint from;
+    NSWindow *win = g_host.window;
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    NSPoint at = NSEvent.mouseLocation;
+    // Somebody who moves the window two times does not double-click.
+    bool twice = now - last < NSEvent.doubleClickInterval && hypot(at.x - from.x, at.y - from.y) < 5;
+    last = twice ? 0 : now;
+    from = at;
+    NSString *how = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
+    if (!twice || win.styleMask & NSWindowStyleMaskFullScreen || [how isEqualToString:@"None"]) return;
+    if ([how isEqualToString:@"Minimize"]) [win miniaturize:nil]; else [win zoom:nil];
+}
+
 /// Saves the place of the window. A closed window is only hidden: its pages go on, and a click on the Dock icon shows it again.
 void window_rules(NSWindow *win, NSString *file) {
     // macOS keeps the state of a restorable window on the disk. Vein saves the place itself, and private pages must leave nothing.

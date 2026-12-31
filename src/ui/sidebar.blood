@@ -11,7 +11,7 @@ pub const PIN_W: f32 = (IN - 2.0 * PIN_GAP) / 3.0
 pub const PIN_H: f32 = 36.0
 pub const PIN_STEP: f32 = PIN_H + PIN_GAP
 /// The height of the navigation and of the address, where a menu of the address opens, and where the tabs start.
-priv const NAV: f32 = 50.0
+pub const NAV: f32 = 50.0
 priv const ADDRESS: f32 = 34.0
 pub const BELOW: f32 = NAV + ADDRESS + 4.0
 priv const TOP: f32 = NAV + ADDRESS + 10.0

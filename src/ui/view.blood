@@ -49,6 +49,10 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         v.decorative()
         glow(s, l, mut v)
         grain(s, v.vp().w, mut v)
+        // Below all else, so each button gets its own clicks.
+        v.rect("bar", ui.Box { w: .Fill, h: .Fixed { pt: NAV } })
+        v.on_click(.Bar)
+        v.decorative()
         v.row("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             if open > 0.004 { sidebar(s, l, open, mut v) }
             v.col("page", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: EDGE * (1.0 - open), top: EDGE, right: EDGE, bottom: EDGE } }) { mut v =>
