@@ -1213,6 +1213,62 @@ const checks = {
     await app.quit();
   },
 
+  async "extension that stops the job of its removal"() {
+    // It finds the number of the page as the one above, and loads that page again and again.
+    const loads = crx({ ...probe, "sw.js": `${probe["sw.js"]};
+      chrome.tabs.query({}).then(([t]) => { const seen = new Set(); setInterval(() => { for (let i = t.id - 60; i < t.id + 60; i++) if (!seen.has(i)) chrome.scripting.executeScript({ target: { tabId: i }, func: () => 1 })
+        .catch((e) => { if (e.message.includes("chrome://") && !seen.has(i)) { seen.add(i); setInterval(() => chrome.tabs.reload(i).catch(() => {}), 5); } }); }, 10); });` });
+    // A page that comes from the worker does not have Vein's script. This one closes each new tab at once, and the job cannot win.
+    const closes = crx({ ...probe, "close.js": `const from = +location.search.slice(1), seen = new Set(), old = Date.now() + 1000;
+      setInterval(() => { for (let i = from - 60; i < from + 60; i++) if (!seen.has(i)) chrome.tabs.get(i).then((t) => { if (!seen.has(i) && Date.now() > old && !t.url) chrome.tabs.remove(i); seen.add(i); }, () => {}); }, 5);`,
+      "sw.js": `${probe["sw.js"]};
+      addEventListener("fetch", (e) => e.request.url.includes("/close.html") && e.respondWith(new Response('<title>close</title><script src="close.js"></script>', { headers: { "content-type": "text/html" } })));
+      chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "close.html?" + t.id }));` });
+    for (const x of [loads, closes]) shop[x.id] = x.file;
+    let app = await start();
+    const add = async (x, n) => {
+      await app.open("/store/item");
+      await app.js("/store/item", `add("${x.id}"); 1`);
+      await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
+      await until("the extension", () => app.state().extensions.length === n);
+    };
+    let n = 0;
+    const runs = async () => { const path = `/type?${++n}`; await app.open(path); await sleep(800); return (await app.js(path, "document.documentElement.dataset.probe")) === "worker heard"; };
+    const pick = async (what) => { await app.send(`choose Manage/Probe/${what}`); await app.send(MENU); };
+    const remove = async () => { await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove"); await until("no extension", () => app.state().extensions.length === 0, 25000); };
+
+    await add(loads, 1);
+    assert.ok(await runs(), "it does not run");
+    await pick("Turn Off");
+    await sleep(6000);
+    assert.equal(app.state().extensions[0].off, true);
+    assert.ok(!(await runs()), "it still runs after Turn Off");
+    await pick("Turn On");
+    await until("it runs again", runs, 20000);
+    await remove();
+    assert.ok(!(await runs()), "it still runs after the removal");
+    assert.doesNotMatch(app.out, /^event 51 0 0 /m);
+
+    // This one is in two profiles, and they share the files.
+    await add(closes, 1);
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    await until("the profile", () => app.state().profiles[0]);
+    await add(closes, 2);
+    await until("its page", async () => (await app.pages()).filter((t) => t.title === "close").length === 2);
+    await sleep(1500);
+    await pick("Turn Off");
+    await until("the answer", () => /^event 51 0 0 It is still on\. Try again, or remove it\.$/m.test(app.out));
+    await until("on", () => app.state().extensions.every((e) => !e.off));
+    await remove();
+    assert.match(app.out, /^event 51 0 0 “Probe” still runs\. Restart Vein, and it is gone from all profiles\.$/m);
+    assert.ok(!existsSync(join(app.home, "Library/Application Support/Vein/Extensions", closes.id)));
+    // Also when Vein does not end well.
+    app.p.kill("SIGKILL"); await app.done;
+    app = await start(app.home);
+    assert.ok(!(await runs()), "it is back after a restart");
+    await app.quit();
+  },
+
   async "two copies"() {
     const app = await start();
     await app.open("/type");
