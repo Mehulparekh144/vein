@@ -49,9 +49,9 @@ static bool fits(NSString *pattern, NSString *url) {
     if ([pattern isEqualToString:@"<all_urls>"]) return true;
     NSArray<NSString *> *p = split(pattern), *u = split([url componentsSeparatedByString:@"#"][0]);
     if (!p || !u || !([p[0] isEqualToString:@"*"] ? on_web(url) : [p[0] isEqualToString:u[0]]) || !globs(p[2], u[2])) return false;
-    // A pattern without a port takes each port.
-    NSString *host = [p[1] rangeOfString:@":\\d+$" options:NSRegularExpressionSearch].length ? u[1] : [u[1] stringByReplacingOccurrencesOfString:@":\\d+$" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, u[1].length)];
-    return [p[1] hasPrefix:@"*."] ? [[@"." stringByAppendingString:host] hasSuffix:[p[1] substringFromIndex:1]] : globs(p[1], host);
+    // A pattern without a port, or with `:*`, takes each port.
+    NSString *site = [p[1] hasSuffix:@":*"] ? [p[1] substringToIndex:p[1].length - 2] : p[1], *host = [site rangeOfString:@":\\d+$" options:NSRegularExpressionSearch].length ? u[1] : [u[1] stringByReplacingOccurrencesOfString:@":\\d+$" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, u[1].length)];
+    return [site hasPrefix:@"*."] ? [[@"." stringByAppendingString:host] hasSuffix:[site substringFromIndex:1]] : globs(site, host);
 }
 static bool any_fits(NSArray<NSString *> *patterns, NSString *url) {
     for (NSString *p in patterns) if (fits(p, url)) return true;
