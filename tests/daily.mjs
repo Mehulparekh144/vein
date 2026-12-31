@@ -1229,7 +1229,7 @@ const checks = {
       // The worker never answers for the page that must remove the extension.
       "sw.js": `${probe["sw.js"]};
         addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") ? e.respondWith(new Promise(() => {})) : e.request.url.includes("/own.html") && e.respondWith(new Response('<title>own</title><script src="own.js"></script>', { headers: { "content-type": "text/html" } })));
-        const own = () => registration.active ? chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "own.html?" + t.id, active: false })) : setTimeout(own, 20);
+        const own = () => registration.active ? chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "own.html?" + t.id })) : setTimeout(own, 20);
         own();` });
     // One loads the page one time before it is there, and again and again after that. The job must win. One closes the page at once, and the job cannot win.
     const loads = evil(`chrome.tabs.update(i, { url: "chrome://extensions/" }).catch(() => {});
@@ -1243,7 +1243,8 @@ const checks = {
       await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
       await until("the extension", () => app.state().extensions.length === count);
     };
-    const runs = async () => { const path = `/type?${++n}`; await app.open(path); await sleep(800); return (await app.js(path, "document.documentElement.dataset.probe")) === "here"; };
+    // Not `open`: the page of the extension can come in front, and then this one draws no picture.
+    const runs = async () => { const path = `/type?${++n}`; for (const c of ["key cmd+t", `text ${site}${path}`, "key return"]) await app.send(c); await sleep(800); return (await app.js(path, "document.documentElement.dataset.probe")) === "here"; };
     const pick = async (what) => { await app.send(`choose Manage/Probe/${what}`); await app.send(MENU); };
     const arm = async (count) => {
       const own = await until("its page", async () => { const all = (await app.pages()).filter((t) => t.title === "own"); return all.length >= count && all; });
