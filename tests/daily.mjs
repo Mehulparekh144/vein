@@ -898,7 +898,7 @@ const checks = {
     // The sign of the sound is in its row, one row above the end of the list. The card is below it.
     await app.send("click 64 609"); await heard(1); await app.send("click 64 609"); await heard(0);
     // The user looks at the start of the list. A new card does not take the list away.
-    await app.js("/talk", "a.pause(); a.src = ''; 1"); await until("no card", () => !/"face":/.test(app.out.match(/^event 52 .*$/gm).at(-1)), 15000);
+    await app.js("/talk", "location.reload()"); await until("no card", () => !/"face":/.test(app.out.match(/^event 52 .*$/gm).at(-1))); await until("the page again", () => app.js("/talk", "typeof play === 'function'"));
     await app.send("swipe 100 400 2000"); await sleep(500);
     await app.js("/talk", "play()"); await until("the card again", () => /"face":/.test(app.out.match(/^event 52 .*$/gm).at(-1))); await sleep(800);
     await app.send("click 100 111"); await until("the first tab", () => app.state().spaces[0].active === app.state().tabs[0].id);
