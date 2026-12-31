@@ -193,6 +193,9 @@ priv fn navigation(s: App, l: Look, mut v: ui.View<Msg>) {
     let busy = s.busy.contains(id)
     // The window buttons are on the left.
     v.row("nav", ui.Box { w: .Fill, h: .Fixed { pt: NAV }, gap: 2.0, align: .Center, justify: .End }) { mut v =>
+        v.rect("empty", ui.Box { w: .Fill, h: .Fill })
+        v.on_click(.Bar)
+        v.decorative()
         icon_button(mut v, l, "hide", "sidebar.left", "Hide the sidebar", true, .Do { action: .ToggleSidebar })
         icon_button(mut v, l, "back", "chevron.left", "Back", back, .Do { action: .Back })
         icon_button(mut v, l, "forward", "chevron.right", "Forward", forward, .Do { action: .Forward })

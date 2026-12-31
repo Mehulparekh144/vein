@@ -49,6 +49,10 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         v.decorative()
         glow(s, l, mut v)
         grain(s, v.vp().w, mut v)
+        // The strip above the page. `navigation` has the other empty place at the top.
+        v.rect("title-bar", ui.Box { w: .Fill, h: .Fixed { pt: EDGE } })
+        v.on_click(.Bar)
+        v.decorative()
         v.row("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             if open > 0.004 { sidebar(s, l, open, mut v) }
             v.col("page", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: EDGE * (1.0 - open), top: EDGE, right: EDGE, bottom: EDGE } }) { mut v =>

@@ -35,6 +35,8 @@ pub extern service Web {
     fn layout(left: f32, seconds: f32) = "vein_layout";
     /// The red, yellow and green button. They belong to the sidebar.
     fn buttons(on: i32) = "vein_buttons";
+    /// A click on the empty top of the window. Two make the window larger, or do what macOS has in its settings.
+    fn bar() = "vein_bar";
     fn chords(list: [u8]) = "vein_chords";
     /// 1 = the next shortcut goes to event 43 as text, in the form of `Chord.name`, and does nothing else. "" = Escape. Both end this.
     fn record(on: i32) = "vein_record";
@@ -199,7 +201,7 @@ pub struct App {
 pub enum Msg {
     Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Mute { id: u64 }, Fold { id: u64 }, Space { id: u64 }
     Drag { row: Row, ev: ui.DragEvent }, Menu { of: Of }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
-    Peek { on: bool }, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
+    Peek { on: bool }, Bar, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
     Live { msg: LiveMsg }
     TurnShow, TurnEnd, Part { x: f32 }, Rest, Awake
@@ -316,6 +318,7 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Enter => s.enter(mut c)
         .Dismiss => s.dismiss()
         .Peek { on } => { s.peek = on && !s.side; Web.buttons(if s.side || s.peek { 1 } else { 0 }) }
+        .Bar => Web.bar()
         .Swipe { dx, at } => {
             let way = s.swipe.add(dx, at)
             if way != 0 { s.run(if way > 0 { .NextSpace } else { .PreviousSpace }, mut c) }
