@@ -109,7 +109,7 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = 
     paths: async () => (await app.pages()).map((t) => t.url.replace(site, "")).sort(),
     /// Runs JavaScript in the page with this path, as if the user clicked there.
     async js(path, expression) {
-      const t = (await app.pages()).find((t) => t.url === site + path || t.url === path);
+      const t = await until(path, async () => (await app.pages()).find((t) => t.url === site + path || t.url === path));
       const ws = new WebSocket(t.webSocketDebuggerUrl);
       await new Promise((r) => (ws.onopen = r));
       ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, userGesture: true, awaitPromise: true, returnByValue: true } }));
