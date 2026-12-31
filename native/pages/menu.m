@@ -21,76 +21,97 @@ static bool on_web(NSString *url) { return [url hasPrefix:@"http://"] || [url ha
 
 static NSMutableArray<NSArray *> *g_shown; // the extension and the line of each number from EXTENSION on
 
-/// `*` in the pattern stands for any text. This takes some sites too many, and then only a line shows that does nothing there.
-static bool fits(NSString *pattern, NSString *url) {
-    if ([pattern isEqualToString:@"<all_urls>"]) return true;
-    NSArray<NSString *> *parts = [[pattern stringByReplacingOccurrencesOfString:@"://*." withString:@"://*"] componentsSeparatedByString:@"*"];
-    if (![url hasPrefix:parts[0]] || ![url hasSuffix:parts.lastObject]) return false;
-    NSUInteger at = 0;
-    for (NSString *s in parts) {
-        if (!s.length) continue;
-        NSRange r = [url rangeOfString:s options:0 range:NSMakeRange(at, url.length - at)];
+/// `*` stands for any text.
+static bool globs(NSString *pattern, NSString *text) {
+    NSArray<NSString *> *parts = [pattern componentsSeparatedByString:@"*"];
+    NSString *first = parts[0], *last = parts.lastObject;
+    if (parts.count == 1) return [text isEqualToString:pattern];
+    // `hasPrefix` says no for an empty text.
+    if (text.length < first.length + last.length || (first.length && ![text hasPrefix:first]) || (last.length && ![text hasSuffix:last])) return false;
+    NSUInteger at = first.length, end = text.length - last.length;
+    for (NSUInteger i = 1; i + 1 < parts.count; i++) {
+        if (!parts[i].length) continue;
+        NSRange r = [text rangeOfString:parts[i] options:NSLiteralSearch range:NSMakeRange(at, end - at)];
         if (!r.length) return false;
         at = NSMaxRange(r);
     }
     return true;
 }
+/// The kind, the host and the path of an address or a pattern. nil = it has none of them.
+static NSArray<NSString *> *split(NSString *url) {
+    NSRange kind = [url rangeOfString:@"://"];
+    if (!kind.length) return nil;
+    NSString *rest = [url substringFromIndex:NSMaxRange(kind)];
+    NSUInteger path = [rest rangeOfString:@"/"].location;
+    return path == NSNotFound ? nil : @[[url substringToIndex:kind.location], [rest substringToIndex:path], [rest substringFromIndex:path]];
+}
+static bool fits(NSString *pattern, NSString *url) {
+    if ([pattern isEqualToString:@"<all_urls>"]) return true;
+    NSArray<NSString *> *p = split(pattern), *u = split([url componentsSeparatedByString:@"#"][0]);
+    if (!p || !u || !([p[0] isEqualToString:@"*"] ? on_web(url) : [p[0] isEqualToString:u[0]]) || !globs(p[2], u[2])) return false;
+    // A pattern without a port takes each port.
+    NSString *host = [p[1] rangeOfString:@":\\d+$" options:NSRegularExpressionSearch].length ? u[1] : [u[1] stringByReplacingOccurrencesOfString:@":\\d+$" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, u[1].length)];
+    return [p[1] hasPrefix:@"*."] ? [[@"." stringByAppendingString:host] hasSuffix:[p[1] substringFromIndex:1]] : globs(p[1], host);
+}
 static bool any_fits(NSArray<NSString *> *patterns, NSString *url) {
     for (NSString *p in patterns) if (fits(p, url)) return true;
     return !patterns.count;
 }
+static NSString *one_line(NSString *s) { return [[s componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@" "]; }
 
-/// Adds the lines below `parent`, or without a parent the first ones. `text` = the selected text.
-static void add_lines(cef_menu_model_t *m, NSString *who, NSArray<NSDictionary *> *all, NSString *parent, NSString *text) {
+/// Adds the lines below `parent`, or without a parent the first ones. `text` = the selected text. `name` stands before each title.
+static void add_lines(cef_menu_model_t *m, NSString *who, NSArray<NSDictionary *> *all, NSString *parent, NSString *text, NSString *name) {
     for (NSDictionary *l in all) {
         // CEF has 2,000 numbers for lines.
-        if (![l[@"parent"] isEqual:parent] || g_shown.count > 1500) continue;
+        if (![l[@"parentId"] isEqual:parent] || g_shown.count > 1500) continue;
         if ([l[@"type"] isEqual:@"separator"]) { line(m); continue; }
         int ident = EXTENSION + (int)g_shown.count;
         [g_shown addObject:@[who, l[@"id"]]];
-        NSString *title = [l[@"title"] stringByReplacingOccurrencesOfString:@"%s" withString:text];
-        if (title.length > 75) title = [[title substringToIndex:[title rangeOfComposedCharacterSequenceAtIndex:75].location] stringByAppendingString:@"…"];
-        if ([[all valueForKey:@"parent"] containsObject:l[@"id"]]) {
+        NSString *title = [name stringByAppendingString:cut(one_line([l[@"title"] stringByReplacingOccurrencesOfString:@"%s" withString:text]), 75)];
+        if ([[all valueForKey:@"parentId"] containsObject:l[@"id"]]) {
             NSData *d = utf16([title stringByReplacingOccurrencesOfString:@"&" withString:@"&&"]);
             cef_string_t t = cstr(d);
             cef_menu_model_t *sub = m->add_sub_menu(m, ident, &t);
-            add_lines(sub, who, all, l[@"id"], text);
+            add_lines(sub, who, all, l[@"id"], text, @"");
             REL(sub);
         } else add(m, ident, [l[@"checked"] boolValue] ? [@"✓ " stringByAppendingString:title] : title);
-        if ([l[@"off"] boolValue]) m->set_enabled(m, ident, 0);
+        if (![l[@"enabled"] boolValue]) m->set_enabled(m, ident, 0);
     }
 }
 
-/// The lines of each extension for this place. One line stands in the menu itself, and more lines have a menu with the name of the extension, as in Chrome.
+/// The lines of each extension for this place. One line stands in the menu itself, after the name of the extension, so it cannot look like a line of Vein. More lines have a menu with that name.
 static void add_extensions(cef_browser_t *b, cef_context_menu_params_t *p, cef_menu_model_t *m) {
     g_shown = [NSMutableArray new];
     NSDictionary *all = tab_of(b) ? ext_lines(home_of(b)) : nil;
     if (!all) return;
-    int kind = p->get_type_flags(p), media = p->get_media_type(p);
-    NSString *text = kind & CM_TYPEFLAG_SELECTION ? take(p->get_selection_text(p)) : @"", *link = take(p->get_unfiltered_link_url(p)), *source = take(p->get_source_url(p)), *page = take(p->get_page_url(p));
+    int kind = p->get_type_flags(p), type = p->get_media_type(p);
+    NSString *media = type == CM_MEDIATYPE_IMAGE ? @"image" : type == CM_MEDIATYPE_VIDEO ? @"video" : type == CM_MEDIATYPE_AUDIO ? @"audio" : nil;
+    NSString *text = kind & CM_TYPEFLAG_SELECTION ? cut(take(p->get_selection_text(p)), 75) : @"", *link = take(p->get_unfiltered_link_url(p)), *source = take(p->get_source_url(p)), *frame = take(p->get_frame_url(p)), *page = frame.length ? frame : take(p->get_page_url(p));
     NSMutableSet *here = [NSMutableSet setWithObject:@"all"];
-    if (kind & CM_TYPEFLAG_LINK) [here addObject:@"link"];
     if (kind & CM_TYPEFLAG_SELECTION) [here addObject:@"selection"];
     if (kind & CM_TYPEFLAG_EDITABLE) [here addObject:@"editable"];
-    if (media == CM_MEDIATYPE_IMAGE) [here addObject:@"image"];
-    if (media == CM_MEDIATYPE_VIDEO) [here addObject:@"video"];
-    if (media == CM_MEDIATYPE_AUDIO) [here addObject:@"audio"];
-    if (here.count == 1) [here addObject:@"page"];
+    if (here.count == 1 && !media && !(kind & CM_TYPEFLAG_LINK)) [here addObject:@"page"];
     if (kind & CM_TYPEFLAG_FRAME) [here addObject:@"frame"];
     for (NSString *who in ext_on()) {
+        // As in Chrome, `targetUrlPatterns` counts only for a link, a picture and a sound.
         NSArray *own = [all[who] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *l, NSDictionary *x) {
-            return [here intersectsSet:[NSSet setWithArray:l[@"contexts"]]] && any_fits(l[@"sites"], page) && any_fits(l[@"targets"], link.length ? link : source);
+            NSArray *at = l[@"contexts"], *targets = l[@"targetUrlPatterns"];
+            return any_fits(l[@"documentUrlPatterns"], page) && ([here intersectsSet:[NSSet setWithArray:at]] || (kind & CM_TYPEFLAG_LINK && [at containsObject:@"link"] && any_fits(targets, link)) || (media && [at containsObject:media] && any_fits(targets, source)));
         }]];
-        NSUInteger first = [[own valueForKey:@"parent"] indexesOfObjectsPassingTest:^BOOL(NSString *x, NSUInteger i, BOOL *stop) { return !x.length; }].count;
-        if (!first) continue;
+        // One extension must not take the place of the others.
+        if (own.count > 300) own = [own subarrayWithRange:NSMakeRange(0, 300)];
+        NSUInteger first = [[own valueForKey:@"parentId"] indexesOfObjectsPassingTest:^BOOL(NSString *x, NSUInteger i, BOOL *stop) { return !x.length; }].count;
+        NSString *name = first ? ext_menu(who) : nil;
+        if (!name) continue;
+        name = cut(one_line(name), 75);
         line(m);
-        if (first == 1) { add_lines(m, who, own, @"", text); continue; }
-        NSData *d = utf16([ext_name(who) stringByReplacingOccurrencesOfString:@"&" withString:@"&&"]);
+        if (first == 1) { add_lines(m, who, own, @"", text, [name stringByAppendingString:@": "]); continue; }
+        NSData *d = utf16([name stringByReplacingOccurrencesOfString:@"&" withString:@"&&"]);
         cef_string_t t = cstr(d);
         int ident = EXTENSION + (int)g_shown.count;
         [g_shown addObject:@[who, @""]];
         cef_menu_model_t *sub = m->add_sub_menu(m, ident, &t);
-        add_lines(sub, who, own, @"", text);
+        add_lines(sub, who, own, @"", text, @"");
         REL(sub);
     }
 }

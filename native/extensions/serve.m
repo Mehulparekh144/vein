@@ -76,6 +76,9 @@ void ext_picked(uint64_t home, NSArray *what) {
     tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"picked(...%@)", [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]]);
 }
 
+/// The user removed this extension. The helper deletes what it keeps for it.
+void ext_forget(uint64_t home, NSString *ident) { tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"forget('%@')", ident]); }
+
 /// The user pressed a part of a card. `p` = JSON, so it can stand in the code.
 void vein_pressed(uint64_t home, const uint8_t *p, size_t n) { POOL; tell(g_helpers[@(home)].pointerValue, [NSString stringWithFormat:@"pressed(%@)", utf8(p, n)]); }
 
