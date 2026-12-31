@@ -61,11 +61,13 @@ pub extern service Web {
     fn picture(name: [u8], mut px: [u8]) -> i32 = "vein_picture";
     /// Native glass below a panel. A width of 0 removes it.
     fn glass(ident: u32, x: f32, y: f32, w: f32, h: f32, radius: f32, dark: u32) = "vein_glass";
+    /// The moving bars of a tab with sound, see `App.bars`. Tab 0 removes the ones that got no call since the last time.
+    fn bars(tab: u64, x: f32, y: f32, top: f32, bottom: f32, r: f32, g: f32, b: f32, how: u32) = "vein_bars";
     /// The line format is in `native/mac/shell.m`. The answer is event 41: tab = id, flag = the line, or 0xFFFFFFFF for no choice.
     fn menu(id: u64, rows: [u8], x: f32, y: f32) = "vein_menu";
     /// Takes the rows of `menu_text()`. A chosen item sends event 40 with the action name as text.
     fn menubar(rows: [u8]) = "vein_menubar";
-    /// 1 = the Terminal runs the update.
+    /// Restarts Vein in the new version, or looks for one. 1 = the Terminal runs the update, 2 = the user must download it.
     fn update() -> i32 = "vein_update";
     /// Shows the last crash, and sends it as a report after a yes. Then event 55 comes.
     fn report() = "vein_report";
@@ -177,7 +179,7 @@ pub struct App {
     pub icons: Map<str, Icon>
     /// Hosts with an icon file to load.
     pub want: Vec<str> = []
-    /// The version of a newer Chromium, for the sidebar.
+    /// The line about an update in the sidebar.
     pub newer: str = ""
     /// The first save error, for the sidebar.
     pub problem: str = ""
@@ -495,8 +497,9 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .ImportChrome => if Web.import_chrome(s.import_file()) != 0 { s.say("questionmark.circle", "Google Chrome has no data on this Mac", .None, mut c) }
         .ExportTabs => Web.export(s.b.bookmarks())
         .Update => {
-            let on = Web.update() != 0
-            s.say("arrow.down.circle", if on { "The update runs in the Terminal" } else { "Run tools/update.sh in the Vein folder" }, .None, mut c)
+            let how = Web.update()
+            if how == 1 { s.say("arrow.down.circle", "The update runs in the Terminal", .None, mut c) }
+            if how == 2 { let _ = s.b.open("https://getvein.pages.dev/", "Vein"); s.sync() }
         }
         .Extensions => { let _ = s.b.open("https://chromewebstore.google.com/", "Chrome Web Store"); s.sync() }
         .AddPlugin => if s.b.is_private(s.b.space) { s.say("puzzlepiece.extension", "The private space has no plugins", .None, mut c) } else { Web.plugin(s.b.home(s.b.space)) }
@@ -586,13 +589,18 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             0 => s.say("puzzlepiece.extension", text, .None, mut c)
             2 => { s.b.extensions.retain { e => e.id != text || e.profile != ev.tab }; s.sync(); s.touch(mut c) }
             4 => Web.refresh(s.b.extension_lines())
-            // Chromium did not turn it on or off.
-            5 => { for e in mut s.b.extensions { if e.id == text && e.profile == ev.tab { e.off = !e.off } }; s.sync() }
+            5 | 7 => { for e in mut s.b.extensions { if e.id == text && e.profile == ev.tab { e.off = ev.flag == 5 } }; s.sync(); s.touch(mut c) }
+            // It stopped its removal. All profiles share its files, and they go at the next start when no profile has it in the list.
+            6 => { s.b.extensions.retain { e => e.id != text }; s.sync(); s.touch(mut c) }
+            // The user can quit before the end of the removal. The files go with the last row. When another profile has it they stay, so this row stays too, until the end.
+            8 => if !s.b.extensions.any({ e => e.id == text && e.profile != ev.tab }) { s.b.extensions.retain { e => e.id != text }; s.sync(); s.touch(mut c) }
             // The user pressed a shortcut of an extension. Chromium has this name for the button.
-            6 => if (try text.split_once("\t")) is .Ok(p) {
+            9 => if (try text.split_once("\t")) is .Ok(p) {
                 for ix in s.b.own_extensions() { if s.b.extensions[ix].id == p.before { if p.after == "_execute_action" { s.pop(ix) } else { Web.clicked(s.b.extensions[ix].profile, text) } } }
             }
             _ => {
+                // A new version does not bring one back that the user removed.
+                if ev.flag == 3 && !s.b.extensions.any({ e => e.profile == ev.tab && text.starts_with("${e.id}\t") }) { return }
                 let i = s.b.add_extension(ev.tab, text) ?? return
                 let id = s.b.extensions[i].id.clone()
                 let _ = s.icons.remove(id)
@@ -628,7 +636,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         6 => if at is .Some(_) { s.gone(ev.tab, mut c) }
         41 => if ev.flag != 0xFFFF_FFFF { s.choose(ev.flag.to_u64(), mut c) }
         43 => s.recorded(text)
-        44 => s.newer = text.clone()
+        44 => if ev.flag == 1 { s.say("arrow.down.circle", text, .None, mut c) } else { s.newer = text.clone() }
         45 => if at is .Some(i) { s.warn_full(s.b.tabs[i].url, ev.flag == 1, mut c) }
         40 => if Action.from_name(text) is .Some(a) { s.run(a, mut c) }
         // A link from another app. A long address arrives empty.

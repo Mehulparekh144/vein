@@ -71,11 +71,16 @@ priv fn remove(path: str) -> bool needs { std.sys.Fs, std.sys.Stdio } {
     try { if std.sys.Fs.exists(path)? { std.sys.Fs.remove_tree(path)? }; true } catch { std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("vein: $path is still there: ${kind.message()}"); false } }
 }
 
-/// Removes the files of the extensions and the profiles that the user deleted. Chromium does not run any more.
-pub fn App.sweep(mut s: App, data: str) needs { std.sys.Fs, std.sys.Stdio } {
+/// Removes the files of the extensions that are not in the list, while Chromium does not run. Without this at the start, a crash brings an extension back: Chromium writes some seconds later that it is off.
+pub fn App.sweep_extensions(s: App, data: str) needs { std.sys.Fs, std.sys.Stdio } {
     for f in try { std.sys.Fs.list("$data/Extensions")? } catch { std.sys.IoError { .. } => [] } {
         if !s.b.extensions.any({ e => e.id == f.name }) { let _ = remove("$data/Extensions/${f.name}") }
     }
+}
+
+/// Removes the files of the extensions and the profiles that the user deleted. Chromium does not run any more.
+pub fn App.sweep(mut s: App, data: str) needs { std.sys.Fs, std.sys.Stdio } {
+    s.sweep_extensions(data)
     if s.b.gone.is_empty() { return }
     for id in std.mem.take(mut s.b.gone) { if !remove("$data/Chromium/Vein-$id") { s.b.gone.push(id) } }
     s.dirty = true

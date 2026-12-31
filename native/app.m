@@ -117,7 +117,7 @@ static bool recorded(NSEvent *e, NSString *chord) {
     else if (!ended && !recorded(e, chord)) {
         if (e.window != g_host.window || !chord) return e;
         NSString *command = [g_chords containsObject:chord] ? nil : ext_command(chord);
-        if (command) { if (!e.isARepeat) push(EV_EXT, 0, 6, command); }
+        if (command) { if (!e.isARepeat) push(EV_EXT, 0, 9, command); }
         else if (![g_chords containsObject:chord]) return e;
         else push(EV_KEY, 0, e.isARepeat, chord);
     }
@@ -279,7 +279,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     menu_bar();
     window_rules(win, [[utf8(dir, n) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"window.json"]);
     on_schedule(NULL, 0);
-    watch_updates();
+    watch_updates([utf8(dir, n) stringByDeletingLastPathComponent]);
     report_crash();
     static dispatch_source_t low;
     low = dispatch_source_create(DISPATCH_SOURCE_TYPE_MEMORYPRESSURE, 0, DISPATCH_MEMORYPRESSURE_WARN | DISPATCH_MEMORYPRESSURE_CRITICAL, dispatch_get_main_queue());
