@@ -1291,7 +1291,8 @@ const checks = {
       await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
       await until("the extension", () => app.state().extensions.length === count);
     };
-    const runs = async () => { const path = `/type?${++n}`; await app.open(path); await sleep(800); return (await app.js(path, "document.documentElement.dataset.probe")) === "here"; };
+    // Not `open`: the page of the extension can come in front, and then this one draws no picture.
+    const runs = async () => { const path = `/type?${++n}`; for (const c of ["key cmd+t", `text ${site}${path}`, "key return"]) await app.send(c); await sleep(800); return (await app.js(path, "document.documentElement.dataset.probe")) === "here"; };
     const pick = async (what) => { await app.send(`choose Manage/Probe/${what}`); await app.send(MENU); };
     const arm = async (count) => {
       const own = await until("its page", async () => { const all = (await app.pages()).filter((t) => t.title === "own"); return all.length >= count && all; });
