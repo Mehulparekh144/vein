@@ -210,10 +210,12 @@ static int CEF_CALLBACK on_command(cef_context_menu_handler_t *s, cef_browser_t 
     else if (ident == SEARCH) push(EV_SEARCH, asker(b), mine, take(p->get_selection_text(p)));
     else if (ident == SOURCE) push(EV_OPEN, tab, mine, [@"view-source:" stringByAppendingString:take(p->get_page_url(p))]);
     else if (ident == INSPECT) inspect(h, &at);
+    // Chromium would load the page of Vein again, not the address that it stands in for.
+    else if (ident == MENU_ID_RELOAD && tab) vein_nav(tab, 2);
     else if (ident >= EXTENSION && ident - EXTENSION < (int)g_shown.count) pick_extension(b, f, p, g_shown[ident - EXTENSION]);
     REL(h); REL(p); REL(f); REL(b);
     // Chromium runs its own commands: back, copy, spelling and so on.
-    return ident >= MENU_ID_USER_FIRST;
+    return ident >= MENU_ID_USER_FIRST || (ident == MENU_ID_RELOAD && tab);
 }
 
 static cef_context_menu_handler_t g_menu = {.base = BASE(cef_context_menu_handler_t), .on_before_context_menu = on_menu, .on_context_menu_command = on_command};

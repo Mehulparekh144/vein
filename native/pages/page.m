@@ -264,7 +264,7 @@ static uint32_t proof(cef_navigation_entry_t *e) {
 }
 static void CEF_CALLBACK on_address(cef_display_handler_t *s, cef_browser_t *b, cef_frame_t *f, const cef_string_t *u) {
     // The page for a crash is a data: address. The tab keeps the address that crashed. Any other data: page must not keep the name of the site before it.
-    if (f->is_main(f) && !([str(u) hasPrefix:@"data:"] && crashed(b->get_identifier(b)))) {
+    if (f->is_main(f) && !stands_for(str(u))) {
         // The frame of a source view has the address of the page itself.
         cef_browser_host_t *h = b->get_host(b);
         cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
@@ -345,7 +345,7 @@ static void CEF_CALLBACK on_start(cef_load_handler_t *s, cef_browser_t *b, cef_f
         asks_drop(b->get_identifier(b));
         local_forget(b->get_identifier(b));
         page_blocked(b->get_identifier(b), PAGE_HERE);
-        if (![take(f->get_url(f)) hasPrefix:@"data:"]) fail_forget(b->get_identifier(b));
+        if (!stands_for(take(f->get_url(f)))) [g_held removeObjectForKey:@(tab_of(b))];
         ext_hook(b);
     }
     REL(f); REL(b);
@@ -451,7 +451,6 @@ static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b)
     Page *p = g_dying[ident] ?: g_popups[ident] ?: g_pages[tab];
     asks_drop(ident.intValue);
     sheet_forget(ident.intValue);
-    fail_forget(ident.intValue);
     local_forget(ident.intValue);
     serve_forget(b);
     install_forget(ident.intValue);
@@ -556,7 +555,7 @@ NSWindow *webapp_page(NSString *url, NSString *scope, NSString *bundle, uint64_t
     return w;
 }
 
-/// The first page of this tab tells that Vein stopped on it. "Try Again" and Reload open the real one.
+/// This tab shows a page of Vein until the user opens the real one with "Try Again" or Reload. Also after a sleep.
 void vein_hold(uint64_t tab, const uint8_t *name, size_t n) {
     POOL;
     if (!g_held) g_held = [NSMutableDictionary new];
@@ -571,8 +570,6 @@ static bool ensure(uint64_t tab, const uint8_t *url, size_t n, uint64_t home) {
         cef_browser_t *b = make(g_host, held ? stopped_page(held, to) : to, home);
         g_creating = 0;
         if (!b) return false;
-        if (held) fail_keep(b->get_identifier(b), to);
-        [g_held removeObjectForKey:@(tab)];
         g_pages[@(tab)] = page_new(b);
     }
     return true;
@@ -730,10 +727,12 @@ void vein_nav(uint64_t tab, uint32_t what) {
     POOL;
     cef_browser_t *b = page_at(tab).browser;
     if (!b) return;
-    NSString *again = what == 2 || what == 3 ? crashed(b->get_identifier(b)) : nil;
+    cef_frame_t *f = b->get_main_frame(b);
+    NSString *again = f && (what == 2 || what == 3) ? stands_for(take(f->get_url(f))) : nil;
+    REL(f);
     if (again) { load_page(b, again); return; }
-    void (CEF_CALLBACK *const f[])(cef_browser_t *) = {b->go_back, b->go_forward, b->reload, b->reload_ignore_cache, b->stop_load};
-    if (what < 5) f[what](b);
+    void (CEF_CALLBACK *const act[])(cef_browser_t *) = {b->go_back, b->go_forward, b->reload, b->reload_ignore_cache, b->stop_load};
+    if (what < 5) act[what](b);
 }
 
 void drop_all(void) {

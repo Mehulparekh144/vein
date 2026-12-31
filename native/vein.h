@@ -177,10 +177,8 @@ bool downloads_run(int page); // page 0 = any page
 void CEF_CALLBACK on_error(cef_load_handler_t *s, cef_browser_t *b, cef_frame_t *f, cef_errorcode_t code, const cef_string_t *text, const cef_string_t *url);
 void CEF_CALLBACK on_crash(cef_request_handler_t *s, cef_browser_t *b, cef_termination_status_t status, int code, const cef_string_t *text);
 void fail_fill(cef_browser_t *b);
-NSString *crashed(int ident); // the address to load again, or nil
-void fail_forget(int ident);
-void fail_keep(int ident, NSString *url); // the page stands in for this address
-NSString *stopped_page(NSString *name, NSString *url); // for a tab that `vein_hold` keeps closed
+NSString *stopped_page(NSString *name, NSString *url); // the address of the page for a tab that `vein_hold` keeps closed
+NSString *stands_for(NSString *page); // the address that this page of Vein stands in for, or nil when it is another page
 
 // local.m
 bool is_local(NSString *host);

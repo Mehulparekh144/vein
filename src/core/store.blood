@@ -99,6 +99,7 @@ pub fn App.guard(mut s: App) needs { Web, std.sys.Fs, std.sys.Clock } {
 
 /// The start went well: no crash for `age`, or a normal end. A page that still waits for the user keeps its count.
 pub fn App.calm(mut s: App, age: u64) needs { std.sys.Fs, std.sys.Clock } {
+    s.held_back.retain { t => s.b.tab_ix(t) is .Some(_) }
     if s.begun == 0 || !s.held_back.is_empty() || std.sys.Clock.now() - s.begun < age { return }
     s.begun = 0
     let _ = try { std.sys.Fs.remove(s.tries_file())?; true } catch { std.sys.IoError { .. } => false }

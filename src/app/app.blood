@@ -18,7 +18,7 @@ pub extern service Web {
     fn beside(tab: u64, url: [u8], home: u64, right: i32, part: f32) = "vein_beside";
     /// 1 = the page that a script opened still waits for its tab.
     fn waits(page: u32) -> i32 = "vein_waits";
-    /// The next `show` of this tab does not load its page. It tells that Vein stopped on it.
+    /// This tab does not load its page. It tells that Vein stopped on it, until the user opens the page.
     fn hold(tab: u64, title: [u8]) = "vein_hold";
     fn adopt(tab: u64, page: u32) = "vein_adopt";
     fn go(tab: u64, url: [u8]) = "vein_go";

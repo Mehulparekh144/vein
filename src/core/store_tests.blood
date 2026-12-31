@@ -104,3 +104,26 @@ test "the colors of a site icon" {
     assert colors([255u8, 0, 51, 255, 255, 255, 255, 255]) == [0xFF0033, 0xFF0033, 0xFF0033, 0xFF0033]
     assert colors([20u8, 20, 24, 255, 255, 255, 255, 255]) == [0, 0, 0, 0] && colors([]) == [0, 0, 0, 0]
 }
+
+test "a tab that crashed two starts waits for the user" {
+    provide { std.sys.MemFs, Web, std.sys.Clock.Live } {
+        let s = App { b: Browser.new(), past: [], binds: Binds.load(""), paths: Paths.of_home("/u"), busy: Set.new<u64>(), icons: Map.new<str, Icon>(), live: Live.new() }
+        let id = s.b.open("https://a.com", "A")
+        for _ in 0..2 { s.guard(); assert s.held_back.is_empty() }
+        s.guard()
+        assert s.held_back == [id]
+        // It keeps its count until the user opens it.
+        s.calm(0)
+        s.guard()
+        assert s.held_back == [id]
+        s.held_back = []
+        s.calm(0)
+        s.guard()
+        assert s.held_back.is_empty()
+        // Another tab starts at one.
+        s.guard()
+        let _ = s.b.open("https://b.com", "B")
+        s.guard()
+        assert s.held_back.is_empty()
+    }
+}

@@ -1605,9 +1605,21 @@ const checks = {
     await sleep(1500);
     assert.deepEqual(app.state().tabs, tabs);
     await app.quit();
-    await again();
+    await again(); await held();
+    // Also after the tab slept.
+    await app.send("key cmd+alt+up");
+    await until("another tab", async () => (await app.paths()).includes("/type"));
+    await app.send("rest 0");
+    await until("the sleep", async () => (await app.paths()).join() === "/type");
+    await app.send("key cmd+alt+down");
     await (await held())("document.querySelector('a').click()");
-    await loads();
+    await until("the page", async () => (await app.paths()).join() === "/next,/type");
+    // "Back" shows the page of Vein again. The tab keeps its address, and Reload still opens the real page.
+    await app.send("key cmd+["); await held();
+    await sleep(1500);
+    assert.deepEqual(app.state().tabs, tabs);
+    await app.send("key cmd+r");
+    await until("the page again", async () => (await app.paths()).join() === "/next,/type");
     // The user tried it, and it stops Vein again: once is enough now.
     await stop(); await again(); await held();
     await app.send("key cmd+r");
@@ -1623,6 +1635,16 @@ const checks = {
     for (let i = 0; i < 2; i++) { await stop(); await again(); await until("both", async () => (await app.paths()).join() === "/child,/next"); }
     await stop(); await again();
     await until("both wait", async () => { const all = await app.pages(); return all.length === 2 && all.every((t) => t.url.startsWith("data:")); });
+    for (const t of await app.pages()) await until("its text", () => app.js(t.url, "document.querySelector('small') && 1"));
+    // The user opens one and closes the other: nothing waits any more.
+    await app.send("key cmd+r");
+    await until("one page", async () => (await app.paths()).includes("/child"));
+    for (const c of ["key cmd+alt+up", "key cmd+w"]) await app.send(c);
+    await until("one left", async () => (await app.pages()).length === 1);
+    await app.quit();
+    await again();
+    await sleep(1000);
+    assert.ok((await app.pages()).every((t) => t.url.startsWith(site)), "the good page waits again");
     await app.quit();
   },
 
