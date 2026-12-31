@@ -57,7 +57,8 @@ const tab = (path) => state().tabs.find((t) => t.url.endsWith(path));
 
 function start() {
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home, VEIN_TEST_REPORT: `http://${site}/report` } });
+  const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`,
+    `--host-resolver-rules=MAP plain.vein-test.com:80 ${site}, MAP plain.vein-test.com:443 127.0.0.1:65123`], { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home, VEIN_TEST_REPORT: `http://${site}/report` } });
   let out = "", err = "";
   p.stdout.on("data", (d) => (out += d));
   p.stderr.on("data", (d) => (err += d));
@@ -68,6 +69,15 @@ function start() {
     async send(...cmds) { for (const c of cmds) { p.stdin.write(c + "\n"); await sleep(60); } },
     async open(text) { await app.send("key cmd+t", `text ${text}`, "key return"); },
     pages: async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === "page"),
+    /// The answer of the page to this JavaScript.
+    async js(path, expression) {
+      const ws = new WebSocket((await app.pages()).find((t) => t.url.endsWith(path)).webSocketDebuggerUrl);
+      await new Promise((yes, no) => { ws.onopen = yes; ws.onerror = no; });
+      ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, returnByValue: true } }));
+      const answer = JSON.parse((await new Promise((r) => (ws.onmessage = r))).data);
+      ws.close();
+      return answer.result?.result.value;
+    },
     async quit() { await app.send("quit"); assert.equal(await Promise.race([done, sleep(8000)]), 0); assert.doesNotMatch(err, /did not close|vein helper/); assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus"); },
   };
   return app;
@@ -128,6 +138,13 @@ try {
   await until("tab in space", () => tab("/play")?.space === state().spaces[1].id);
   await app.send("key cmd+alt+left");
   await until("space switch", () => state().space === state().spaces[0].id);
+
+  // A site without HTTPS: Chromium asks first, and "Continue" opens the site.
+  await app.open("http://plain.vein-test.com/plain");
+  await until("the question before a site without HTTPS", () => app.js("/plain", "!!document.getElementById('proceed-button')"));
+  assert.ok(!hits.includes("/plain"), "the site opened before the answer");
+  await app.js("/plain", "document.getElementById('proceed-button').click()");
+  await until("site without HTTPS", () => tab("/plain")?.title.startsWith("T /plain"));
 
   // Vein has no window for the sign-in prompt of Chromium, and Chromium crashed there. The page gets a "no" at once.
   await app.open("loc sign-in");

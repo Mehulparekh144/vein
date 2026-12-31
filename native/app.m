@@ -159,7 +159,9 @@ static cef_browser_process_handler_t g_proc = {.base = BASE(cef_browser_process_
 /// Parts of Chromium that Vein turns off. The first ones send the names of form fields, the time or an account check to Google.
 static NSString *const QUIET = @"AutofillServerCommunication,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,NetworkTimeServiceQuerying"
     // The sign-in prompt of Chromium (FedCM) needs a window of Chrome. Vein has none, and Chromium crashes there.
-    ",FedCm";
+    ",FedCm"
+    // The question before a site without HTTPS: as a dialog it never comes, for the same reason. Without the dialog it is a full page.
+    ",HttpsFirstDialogUi";
 
 static void CEF_CALLBACK on_arguments(cef_app_t *s, const cef_string_t *process, cef_command_line_t *line) {
     // Else Chromium wants to ask for passwords in a window of its own, which Vein does not have. See sheet.m.
