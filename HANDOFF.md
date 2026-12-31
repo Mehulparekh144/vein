@@ -62,6 +62,7 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 
 ## Known issues
 
+- **Extensions:** when an extension stops the job of its removal, it still runs until the restart. Then Vein deletes its files, and it goes from all profiles, because they share the files. When it stops Turn Off, it stays on, and Vein says so. When it is in more than one profile, and the user quits before the end of its removal, it stays in the list, and the user must remove it again. After a crash in the first seconds after such a removal or after Turn Off, it can run in that profile again, and the list does not show that. When the user adds the same extension again in another profile, it also starts in the first one, and the list does not show it there.
 - **Reports:** a report has no address for an answer. Everybody can send to the server, and only its limits stop a flood: 5 in a minute. Delete the server to stop all. The same crash from many people makes many issues.
 - `docs/AUDIT.md` lists the open defects. The first ones to fix: 10 (a page that breaks off), 11 (delete a space without a question).
 - With the find bar open, the page gets the keyboard when an extension closes a tab.
@@ -97,7 +98,7 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 
 ## Next steps
 
-0. The security audit before 1.1.3 is done: 0 critical, 0 high, 4 medium and 61 low findings. Pull request 139 fixes two of them, and the others are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-4/FINAL-REPORT.md`. The next audit reads what changed: give it `run-4/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
+0. The security audit before 1.1.3 is done: 0 critical, 0 high, 4 medium and 61 low findings. Pull request 139 fixes two of the 4 medium ones, `[evict 1/1]` fixes the third, and the others are open. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-4/FINAL-REPORT.md`. The next audit reads what changed: give it `run-4/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files.
 1. Less work for the processor: change 4 in `docs/PERFORMANCE.md` (a slower main loop at rest, frozen pages).
 2. Use the app for a day. Write down what is missing.
 3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.

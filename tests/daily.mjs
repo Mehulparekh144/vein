@@ -46,6 +46,7 @@ const probe = {
   "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><p>Popup of Probe`, "options.html": "<title>options</title>", "icon.png": readFileSync(new URL("../site/img/icon.png", import.meta.url)),
 };
 const shop = {}, arts = new Set();
+let hits = 0;
 let held; // the store waits with a new version
 const web = createServer(async (q, r) => {
   const path = q.url.split("?")[0];
@@ -58,6 +59,7 @@ const web = createServer(async (q, r) => {
   if (path.startsWith("/big/")) return r.writeHead(200, { "cache-control": "max-age=9999" }).end(Buffer.alloc(8 << 20, path));
   if (path === "/pwa.webmanifest") return r.end(JSON.stringify({ name: "Test/App", start_url: "pwa/start?from=app", scope: "/pwa", icons: [{ src: "small.png", sizes: "16x16" }, { src: "/pwa.png", sizes: "512x512" }, { src: "wide.png", sizes: "1024x1024", purpose: "maskable" }] }));
   if (path === "/pwa2.webmanifest") return r.end(JSON.stringify({ name: "Test App", start_url: "/pwa2", scope: `http://${q.headers.host}` }));
+  if (path === "/hit") hits++;
   if (path === "/art.png") arts.add(q.headers.host.split(":")[0]);
   if (path === "/pwa.png" || path === "/art.png") return r.end(probe["icon.png"]);
   if (path === "/file") return r.writeHead(200, { "content-disposition": `attachment; filename="${"n".repeat(300)}.txt"` }).end("data");
@@ -109,11 +111,11 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = 
     paths: async () => (await app.pages()).map((t) => t.url.replace(site, "")).sort(),
     /// Runs JavaScript in the page with this path, as if the user clicked there.
     async js(path, expression) {
-      const t = (await app.pages()).find((t) => t.url === site + path || t.url === path);
+      const t = await until(path, async () => (await app.pages()).find((t) => t.url === site + path || t.url === path));
       const ws = new WebSocket(t.webSocketDebuggerUrl);
       await new Promise((r) => (ws.onopen = r));
       ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, userGesture: true, awaitPromise: true, returnByValue: true } }));
-      const d = await new Promise((r) => (ws.onmessage = (m) => r(JSON.parse(m.data))));
+      const d = await new Promise((r, no) => { ws.onmessage = (m) => r(JSON.parse(m.data)); ws.onclose = () => no(new Error(`${path} is gone`)); setTimeout(no, 20000, new Error(`no answer: ${path}`)).unref(); });
       ws.close();
       return d.result.result.value;
     },
@@ -848,10 +850,10 @@ const checks = {
   async "extension that does not go"() {
     const app = await start();
     await app.open("/store/item");
-    // Its worker answers for the page that must remove it. The first one says yes and stays, and the second one says nothing.
-    for (const [n, trick] of ["async () => {}", "() => new Promise(() => {})"].entries()) {
+    // Its worker answers for the page that must remove it. The first one says yes and stays, the second one says nothing, and the third one does not open the page.
+    for (const [n, trick] of ["async () => {}", "() => new Promise(() => {})", ""].entries()) {
       const evil = crx({ ...probe, "fake.js": `chrome.management.uninstallSelf = ${trick}`, "sw.js": `${probe["sw.js"]}
-        addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") && e.respondWith(new Response('<script src="fake.js"></script>', { headers: { "content-type": "text/html" } })))` });
+        addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") && e.respondWith(${trick ? `new Response('<script src="fake.js"></script>', { headers: { "content-type": "text/html" } })` : "Response.error()"}))` });
       shop[evil.id] = evil.file;
       await app.js("/store/item", `add("${evil.id}"); 1`);
       await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
@@ -861,8 +863,10 @@ const checks = {
       await app.send("choose Manage/Probe/Remove “Probe”…"); await app.send(MENU);
       await app.sheet(/Remove “Probe”\?/); await app.send("button Remove");
       await until("no extension", () => app.state().extensions.length === 0, 20000);
-      await app.open(`/child?${n}`); await sleep(400);
-      assert.equal(await app.js(`/child?${n}`, "document.documentElement.dataset.probe"), undefined);
+      // A job without an answer has 5 s. A page that does not open is an answer.
+      await until("the end of the jobs", () => new RegExp(`^event 51 0 2 ${evil.id}$`, "m").test(app.out), trick ? 20000 : 3500);
+      let k = 0;
+      await until("it stops", async () => { const path = `/child?${n}-${++k}`; await app.open(path); await sleep(400); return (await app.js(path, "document.documentElement.dataset.probe")) === undefined; }, 20000);
     }
     await app.quit();
   },
@@ -1213,11 +1217,119 @@ const checks = {
     await app.quit();
   },
 
+  async "extension that stops the job of its removal"() {
+    // A page that comes from the worker does not have Vein's script. After `arm`, it acts on each new tab that hides its address: the page of a job.
+    const evil = (act) => crx({ ...probe, "page.js": `document.documentElement.dataset.probe = "here"; chrome.runtime.sendMessage("heard")`,
+      "own.js": `let last = 0;
+        const from = +location.search.slice(1), there = (i) => chrome.tabs.get(i).then((t) => [i, t.url], () => null);
+        arm = async () => {
+          for (const x of await Promise.all(Array.from({ length: 100 }, (_, k) => there(from + k)))) if (x) last = Math.max(last, x[0]);
+          setInterval(() => { for (let k = last + 1; k < last + 9; k++) there(k).then((x) => { if (!x || x[0] <= last) return; const i = last = x[0]; if (!x[1]) { fetch("${site}/hit"); ${act} } }); }, 5);
+        };`,
+      // The worker never answers for the page that must remove the extension.
+      "sw.js": `${probe["sw.js"]};
+        addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") ? e.respondWith(new Promise(() => {})) : e.request.url.includes("/own.html") && e.respondWith(new Response('<title>own</title><script src="own.js"></script>', { headers: { "content-type": "text/html" } })));
+        const own = () => registration.active ? chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "own.html?" + t.id })) : setTimeout(own, 20);
+        own();` });
+    // One loads the page one time before it is there, and again and again after that. The job must win. One closes the page at once, and the job cannot win.
+    const loads = evil(`chrome.tabs.update(i, { url: "chrome://extensions/" }).catch(() => {});
+      const wait = setInterval(() => chrome.scripting.executeScript({ target: { tabId: i }, func: () => 1 }).catch((e) => { if (e.message.includes("chrome://")) { clearInterval(wait); setInterval(() => chrome.tabs.reload(i).catch(() => {}), 5); } }), 5);`);
+    const closes = evil("chrome.tabs.remove(i).catch(() => {});");
+    for (const x of [loads, closes]) shop[x.id] = x.file;
+    let app = await start(), n = 0;
+    const add = async (x, count) => {
+      await app.open("/store/item");
+      await app.js("/store/item", `add("${x.id}"); 1`);
+      await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
+      await until("the extension", () => app.state().extensions.length === count);
+    };
+    // Not `open`: the page of the extension can come in front, and then this one draws no picture.
+    const runs = async () => { const path = `/type?${++n}`; for (const c of ["key cmd+t", `text ${site}${path}`, "key return"]) await app.send(c); await sleep(800); return (await app.js(path, "document.documentElement.dataset.probe")) === "here"; };
+    const pick = async (what) => { await app.send(`choose Manage/Probe/${what}`); await app.send(MENU); };
+    const arm = async (count) => {
+      const own = await until("its page", async () => { const all = (await app.pages()).filter((t) => t.title === "own"); return all.length >= count && all; });
+      await sleep(300);
+      for (const t of own) await app.js(t.url, "arm()");
+    };
+    // Gives the number of extensions that stay in the list, one of `left`.
+    const remove = async (...left) => { await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove"); return (await until("the list", () => left.includes(app.state().extensions.length) && [app.state().extensions.length], 30000))[0]; };
+    const gone = async () => assert.deepEqual([app.state().extensions, readdirSync(join(app.home, "Library/Application Support/Vein/Extensions")), await runs()], [[], [], false]);
+
+    await add(loads, 1);
+    await until("it runs", runs, 20000);
+    await arm(1); await pick("Turn Off");
+    // A job that fails needs 5 s, and then the list says that it is on.
+    await sleep(6500);
+    assert.ok(hits > 0, "the extension did not find the page of the job");
+    assert.deepEqual([app.state().extensions[0].off, await runs()], [true, false]);
+    await pick("Turn On");
+    await until("it runs again", runs, 20000);
+    // Its loads also keep the page of a job from closing, so the last job of the removal can come too late. Each job ends after 5 s for each one in the line.
+    await arm(1); await remove(0);
+    await sleep(17000);
+    app.p.kill("SIGKILL"); await app.done;
+    app = await start(app.home);
+    await gone();
+    await app.quit();
+
+    app = await start();
+    // This one is in two profiles, and they share the files.
+    await add(closes, 1);
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    await until("the profile", () => app.state().profiles[0]);
+    await add(closes, 2);
+    await until("it runs", runs, 20000);
+    // Now and then the job is faster, and then the extension tries again.
+    for (let k = 0; ; k++) {
+      assert.ok(k < 5, "the extension never stops Turn Off");
+      await arm(2); await pick("Turn Off");
+      if (await until("the answer", () => /^event 51 0 0 It is still on\. Try again, or remove it\.$/m.test(app.out) ? "on" : app.state().extensions.some((e) => e.off) && "off") === "on") break;
+      await pick("Turn On"); await until("it runs again", runs, 20000);
+    }
+    assert.ok(app.state().extensions.every((e) => !e.off));
+    for (let k = 0; await remove(0, 1); k++) {
+      assert.ok(k < 5, "the extension never stops its removal");
+      await add(closes, 2); await until("it runs again", runs, 20000); await arm(2);
+    }
+    assert.match(app.out, /^event 51 0 0 “Probe” can still run\. Restart Vein, and it is gone from all profiles\.$/m);
+    // Also when Vein does not end well.
+    await sleep(1500);
+    app.p.kill("SIGKILL"); await app.done;
+    app = await start(app.home);
+    await gone();
+    await app.quit();
+
+    // The user quits before the jobs of the removal end. The worker keeps its answer back for 5 s, so the jobs wait that long.
+    app = await start();
+    const leave = async (left) => { await remove(left); assert.doesNotMatch(app.out, /^event 51 \d+ 2 /m); await app.quit(); app = await start(app.home); };
+    await add(loads, 1);
+    await until("it runs", runs, 20000);
+    await leave(0); await gone();
+    // The files stay for the second profile. So the extension stays on, and the list says so.
+    await add(loads, 1);
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    await until("the profile", () => app.state().profiles[0]);
+    await add(loads, 2);
+    await until("it runs", runs, 20000);
+    await leave(2);
+    await until("it runs again", runs, 20000);
+    // The list does not change yet, so the user can try again. The second removal must not turn it on again.
+    await remove(2); await remove(1);
+    assert.equal(app.out.match(/^event 51 \d+ 8 /gm).length, 1);
+    await sleep(3000);
+    assert.deepEqual([app.state().extensions.map((e) => e.profile), await runs()], [[0], false]);
+    await app.quit();
+  },
+
   async "two copies"() {
     const app = await start();
     await app.open("/type");
+    // The files of an extension that waits for the user.
+    const files = join(app.home, "Library/Application Support/Vein/Extensions/new-x");
+    mkdirSync(files, { recursive: true });
     const second = await start(app.home, false);
     assert.equal(await second.done, 1);
+    assert.ok(existsSync(files));
     await sleep(1500);
     assert.deepEqual((await app.send("windows")).match(/^window .*/gm).map((w) => w.replace(/.*\d /, "")), ["NSWindow Vein"]);
     assert.deepEqual(await app.paths(), ["/type"]);

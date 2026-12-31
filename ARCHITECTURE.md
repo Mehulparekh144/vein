@@ -147,6 +147,7 @@ A tab of Vein is not in a window of Chrome, so the functions of Chromium for tab
 | `…/history.json`, `window.json` | Visited pages, place of the window |
 | `…/Chromium/`, `Chromium/Vein-<id>` | Cookies, cache and site data of the profiles |
 | `…/Icons/`, `Extensions/<id>` | Site icons, unpacked extensions |
+| `…/lock` | The running copy of Vein holds it. A second copy removes no files |
 | `~/Applications/Vein Apps/` | Web apps |
 
 `App.touch` marks a change, and `App.save` writes the files one second later. A file that Vein cannot read becomes `<name>.bad`. Vein does not write over it.
