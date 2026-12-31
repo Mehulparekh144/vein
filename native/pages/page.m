@@ -431,7 +431,16 @@ static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b
     // 0 makes CEF close the whole window, which is right only for a popup.
     return v != nil;
 }
+/// Closes the dialogs of Chromium, for example "Allow this site to edit files?". Chromium closes them a moment after their page,
+/// and then they still use an object that CEF frees with the page: Vein crashed. Here that object still lives.
+// shortcut: a dialog does not say which page it belongs to, so a dialog of another tab closes too, as with Cancel. Remove this when CEF tells its dialogs that the page goes.
+static void close_dialogs(void) {
+    // A window with a title bar is not a dialog of a page.
+    for (NSWindow *w in NSApp.windows) if ([w.className isEqualToString:@"NativeWidgetMacNSWindow"] && !(w.styleMask & NSWindowStyleMaskTitled)) [w close];
+}
+
 static void CEF_CALLBACK on_closed(cef_life_span_handler_t *s, cef_browser_t *b) {
+    close_dialogs();
     NSNumber *ident = @(b->get_identifier(b)), *tab = @(tab_of(b));
     Page *p = g_dying[ident] ?: g_popups[ident] ?: g_pages[tab];
     asks_drop(ident.intValue);

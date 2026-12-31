@@ -16,6 +16,7 @@
 // It posts normal AppKit events, so a test uses the same path as a person.
 #import "vein.h"
 #include <dlfcn.h>
+#include <execinfo.h>
 #include <objc/runtime.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
@@ -147,7 +148,7 @@ static void press(NSView *v, NSString *key) {
 static bool sheet_key(NSString *key, NSString *text) {
     NSWindow *w = (g_front ?: g_win).attachedSheet;
     if (!w) return false;
-    if (text) [(NSTextView *)w.firstResponder insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
+    if (text) { if ([w.firstResponder isKindOfClass:NSTextView.class]) [(NSTextView *)w.firstResponder insertText:text replacementRange:NSMakeRange(NSNotFound, 0)]; }
     else if ([key isEqualToString:@"tab"]) [w selectNextKeyView:nil];
     else if ([key isEqualToString:@"return"]) [w.defaultButtonCell performClick:nil];
     else press(w.contentView, @"\e");
@@ -310,7 +311,7 @@ static void run(NSString *line) {
             [[r representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:rest atomically:YES];
         }
     } else if ([w[0] isEqualToString:@"windows"]) {
-        for (NSWindow *x in NSApp.windows) if (x.visible) { printf("window %ld %s %s", x.level, x.className.UTF8String, x.title.UTF8String); print_labels(x.contentView); printf("\n"); }
+        for (NSWindow *x in NSApp.windows) if (x.visible) { printf("window %ld %s %s%s", x.level, x.className.UTF8String, [x.className hasPrefix:@"Native"] && !(x.styleMask & NSWindowStyleMaskTitled) ? "(no title bar) " : "", x.title.UTF8String); print_labels(x.contentView); printf("\n"); }
     } else if ([w[0] isEqualToString:@"front"]) {
         g_front = nil;
         for (NSWindow *x in NSApp.windows) if (rest.length && x.visible && [x.title containsString:rest]) g_front = x;
@@ -358,6 +359,20 @@ static void run(NSString *line) {
     }
     printf("ok %s\n", line.UTF8String);
     fflush(stdout);
+}
+
+/// The place of a crash, as library and offset. macOS does not write a report for each one.
+static void crashed_at(int sig) {
+    void *at[40];
+    int n = backtrace(at, 40);
+    dprintf(2, "CRASH signal %d\n", sig);
+    for (int i = 0; i < n; i++) {
+        Dl_info d = {0};
+        dladdr(at[i], &d);
+        dprintf(2, "at %s 0x%lx %s\n", d.dli_fname ? strrchr(d.dli_fname, '/') + 1 : "?", (long)at[i] - (long)d.dli_fbase, d.dli_sname ?: "");
+    }
+    signal(sig, SIG_DFL);
+    raise(sig);
 }
 
 static void swap(Class c, SEL name, id body) { method_setImplementation(class_getInstanceMethod(c, name), imp_implementationWithBlock(body)); }
@@ -431,6 +446,12 @@ void vein_background(void) {
         if (end) end(nil);
     });
     swap(NSWorkspace.class, @selector(activateFileViewerSelectingURLs:), ^(id c, NSArray<NSURL *> *u) { printf("show %s\n", u[0].absoluteString.UTF8String); fflush(stdout); });
+    // These would open on the screen of the user. A list field of a page opens a menu.
+    swap(NSPopUpButtonCell.class, @selector(performClickWithFrame:inView:), ^(id c, NSRect r, id v) { printf("list\n"); fflush(stdout); });
+    swap(NSSharingServicePicker.class, @selector(showRelativeToRect:ofView:preferredEdge:), ^(NSSharingServicePicker *p, NSRect r, id v, NSRectEdge e) {
+        printf("share sheet\n"); fflush(stdout);
+        [p.delegate sharingServicePicker:p didChooseSharingService:nil]; });
+    swap(NSColorSampler.class, @selector(showSamplerWithSelectionHandler:), ^(id c, void (^end)(NSColor *)) { printf("color sampler\n"); fflush(stdout); end(nil); });
     // The user's clipboard stays as it is.
     NSPasteboard *own = [NSPasteboard pasteboardWithUniqueName];
     swap(object_getClass(NSPasteboard.class), @selector(generalPasteboard), ^NSPasteboard *(id c) { return own; });
@@ -484,6 +505,7 @@ static void wall(NSString *file) {
 
 void vein_drive(NSWindow *win, double shown) {
     g_win = win;
+    for (int sig = 0; sig < NSIG; sig++) if (sig == SIGSEGV || sig == SIGBUS || sig == SIGTRAP || sig == SIGILL || sig == SIGABRT) signal(sig, crashed_at);
     if (getenv("VEIN_WALL")) wall(@(getenv("VEIN_WALL")));
     // Milliseconds from the start of the process to the first window, then to a running Chromium.
     struct kinfo_proc me;
