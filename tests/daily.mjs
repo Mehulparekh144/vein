@@ -914,10 +914,13 @@ const checks = {
     await app.js("/app/notes", "window.old = 1"); await app.send("menu View/Reload Page");
     await until("a new page", async () => (await app.js("/app/notes", "document.readyState + window.old")) === "completeundefined");
     // A question of its page is a sheet on this window.
-    const asked = app.js("/app/notes", "Notification.requestPermission()");
+    const from = Date.now(), asked = app.js("/app/notes", "Notification.requestPermission()");
     await app.sheet(/127\.0\.0\.1:\d+ wants to send you notifications/);
     // A click that comes at the same moment as the question was for the page.
-    await app.send("button Allow"); await app.sheet(/wants to send/); await sleep(700); await app.send("button Allow");
+    await app.send("button Allow");
+    // The button wakes after half a second. On a slow Mac, this click can come later and be the answer.
+    if (Date.now() - from < 500) await app.sheet(/wants to send/);
+    await sleep(700); await app.send("button Allow");
     assert.equal(await asked, "granted");
     // Another site gets its name in the title.
     await app.js("/app/notes", `location = "${local}/x", 1`);

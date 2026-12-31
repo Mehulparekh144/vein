@@ -292,6 +292,8 @@ const checks = {
   async "context menu"() {
     const id = await open("/menu");
     await event(5, id, 0);
+    // Chromium takes no click before the first picture of the page.
+    await js("/menu", "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
     const at = { link: "300 30", image: "300 130", input: "265 225", text: "300 330", page: "900 600" };
     /// The items of the menu at this place. `item` is the one to run.
     const menu = async (where, item) => { await send(...(item ? [`choose ${item}`] : []), `rclick ${at[where]}`); return (await line(/^menu \| (.*)$/m))[1]; };
