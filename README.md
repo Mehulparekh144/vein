@@ -36,7 +36,7 @@ cd vein
 tools/update.sh
 ```
 
-`tools/update.sh` downloads Chromium, builds Vein, tests it and puts it in `/Applications`. Run it again when the sidebar tells you that a newer Chromium is ready. Only a Vein that you built looks for that.
+`tools/update.sh` downloads Chromium, builds Vein, tests it and puts it in `/Applications`. Run it again when the sidebar tells you that a newer Chromium is ready. Only a Vein that you built looks for that. When you install a new version from the sidebar, you get the one from GitHub, which does not look for it.
 
 </details>
 

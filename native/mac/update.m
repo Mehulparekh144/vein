@@ -3,11 +3,11 @@
 #import "update.h"
 #import <CommonCrypto/CommonDigest.h>
 
-/// The release that waits in `part(@"Vein")`, and the newer Chromium.
-static NSString *g_next, *g_chromium;
+/// The release that waits in `part(@"Vein")`, the newer Chromium, and the folder of Vein in the Library. `g_root` can lead to another disk, where a folder `Update` is not ours.
+static NSString *g_next, *g_chromium, *g_library;
 static bool g_looks;
 
-static NSString *part(NSString *name) { return [[g_root.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"Update"] stringByAppendingPathComponent:name]; }
+static NSString *part(NSString *name) { return [[g_library stringByAppendingPathComponent:@"Update"] stringByAppendingPathComponent:name]; }
 static NSString *mine(void) { return NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]; }
 static bool newer(NSString *version) { return [version compare:mine() options:NSNumericSearch] == NSOrderedDescending; }
 /// The folder with the source, in a copy that was built there.
@@ -40,11 +40,24 @@ static bool whole(NSString *app, NSString *version) {
     return ok;
 }
 
-/// False = Vein runs from the disk image, belongs to another user, or macOS stopped the last try.
+/// The disk of a file. Between two disks, a move is a long copy, and a power cut in it would leave no Vein.
+static id disk_of(NSString *path) { return [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil][NSFileSystemNumber]; }
+
+/// False = Vein runs from the disk image or on another disk, belongs to another user, or the last try failed.
 static bool can_swap(void) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *app = NSBundle.mainBundle.bundlePath;
-    return [fm isWritableFileAtPath:app] && [fm isWritableFileAtPath:app.stringByDeletingLastPathComponent] && ![fm fileExistsAtPath:part(@"tried")];
+    return [fm isWritableFileAtPath:app] && [fm isWritableFileAtPath:app.stringByDeletingLastPathComponent] && [disk_of(app) isEqual:disk_of(g_library)] && ![fm fileExistsAtPath:part(@"tried")];
+}
+
+/// From now on, the user gets this version from the website.
+static void tried(NSString *version) { [NSFileManager.defaultManager createFileAtPath:part(@"tried") contents:[version dataUsingEncoding:NSUTF8StringEncoding] attributes:nil]; }
+
+/// Removes what a download left. When Vein ended in the middle, the disk image is still open.
+static void clear(void) {
+    NSString *disk = part(@"New/disk");
+    if ([NSFileManager.defaultManager fileExistsAtPath:disk]) run(@"/usr/bin/hdiutil", @[@"detach", @"-force", disk]);
+    [NSFileManager.defaultManager removeItemAtPath:part(@"New") error:nil];
 }
 
 static void ready(NSString *version) {
@@ -52,7 +65,7 @@ static void ready(NSString *version) {
     dispatch_async(dispatch_get_main_queue(), ^{ g_next = version; });
 }
 
-/// Takes the app out of the disk image. The signature has no name, so the hash from GitHub is what proves the file.
+/// Takes the app out of the disk image. The signature has no name, so the hash from GitHub is what proves the file. False = it is another file.
 static bool unpack(NSURL *file, NSString *sum, NSString *version) {
     NSData *d = [NSData dataWithContentsOfURL:file options:NSDataReadingMappedIfSafe error:nil];
     uint8_t h[CC_SHA256_DIGEST_LENGTH];
@@ -61,15 +74,21 @@ static bool unpack(NSURL *file, NSString *sum, NSString *version) {
     for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [hex appendFormat:@"%02x", h[i]];
     if (!d.length || ![sum isEqual:[@"sha256:" stringByAppendingString:hex]]) return false;
     NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *image = part(@"Vein.dmg"), *disk = part(@"disk"), *app = part(@"Vein");
-    [fm removeItemAtPath:part(@"") error:nil];
+    NSString *image = part(@"New/Vein.dmg"), *disk = part(@"New/disk"), *app = part(@"New/Vein");
+    clear();
     [fm createDirectoryAtPath:disk withIntermediateDirectories:YES attributes:nil error:nil];
-    if (![fm moveItemAtURL:file toURL:[NSURL fileURLWithPath:image] error:nil]) return false;
-    bool ok = run(@"/usr/bin/hdiutil", @[@"attach", @"-readonly", @"-nobrowse", @"-noautoopen", @"-mountpoint", disk, image]);
-    ok = ok && run(@"/usr/bin/ditto", @[@"--hfsCompression", [disk stringByAppendingPathComponent:@"Vein.app"], app]);
-    run(@"/usr/bin/hdiutil", @[@"detach", @"-force", disk]);
-    [fm removeItemAtPath:image error:nil];
-    return ok && whole(app, version);
+    bool ok = [fm moveItemAtURL:file toURL:[NSURL fileURLWithPath:image] error:nil]
+        && run(@"/usr/bin/hdiutil", @[@"attach", @"-readonly", @"-nobrowse", @"-noautoopen", @"-mountpoint", disk, image])
+        && run(@"/usr/bin/ditto", @[@"--hfsCompression", [disk stringByAppendingPathComponent:@"Vein.app"], app]) && whole(app, version);
+    // The user can click the line for an older version at each moment, so a part of an app is never at its place.
+    if (ok) {
+        [fm moveItemAtPath:part(@"Vein") toPath:part(@"New/Old") error:nil];
+        ok = [fm moveItemAtPath:app toPath:part(@"Vein") error:nil];
+    }
+    // Tomorrow it would fail again, after the same 100 MB.
+    if (!ok) tried(version);
+    clear();
+    return true;
 }
 
 /// Looks for a newer release and gets it. `asked` = the user wants an answer also when there is none.
@@ -101,7 +120,7 @@ static void look(bool asked) {
         if (asked) line([NSString stringWithFormat:@"Downloading Vein %@", version], true);
         [[web downloadTaskWithURL:url completionHandler:^(NSURL *got, NSURLResponse *r, NSError *no) {
             bool ok = got && unpack(got, sum, version);
-            if (ok) ready(version); else [NSFileManager.defaultManager removeItemAtPath:part(@"") error:nil];
+            if (ok) ready(version);
             end(ok ? nil : [NSString stringWithFormat:@"Vein %@ did not download. Try again later.", version]);
         }] resume];
     }] resume];
@@ -118,18 +137,24 @@ static void look_chromium(void) {
 }
 
 /// Looks a minute after the start and then each day. The requests have no cookies and no name of the user.
-void watch_updates(void) {
+void watch_updates(NSString *library) {
+    g_library = library;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        // The release that runs now, or a part of a download.
+        clear();
         NSString *version = [NSDictionary dictionaryWithContentsOfFile:part(@"Vein/Contents/Info.plist")][@"CFBundleShortVersionString"];
-        if (version && newer(version) && whole(part(@"Vein"), version)) ready(version); else [NSFileManager.defaultManager removeItemAtPath:part(@"") error:nil];
+        NSString *failed = [NSString stringWithContentsOfFile:part(@"tried") encoding:NSUTF8StringEncoding error:nil];
+        if (version && newer(version) && whole(part(@"Vein"), version)) ready(version);
+        else if (!failed || !newer(failed)) [NSFileManager.defaultManager removeItemAtPath:part(@"") error:nil]; // the release that runs now
+        dispatch_async(dispatch_get_main_queue(), ^{
+            void (^all)(NSTimer *) = ^(NSTimer *t) { look(false); look_chromium(); };
+            [NSTimer scheduledTimerWithTimeInterval:24 * 3600 repeats:YES block:all];
+            [NSTimer scheduledTimerWithTimeInterval:testing() ? 0.1 : 60 repeats:NO block:all];
+        });
     });
-    void (^all)(NSTimer *) = ^(NSTimer *t) { look(false); look_chromium(); };
-    [NSTimer scheduledTimerWithTimeInterval:24 * 3600 repeats:YES block:all];
-    [NSTimer scheduledTimerWithTimeInterval:testing() ? 0.1 : 60 repeats:NO block:all];
 }
 
 /// Waits until Vein is gone, because a page of a running Vein starts its helper from the app. When the change does not work, the old Vein comes back.
+// shortcut: a power cut between the two `mv` (milliseconds, one disk) leaves the old Vein in `Update/Old` only, `renamex_np` with RENAME_SWAP when somebody sees it.
 static NSString *const SWAP = @"while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done\n"
     "mv \"$2\" \"$4\" && { mv \"$3\" \"$2\" || { rm -rf \"$2\"; mv \"$4\" \"$2\"; }; }\nopen \"$2\"";
 
@@ -140,7 +165,7 @@ int32_t vein_update(void) {
     NSFileManager *fm = NSFileManager.defaultManager;
     if (g_next) {
         if (!can_swap()) return 2;
-        [fm createFileAtPath:part(@"tried") contents:nil attributes:nil];
+        tried(g_next);
         NSTask *t = [NSTask new];
         t.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
         t.arguments = @[@"-c", SWAP, @"sh", @(getpid()).stringValue, app, part(@"Vein"), part(@"Old")];

@@ -219,7 +219,7 @@ void menu_bar(void);
 void window_rules(NSWindow *win, NSString *file);
 
 // update.m
-void watch_updates(void);
+void watch_updates(NSString *library);
 
 // report.m
 void report_crash(void);

@@ -25,17 +25,29 @@ const fresh = () => { rmSync(app, { recursive: true, force: true }); execFileSyn
 writeFileSync(join(bin, "open"), `#!/bin/sh\necho "$1" >> '${log}'\n`, { mode: 0o755 });
 writeFileSync(join(bin, "mv"), `#!/bin/sh\ncase "$1" in */Update/Vein) [ -e '${dir}/protect' ] && exit 1;; esac\nexec /bin/mv "$@"\n`, { mode: 0o755 });
 
-const good = `sha256:${createHash("sha256").update(readFileSync(image)).digest("hex")}`;
+const hash = (f) => `sha256:${createHash("sha256").update(readFileSync(f)).digest("hex")}`, good = hash(image);
+/// A small app that has the name and the signature of a release, so that not each case needs 280 MB.
+function small(number, macos) {
+  const at = join(dir, number), a = join(at, "Vein.app"), file = join(dir, `${number}.dmg`);
+  mkdirSync(join(a, "Contents/MacOS"), { recursive: true });
+  execFileSync("cp", ["/usr/bin/true", join(a, "Contents/MacOS/Vein")]);
+  execFileSync("cp", [plist(next), plist(a)]);
+  for (const c of [`Set CFBundleShortVersionString ${number}`, `Set LSMinimumSystemVersion ${macos}`]) execFileSync("/usr/libexec/PlistBuddy", ["-c", c, plist(a)]);
+  execFileSync("codesign", ["--force", "-s", "-", a], { stdio: "ignore" });
+  execFileSync("hdiutil", ["create", "-quiet", "-fs", "HFS+", "-volname", "Vein", "-format", "ULFO", "-srcfolder", at, file]);
+  return file;
+}
+const older = small("98.0.0", "15.0"), later = small("99.1.0", "99.0");
 let release, got = 0;
 const web = createServer((q, r) => {
   if (q.url === "/latest") return r.end(typeof release === "string" ? release : JSON.stringify(release));
-  if (q.url === "/Vein.dmg") { got++; return r.end(readFileSync(image)); }
+  if (q.url.endsWith(".dmg")) { got++; return r.end(readFileSync(join(dir, q.url))); }
   r.setHeader("content-type", "text/html");
   r.end(`<title>T ${q.url}</title>`);
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
 const site = `http://127.0.0.1:${web.address().port}`;
-const says = (tag, digest) => ({ tag_name: tag, assets: [{ name: "Vein.dmg", digest, browser_download_url: `${site}/Vein.dmg` }] });
+const says = (tag, digest, file = "Vein.dmg") => ({ tag_name: tag, assets: [{ name: "Vein.dmg", digest, browser_download_url: `${site}/${file}` }] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f) {
   const end = Date.now() + 30000;
@@ -52,9 +64,9 @@ let run;
 function start(home) {
   const p = spawn(join(app, "Contents/MacOS/Vein"), ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", "--host-resolver-rules=MAP *.pages.dev 127.0.0.1:9"],
     { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, VEIN_TEST: "1", VEIN_HOME: home, VEIN_TEST_RELEASE: `${site}/latest` } });
-  run = { p, home, out: "", done: new Promise((r) => p.on("exit", r)) };
-  p.stdout.on("data", (d) => (run.out += d));
+  run = { p, home, out: "", all: "", done: new Promise((r) => p.on("exit", r)) };
   const app_ = run;
+  p.stdout.on("data", (d) => { app_.out += d; app_.all += d; });
   Object.assign(run, {
     data: (x) => join(home, "Library/Application Support/Vein", x),
     async send(...cmds) { for (const c of cmds) { const at = app_.out.length; p.stdin.write(c + "\n"); await until(c, () => app_.out.slice(at).includes(`ok ${c}\n`)); await sleep(80); } },
@@ -79,19 +91,49 @@ try {
   let v = start(home());
   await v.line(/^ready/m);
   await until("the download", () => got === 1);
-  await until("no rest of the false file", () => !existsSync(v.data("Update")));
   for (const [answer, text] of [[says("v99.0.0", good.replace(/.$/, "x")), "Vein 99\\.0\\.0 did not download"], ["<html>", "GitHub did not answer"], [says("v99.0.0;id", good), "GitHub did not answer"],
     [{ tag_name: "v99.0.0", assets: [] }, "The new version is not complete"], [says("v0.0.1", good), `Vein ${version(app)} is the newest version`]]) {
     release = answer;
     await v.ask(text);
   }
-  assert.doesNotMatch(v.out, /^event 44 0 0/m);
+  assert.equal(existsSync(v.data("Update")), false);
+  assert.doesNotMatch(v.all, /^event 44 0 0/m);
   await v.quit();
 
-  // The real one. One click, and the new version is there with the same tabs.
-  release = says("v99.0.0", good);
+  // This Mac cannot run a release: the user gets it from the website, and Vein loads the file one time only.
+  release = says("v99.1.0", hash(later), "99.1.0.dmg");
   v = start(home());
+  await v.line(/^event 44 0 0 Vein 99\.1\.0 is here\. Click to download it\.$/m);
+  await v.quit();
+  const once = got;
+  v = start(v.home);
+  await v.line(/^event 44 0 0 Vein 99\.1\.0 is here\. Click to download it\.$/m);
+  assert.equal(got, once);
+  await v.quit();
+
+  // Vein ended in the middle of a download: the disk image is still open.
+  const where = home(), disk = join(where, "Library/Application Support/Vein/Update/New/disk");
+  mkdirSync(disk, { recursive: true });
+  execFileSync("hdiutil", ["attach", "-quiet", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", disk, older]);
+  // A newer version takes the place of the one that waits, and one that does not arrive leaves it there.
+  release = says("v98.0.0", hash(older), "98.0.0.dmg");
+  v = start(where);
+  await v.line(/^event 44 0 0 Update to Vein 98\.0\.0\./m);
+  await v.quit();
+  release = says("v99.0.0", good);
+  v = start(where);
+  await v.line(/^event 44 0 0 Update to Vein 98\.0\.0\./m);
   await v.line(/^event 44 0 0 Update to Vein 99\.0\.0\. Vein restarts, and your tabs stay\.$/m);
+  await v.quit();
+  release = says("v99.2.0", good.replace(/.$/, "x"));
+  const before = got;
+  v = start(where);
+  await v.line(/^event 44 0 0 Update to Vein 99\.0\.0\./m);
+  await until("the download", () => got > before);
+  await sleep(1500);
+  assert.deepEqual([version(v.data("Update/Vein")), existsSync(v.data("Update/New"))], ["99.0.0", false]);
+
+  // One click, and the new version is there with the same tabs.
   await v.send(FRAME, "key cmd+t", `text ${site}/mine`, "key return");
   await v.line(/^event 1 \d+ 0 T \/mine$/m);
   if (pics) { await sleep(500); await v.send(`shot ${join(pics, "release.png")}`); }
@@ -100,6 +142,7 @@ try {
   await until("the new version starts", () => existsSync(log) && readFileSync(log, "utf8") === `${app}\n`);
   assert.equal(version(app), "99.0.0");
   execFileSync("codesign", ["--verify", "--deep", "--strict", app]);
+  release = says("v99.0.0", good);
   v = start(v.home);
   await v.line(/^event 1 \d+ 0 T \/mine$/m);
   await until("the old version is gone", () => !existsSync(v.data("Update")));
@@ -138,5 +181,6 @@ try {
   web.close();
   web.closeAllConnections();
   chmodSync(apps, 0o755);
+  try { execFileSync("hdiutil", ["detach", "-force", run.data("Update/New/disk")], { stdio: "ignore" }); } catch { /* It is closed. */ }
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 }
