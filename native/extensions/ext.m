@@ -259,7 +259,7 @@ static void install(uint64_t tab, NSArray<NSString *> *homes, NSString *ident, N
             void (^go)(NSModalResponse) = ^(NSModalResponse r) {
                 // The user can turn it off or remove it while the new version comes. An update does not bring it back.
                 NSArray<NSString *> *to = [homes filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *h, NSDictionary *x) { return !looks || ![g_stopped containsObject:key_of(ident, h)]; }]];
-                if (!to.count || (looks && ![fm fileExistsAtPath:ext_dir(ident)])) r = NSAlertSecondButtonReturn;
+                if (!to.count) r = NSAlertSecondButtonReturn;
                 if (r != NSAlertFirstButtonReturn) { [fm removeItemAtPath:dir error:nil]; tell(@"user_cancelled", nil); return; }
                 for (NSString *h in to) [g_stopped removeObject:key_of(ident, h)];
                 [fm removeItemAtPath:ext_dir(ident) error:nil];
@@ -334,8 +334,7 @@ void vein_extension(uint64_t home, const uint8_t *p, size_t n, uint32_t what) {
         manage(home, nil, [NSString stringWithFormat:@"chrome.management.get('%@').then(() => chrome.management.setEnabled('%@', false).then(() => ''), () => '')", f[0], f[0]], nil,
             ^(NSString *bad) {
                 if (!bad.length) return;
-                // The extension can close Chromium's page. Without its files, no profile can start it again.
-                [NSFileManager.defaultManager removeItemAtPath:ext_dir(f[0]) error:nil];
+                // The extension can close Chromium's page. All profiles share its files, and Vein removes them at the next start.
                 push(EV_EXT, 0, 0, [NSString stringWithFormat:@"“%@” can still run. Restart Vein, and it is gone from all profiles.", f[1]]);
                 push(EV_EXT, home, 6, f[0]);
             });

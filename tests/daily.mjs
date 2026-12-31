@@ -1272,10 +1272,11 @@ const checks = {
     await until("on", () => app.state().extensions.every((e) => !e.off));
     await remove();
     assert.match(app.out, /^event 51 0 0 “Probe” can still run\. Restart Vein, and it is gone from all profiles\.$/m);
-    assert.ok(!existsSync(join(app.home, "Library/Application Support/Vein/Extensions", closes.id)));
     // Also when Vein does not end well.
+    await sleep(1500);
     app.p.kill("SIGKILL"); await app.done;
     app = await start(app.home);
+    assert.deepEqual(readdirSync(join(app.home, "Library/Application Support/Vein/Extensions")), []);
     assert.equal(await runs(), false);
     await app.quit();
 

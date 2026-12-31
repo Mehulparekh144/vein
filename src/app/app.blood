@@ -587,7 +587,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             4 => Web.refresh(s.b.extension_lines())
             // Chromium did not turn it on or off.
             5 => { for e in mut s.b.extensions { if e.id == text && e.profile == ev.tab { e.off = !e.off } }; s.touch(mut c) }
-            // It stopped its removal, so its files are gone for all profiles.
+            // It stopped its removal. All profiles share its files, and they go at the next start when no profile has it in the list.
             6 => { s.b.extensions.retain { e => e.id != text }; s.touch(mut c) }
             _ => {
                 // A new version does not bring one back that the user removed.
