@@ -98,7 +98,7 @@ static NSArray<NSString *> *texts(id list) { return [list isKindOfClass:NSArray.
 NSArray<NSString *> *ext_powers(NSDictionary *m) {
     NSMutableOrderedSet *sites = [NSMutableOrderedSet orderedSetWithArray:[texts(m[@"host_permissions"]) arrayByAddingObjectsFromArray:texts(m[@"optional_host_permissions"])]], *out = [NSMutableOrderedSet new];
     if ([m[@"content_scripts"] isKindOfClass:NSArray.class]) for (NSDictionary *c in m[@"content_scripts"]) if ([c isKindOfClass:NSDictionary.class]) [sites addObjectsFromArray:texts(c[@"matches"])];
-    bool all = m[@"devtools_page"] != nil; // It can read and change each page that the user inspects.
+    bool all = false;
     NSMutableOrderedSet *hosts = [NSMutableOrderedSet new];
     for (NSString *p in sites) {
         NSArray *part = [p componentsSeparatedByString:@"/"];
@@ -113,6 +113,8 @@ NSArray<NSString *> *ext_powers(NSDictionary *m) {
     }
     if (all) [out addObject:@"Read and change all your data on all sites"];
     else if (hosts.count) [out addObject:[@"Read and change your data on " stringByAppendingString:[hosts.array componentsJoinedByString:@", "]]];
+    // Not "all sites": then a later version could get them without a question.
+    if (m[@"devtools_page"]) [out addObject:@"Read and change each page that you inspect"];
     NSDictionary *words = @{@"history": @"Read and change your history", @"tabs": @"See your tabs", @"webNavigation": @"See your tabs", @"downloads": @"Manage your downloads", @"nativeMessaging": @"Talk to other apps on this Mac",
         @"management": @"Manage your extensions", @"privacy": @"Change your privacy settings", @"proxy": @"Read and change all your network data", @"debugger": @"Read and change everything in the browser", @"clipboardRead": @"Read what you copy", @"geolocation": @"Know where you are",
         @"declarativeNetRequest": @"Block content on pages", @"contentSettings": @"Change what sites may do", @"desktopCapture": @"Record your screen", @"tabCapture": @"Record your tabs", @"webAuthenticationProxy": @"Answer for your passkeys", @"bookmarks": @"See your bookmarks", @"notifications": @"Show notifications",
