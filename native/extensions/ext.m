@@ -187,6 +187,10 @@ static void manage(uint64_t home, NSString *page, NSString *js, NSString *folder
     if (g_jobs.count == 1) next_job();
 }
 
+void ext_off(uint64_t home) {
+    manage(home, nil, @"chrome.management.getAll().then((all) => Promise.all(all.filter((x) => x.enabled).map((x) => chrome.management.setEnabled(x.id, false)))).then(() => '')", nil, ^(NSString *bad) { if (bad.length) push(EV_EXT, 0, 0, @"An extension of the deleted profile can still run. Restart Vein."); });
+}
+
 // ---- The store
 
 static NSString *store(void) { return testing() && getenv("VEIN_TEST_STORE") ? @(getenv("VEIN_TEST_STORE")) : @"https://chromewebstore.google.com/"; }

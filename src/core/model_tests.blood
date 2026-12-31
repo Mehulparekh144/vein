@@ -282,6 +282,39 @@ test "a tab of a deleted space comes back in a normal space" {
     assert b.space == home
 }
 
+test "a tab of a deleted space keeps its profile" {
+    let b = three()
+    let home = b.space
+    let work = b.add_profile("Work")
+    // Two spaces of the profile: each tab of a deleted one comes back in the other one.
+    let (one, two) = (b.add_space("One"), b.add_space("Two"))
+    for s in [one, two] { let _ = b.set_profile(s, work) }
+    b.space = one
+    let (shut, left) = (b.open("shut", "shut"), b.open("left", "left"))
+    b.close(shut)
+    b.remove_space(one)
+    b.space = home
+    assert b.reopen() == .Some(left) && b.space == two
+    // No space has the profile: a new one gets it, also for a tab that the user closed before.
+    b.remove_space(two)
+    b.space = home
+    for id in [left, shut] { assert b.reopen() == .Some(id) && b.profile(b.space) == work }
+    assert b.spaces.len() == 2 && b.spaces[1].name == "Work" && b.closed.is_empty()
+    // The same for a link of a web app. A deleted profile gets no space.
+    b.remove_space(b.space)
+    b.space = home
+    let new = b.space_with(work)
+    assert b.profile(new) == work && b.spaces.len() == 2 && b.space_with(777) == new
+    // Without the profile, its closed tabs go, and the ones of another deleted space stay.
+    let last = b.add_space("Last")
+    let _ = b.set_profile(last, 0)
+    let own = b.open("own", "own")
+    b.remove_space(last)
+    b.remove_space(new)
+    b.remove_profile(work)
+    assert b.reopen() == .Some(own) && b.reopen() is .None
+}
+
 /// Random operations must never lose a tab or select a tab that does not exist, and the saved copy never has private data.
 test "state stays valid" (seed: u64, mut t: std.Tape) {
     let b = Browser.new()

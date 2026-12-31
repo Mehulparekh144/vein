@@ -12,6 +12,8 @@ pub struct Tab {
     pub place: Place
     pub url: str
     pub title: str
+    /// Only for a closed tab whose space is gone: the profile that it had. `.None` there = an older Vein closed it, and nobody knows.
+    pub profile: Option<u64> = .None
 }
 
 @derive(Eq, std.Json)
@@ -146,11 +148,16 @@ pub fn Browser.normal_space(b: Browser) -> u64 {
     b.space
 }
 
-/// A space with this profile: the one on the screen, or the first one.
-pub fn Browser.space_with(b: Browser, profile: u64) -> u64 {
+/// A space with this profile: the one on the screen, the first one, or a new one. A page must not open with the cookies of another profile.
+pub fn Browser.space_with(mut b: Browser, profile: u64) -> u64 {
     if !b.is_private(b.space) && b.profile(b.space) == profile { return b.space }
     for s in b.spaces { if !s.private && s.profile == profile { return s.id } }
-    b.normal_space()
+    // The user deleted it.
+    if !b.has_profile(profile) { return b.normal_space() }
+    let name = b.profile_name(profile)
+    let id = b.add_space(name)
+    let _ = b.set_profile(id, profile)
+    id
 }
 
 /// The copy for the disk: all but the private space and what is in it.
@@ -352,10 +359,11 @@ pub fn Browser.close(mut b: Browser, id: u64) {
     if b.closed.len() > MAX_CLOSED { let _ = b.closed.remove(0) ?? return }
 }
 
-/// Opens the last closed tab again. A deleted group or space falls back to a normal space.
+/// Opens the last closed tab again. The tab of a deleted space goes to a space with the same profile.
 pub fn Browser.reopen(mut b: Browser) -> Option<u64> {
     let t = b.closed.pop() ?? return .None
-    if b.space_ix(t.space) is .None { t.space = b.normal_space(); t.place = .Loose }
+    if b.space_ix(t.space) is .None { t.space = if t.profile is .Some(p) { b.space_with(p) } else { b.normal_space() }; t.place = .Loose }
+    t.profile = .None
     if t.place is .Group { id: g } { if b.group_ix(g) is .None { t.place = .Loose } }
     let id = t.id
     b.tabs.push(move t)
@@ -435,6 +443,8 @@ pub fn Browser.add_space(mut b: Browser, name: str) -> u64 {
     id
 }
 
+pub fn Browser.has_profile(b: Browser, id: u64) -> bool { id == 0 || b.profiles.any({ p => p.id == id }) }
+
 /// The profile of a space.
 pub fn Browser.profile(b: Browser, space: u64) -> u64 { if b.space_ix(space) is .Some(i) { b.spaces[i].profile } else { 0 } }
 
@@ -462,10 +472,10 @@ pub fn Browser.set_profile(mut b: Browser, space: u64, profile: u64) -> bool {
     true
 }
 
-/// Its spaces stay and get the first profile. Its closed tabs go, and so do the ones of a deleted space, because nobody knows their profile.
+/// Its spaces stay and get the first profile. Its closed tabs go, and so do the ones that nobody knows the profile of.
 pub fn Browser.remove_profile(mut b: Browser, id: u64) {
     let others = [s.id for s in b.spaces if s.profile != id]
-    b.closed.retain { t => others.contains(t.space) }
+    b.closed.retain { t => if t.profile is .Some(p) { p != id } else { others.contains(t.space) } }
     b.profiles.retain { p => p.id != id }
     for s in mut b.spaces { if s.profile == id { s.profile = 0 } }
     b.extensions.retain { e => e.profile != id }
@@ -525,6 +535,7 @@ pub fn Browser.can_remove(b: Browser, id: u64) -> bool { b.space_ix(id) is .Some
 pub fn Browser.remove_space(mut b: Browser, id: u64) {
     if !b.can_remove(id) { return }
     let private = b.is_private(id)
+    let profile = b.profile(id)
     if b.space == id { b.step_space(false) }
     b.spaces.retain { s => s.id != id }
     b.groups.retain { g => g.space != id }
@@ -532,6 +543,7 @@ pub fn Browser.remove_space(mut b: Browser, id: u64) {
     let kept: Vec<Tab> = []
     for t in move std.mem.take(mut b.tabs) { if t.space != id { kept.push(move t) } else if !private { b.closed.push(move t) } }
     b.tabs = move kept
+    for t in mut b.closed { if t.space == id { t.profile = .Some(profile) } }
     let left = [t.id for t in b.tabs]
     b.splits.retain { p => left.contains(p.left) }
 }

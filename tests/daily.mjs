@@ -959,6 +959,27 @@ const checks = {
     await until("the space", () => app.state().spaces.find((s) => s.id === app.state().space).profile === work);
     assert.match(await app.js("/type", "document.cookie"), /app=1/);
     await app.quit();
+    // Without the folder of the profile, as after "Clear Browsing Data", the app still opens in its own profile and not in the first one.
+    const folder = join(app.home, `Library/Application Support/Vein/Chromium/Vein-${work}`), mail = pathToFileURL(join(app.home, "Mail.app") + "/").href;
+    rmSync(folder, { recursive: true });
+    let late = await start(app.home);
+    await late.send("menu Spaces/Next Space"); await until("the first space", () => late.state().space === home);
+    await late.send(`openurl ${mail}`);
+    await until("the window", async () => (await titles(late)).includes("T /app/mail"));
+    await late.js("/app/mail", `open("/new"), 1`);
+    await until("the link", async () => (await late.paths()).includes("/new"));
+    await until("the space of the profile", () => late.state().spaces.find((s) => s.id === late.state().space).profile === work);
+    assert.ok(existsSync(folder));
+    // Its window goes with the profile. After that the app has the first one.
+    await late.send("choose Profile/Delete “Work”…"); await late.send("rclick 60 794");
+    await late.sheet(/Delete the profile “Work”\?/); await late.send("button Delete");
+    await until("no window of the profile", async () => !(await titles(late)).includes("T /app/mail"));
+    await late.send(`openurl ${mail}`);
+    await until("the window", async () => (await titles(late)).includes("T /app/mail"));
+    await late.js("/app/mail", `document.cookie = "first=1; path=/", 1`);
+    await until("the cookie of the first profile", async () => /first=1/.test(await late.js("/new", "document.cookie")));
+    await late.quit();
+    assert.ok(!existsSync(folder));
     // An app that starts Vein opens without the window of the browser.
     const next = await start(app.home, true, { VEIN_TEST_URL: notes });
     await until("only the window of the app", async () => String(await titles(next)) === "T /app/notes");
@@ -1063,6 +1084,25 @@ const checks = {
     await next.open("/type"); await sleep(800);
     assert.equal(await next.js("/type", "document.documentElement.dataset.probe"), undefined);
     await next.quit();
+  },
+
+  async "extension of a deleted profile"() {
+    // It asks the site again and again, also without a page.
+    const app = await start(), beats = crx({ ...probe, "sw.js": `setInterval(() => fetch("${site}/hit"), 100)` }), asks = async (ms) => { const n = hits; await sleep(ms); return hits > n; };
+    shop[beats.id] = beats.file;
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    await until("the profile", () => app.state().profiles[0]);
+    await app.open("/store/item");
+    await app.js("/store/item", `add("${beats.id}"); 1`);
+    await app.sheet(/Add “Probe”/);
+    await app.send("button Add Extension");
+    await until("it runs", () => asks(300));
+    await app.send("choose Profile/Delete “Work”…"); await app.send("rclick 60 794");
+    await app.sheet(/Delete the profile “Work”\?/); await app.send("button Delete");
+    await until("no profile", () => app.state().profiles.length === 0);
+    await until("it stops", async () => !(await asks(1000)));
+    assert.doesNotMatch(app.out, /can still run/);
+    await app.quit();
   },
 
   async "password manager"() {

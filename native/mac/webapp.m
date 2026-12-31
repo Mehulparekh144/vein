@@ -4,6 +4,7 @@
 
 static NSMutableArray<NSURL *> *g_waiting; // apps that opened before Chromium or their profile was ready
 static bool g_alone; // an app started Vein, so the window of the browser stays away
+static NSArray<NSString *> *g_profiles; // the ids of the ones that the user has. nil = not known yet
 
 static NSDictionary *app_at(NSURL *u) {
     if (!u.fileURL || ![u.pathExtension isEqualToString:@"app"]) return nil;
@@ -14,14 +15,14 @@ static NSDictionary *app_at(NSURL *u) {
 
 /// Opens each app that waits. An app that is open comes to the front.
 void webapps_go(void) {
-    if (!g_ready) return;
+    if (!g_ready || !g_profiles) return;
     for (NSURL *u in g_waiting.copy) {
         NSDictionary *a = app_at(u);
         if (!a) { [g_waiting removeObject:u]; continue; } // The user removed it.
         NSWindow *w = webapp_window(u.path);
         uint64_t home = [a[@"profile"] unsignedLongLongValue];
-        // The user can have removed its profile. 1 is the private one.
-        if (home == 1 || ![NSFileManager.defaultManager fileExistsAtPath:[g_root stringByAppendingFormat:@"/Vein-%llu", home]]) home = 0;
+        // The user can have removed its profile. The folder does not tell: "Clear Browsing Data" removes it, and "Delete Profile" keeps it until Vein quits.
+        if (![g_profiles containsObject:@(home).stringValue]) home = 0;
         if (!w) w = webapp_page(a[@"url"], a[@"scope"], u.path, home);
         if (!w) continue;
         [g_waiting removeObject:u];
@@ -30,6 +31,8 @@ void webapps_go(void) {
     }
     g_alone = false;
 }
+
+void vein_homes(const uint8_t *p, size_t n) { POOL; g_profiles = [utf8(p, n) componentsSeparatedByString:@"\n"]; webapps_go(); }
 
 /// False = the file is not an app of Vein.
 bool webapp_open(NSURL *u) {

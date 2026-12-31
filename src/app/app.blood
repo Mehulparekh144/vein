@@ -79,7 +79,10 @@ pub extern service Web {
     fn export(text: [u8]) = "vein_export";
     /// Quits. Then `stop` tells to clear the browsing data.
     fn clear() = "vein_clear";
-    fn end_private() = "vein_end_private";
+    /// Closes the windows of a profile, and turns its extensions off. Its tabs are gone already.
+    fn end(home: u64) = "vein_end";
+    /// The profiles that the web apps can use, one id in each line.
+    fn homes(ids: [u8]) = "vein_homes";
     /// The servers that run in a folder of the user: "port, folder" lines with a tab character between them. The answer is the length.
     fn servers(mut out: [u8]) -> u64 = "vein_servers";
     /// 0 = turns the extension off, 1 = on, 2 = asks to remove it: event 51 with flag 2 is a yes. `who` = "id, name" with a tab character between them.
@@ -216,6 +219,7 @@ pub fn App.sync(s: App) needs { Web } {
         }
         .None => Web.show(0, "", 0)
     }
+    Web.homes(std.text.join(["${p.id}" for p in s.b.profiles], "\n"))
     // An extension works also in a space without a tab. This starts the profile too.
     let own = s.b.own_extensions()
     if !own.is_empty() { Web.helper(s.b.home(s.b.space)) }
@@ -448,7 +452,7 @@ pub fn App.delete_space(mut s: App, id: u64) needs { Web } {
     s.sync()
     for t in gone { s.live.forget(t); Web.drop(t) }
     if private {
-        Web.end_private()
+        Web.end(1)
         s.block()
         s.live.find.field.set("")
         s.live.downloads.retain { d => !d.private || d.state == DownloadState.Running || d.state == DownloadState.Paused }
@@ -582,6 +586,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.b.remove_profile(ev.tab)
             s.past.retain { v => v.profile != ev.tab }
             s.reload([t.id for t in s.b.tabs if spaces.contains(t.space)])
+            Web.end(ev.tab)
             s.touch(mut c)
         }
         50 => s.take_chrome(mut c)
@@ -599,6 +604,8 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
                 for ix in s.b.own_extensions() { if s.b.extensions[ix].id == p.before { if p.after == "_execute_action" { s.pop(ix) } else { Web.clicked(s.b.extensions[ix].profile, text) } } }
             }
             _ => {
+                // The user deleted the profile before the end of the install.
+                if !s.b.has_profile(ev.tab) { Web.end(ev.tab); return }
                 // A new version does not bring one back that the user removed.
                 if ev.flag == 3 && !s.b.extensions.any({ e => e.profile == ev.tab && text.starts_with("${e.id}\t") }) { return }
                 let i = s.b.add_extension(ev.tab, text) ?? return

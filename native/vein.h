@@ -125,6 +125,7 @@ void install_forget(int ident);
 // ext.m
 void ext_hook(cef_browser_t *b);
 void ext_end(void);
+void ext_off(uint64_t home); // all of this profile
 NSImage *ext_icon(NSString *ident); // 16 points, for a menu
 void ext_start(void);
 NSString *ext_command(NSString *chord);
