@@ -292,7 +292,6 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     dispatch_source_set_event_handler(low, ^{ push(EV_MEMORY, 0, 1800, nil); });
     dispatch_resume(low);
     if (testing()) vein_drive(win, shown);
-    webapps_go();
     return 1;
 }
 

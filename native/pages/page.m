@@ -620,6 +620,7 @@ static void discard(Page *p) {
     g_dying[@(p.ident)] = p;
     asks_drop(p.ident);
     p.view.hidden = YES;
+    if (!p.view) [window_of(p.browser) orderOut:nil]; // It has a window of its own.
     if (!downloads_run(p.ident)) { shut(p); return; }
     // The downloads of a closed page send no more news, so keep an empty page until they end.
     load_page(p.browser, @"about:blank");
@@ -668,10 +669,13 @@ bool stays_awake(cef_browser_t *b) {
     return p.typed = true;
 }
 
-/// Closes the private windows that pages opened. Their tabs are gone already.
-void vein_end_private(void) {
+/// Closes the windows and the hidden pages of a profile. Its tabs are gone already.
+void vein_end(uint64_t home) {
     POOL;
-    for (Page *p in g_popups.allValues) if (is_private(p.browser)) discard(p);
+    for (Page *p in g_popups.allValues) if (home_of(p.browser) == home) discard(p);
+    // Its files go when Vein quits, but until then its extensions could go on with its cookies.
+    for (int i = 0; i < g_homes_n; i++) if (g_homes[i].home == home) ext_off(home);
+    if (home != 1) return;
     // A page with a running download stays, and it keeps the old cookies for itself. The next private space gets new ones.
     if (g_private) REL(&g_private->base);
     g_private = NULL;
