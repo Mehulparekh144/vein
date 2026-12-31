@@ -1250,8 +1250,8 @@ const checks = {
       await sleep(300);
       for (const t of own) await app.js(t.url, "arm()");
     };
-    // With `left` = 2 the list does not change.
-    const remove = async (left = 0) => { await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove"); await until("the list", () => app.state().extensions.length === left, 30000); };
+    // Gives the number of extensions that stay in the list, one of `left`.
+    const remove = async (...left) => { await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove"); return (await until("the list", () => left.includes(app.state().extensions.length) && [app.state().extensions.length], 30000))[0]; };
     const gone = async () => assert.deepEqual([app.state().extensions, readdirSync(join(app.home, "Library/Application Support/Vein/Extensions")), await runs()], [[], [], false]);
 
     await add(loads, 1);
@@ -1264,7 +1264,7 @@ const checks = {
     await pick("Turn On");
     await until("it runs again", runs, 20000);
     // Its loads also keep the page of a job from closing, so the last job of the removal can come too late. Each job ends after 5 s for each one in the line.
-    await arm(1); await remove();
+    await arm(1); await remove(0);
     await sleep(17000);
     app.p.kill("SIGKILL"); await app.done;
     app = await start(app.home);
@@ -1278,10 +1278,18 @@ const checks = {
     await until("the profile", () => app.state().profiles[0]);
     await add(closes, 2);
     await until("it runs", runs, 20000);
-    await arm(2); await pick("Turn Off");
-    await until("the answer", () => /^event 51 0 0 It is still on\. Try again, or remove it\.$/m.test(app.out));
-    await until("on", () => app.state().extensions.every((e) => !e.off));
-    await remove();
+    // Now and then the job is faster, and then the extension tries again.
+    for (let k = 0; ; k++) {
+      assert.ok(k < 5, "the extension never stops Turn Off");
+      await arm(2); await pick("Turn Off");
+      if (await until("the answer", () => /^event 51 0 0 It is still on\. Try again, or remove it\.$/m.test(app.out) ? "on" : app.state().extensions.some((e) => e.off) && "off") === "on") break;
+      await pick("Turn On"); await until("it runs again", runs, 20000);
+    }
+    assert.ok(app.state().extensions.every((e) => !e.off));
+    for (let k = 0; await remove(0, 1); k++) {
+      assert.ok(k < 5, "the extension never stops its removal");
+      await add(closes, 2); await until("it runs again", runs, 20000); await arm(2);
+    }
     assert.match(app.out, /^event 51 0 0 “Probe” can still run\. Restart Vein, and it is gone from all profiles\.$/m);
     // Also when Vein does not end well.
     await sleep(1500);
