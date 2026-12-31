@@ -20,6 +20,9 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
         let r = ui.app.Runner.open<ui.app.Main, Msg>()
         defer r.close()
         let up = false
+        // A second copy of Vein ends when Chromium starts. Before that, it must not remove files of the first one.
+        let alone = try { std.sys.Fs.make_dir_all(data)?; std.sys.Fs.try_lock_path("$data/lock")? } catch { std.sys.IoError { .. } => .None }
+        defer { if move alone is .Some(l) { (move l).release() } }
         let lit = 9u32
         let bar = PANEL_NONE
         let cards = Vec.filled<Panel>(4, PANEL_NONE)
@@ -62,7 +65,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdi
             // The window is on the screen before Chromium starts, so the start feels faster.
             if !up {
                 up = true
-                s.sweep_extensions(data)
+                if alone is .Some(_) { s.sweep_extensions(data) }
                 if Web.start("$data/Chromium", s.left()) == 0 { std.sys.Stdio.eprintln("vein: Chromium did not start"); return 1 }
                 s.block()
                 s.sync()

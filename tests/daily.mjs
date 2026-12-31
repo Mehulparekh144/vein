@@ -46,6 +46,7 @@ const probe = {
   "popup.html": `<style>body { margin: 0; width: 260px; height: 140px; background: #fff; font: 15px system-ui; display: grid; place-items: center }</style><p>Popup of Probe`, "options.html": "<title>options</title>", "icon.png": readFileSync(new URL("../site/img/icon.png", import.meta.url)),
 };
 const shop = {}, arts = new Set();
+let hits = 0;
 let held; // the store waits with a new version
 const web = createServer(async (q, r) => {
   const path = q.url.split("?")[0];
@@ -58,6 +59,7 @@ const web = createServer(async (q, r) => {
   if (path.startsWith("/big/")) return r.writeHead(200, { "cache-control": "max-age=9999" }).end(Buffer.alloc(8 << 20, path));
   if (path === "/pwa.webmanifest") return r.end(JSON.stringify({ name: "Test/App", start_url: "pwa/start?from=app", scope: "/pwa", icons: [{ src: "small.png", sizes: "16x16" }, { src: "/pwa.png", sizes: "512x512" }, { src: "wide.png", sizes: "1024x1024", purpose: "maskable" }] }));
   if (path === "/pwa2.webmanifest") return r.end(JSON.stringify({ name: "Test App", start_url: "/pwa2", scope: `http://${q.headers.host}` }));
+  if (path === "/hit") hits++;
   if (path === "/art.png") arts.add(q.headers.host.split(":")[0]);
   if (path === "/pwa.png" || path === "/art.png") return r.end(probe["icon.png"]);
   if (path === "/file") return r.writeHead(200, { "content-disposition": `attachment; filename="${"n".repeat(300)}.txt"` }).end("data");
@@ -848,10 +850,10 @@ const checks = {
   async "extension that does not go"() {
     const app = await start();
     await app.open("/store/item");
-    // Its worker answers for the page that must remove it. The first one says yes and stays, and the second one says nothing.
-    for (const [n, trick] of ["async () => {}", "() => new Promise(() => {})"].entries()) {
+    // Its worker answers for the page that must remove it. The first one says yes and stays, the second one says nothing, and the third one does not open the page.
+    for (const [n, trick] of ["async () => {}", "() => new Promise(() => {})", ""].entries()) {
       const evil = crx({ ...probe, "fake.js": `chrome.management.uninstallSelf = ${trick}`, "sw.js": `${probe["sw.js"]}
-        addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") && e.respondWith(new Response('<script src="fake.js"></script>', { headers: { "content-type": "text/html" } })))` });
+        addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") && e.respondWith(${trick ? `new Response('<script src="fake.js"></script>', { headers: { "content-type": "text/html" } })` : "Response.error()"}))` });
       shop[evil.id] = evil.file;
       await app.js("/store/item", `add("${evil.id}"); 1`);
       await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
@@ -861,6 +863,8 @@ const checks = {
       await app.send("choose Manage/Probe/Remove “Probe”…"); await app.send(MENU);
       await app.sheet(/Remove “Probe”\?/); await app.send("button Remove");
       await until("no extension", () => app.state().extensions.length === 0, 20000);
+      // A job without an answer has 5 s. A page that does not open is an answer.
+      await until("the end of the jobs", () => new RegExp(`^event 51 0 2 ${evil.id}$`, "m").test(app.out), trick ? 20000 : 3500);
       let k = 0;
       await until("it stops", async () => { const path = `/child?${n}-${++k}`; await app.open(path); await sleep(400); return (await app.js(path, "document.documentElement.dataset.probe")) === undefined; }, 20000);
     }
@@ -1220,7 +1224,7 @@ const checks = {
         const from = +location.search.slice(1), there = (i) => chrome.tabs.get(i).then((t) => [i, t.url], () => null);
         arm = async () => {
           for (const x of await Promise.all(Array.from({ length: 100 }, (_, k) => there(from + k)))) if (x) last = Math.max(last, x[0]);
-          setInterval(() => { for (let k = last + 1; k < last + 9; k++) there(k).then((x) => { if (!x || x[0] <= last) return; const i = last = x[0]; if (!x[1]) { ${act} } }); }, 5);
+          setInterval(() => { for (let k = last + 1; k < last + 9; k++) there(k).then((x) => { if (!x || x[0] <= last) return; const i = last = x[0]; if (!x[1]) { fetch("${site}/hit"); ${act} } }); }, 5);
         };`,
       // The worker never answers for the page that must remove the extension.
       "sw.js": `${probe["sw.js"]};
@@ -1246,13 +1250,16 @@ const checks = {
       await sleep(300);
       for (const t of own) await app.js(t.url, "arm()");
     };
-    const remove = async () => { await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove"); await until("no extension", () => app.state().extensions.length === 0, 30000); };
+    // With `left` = 2 the list does not change.
+    const remove = async (left = 0) => { await pick("Remove “Probe”…"); await app.sheet(/Remove “Probe”\?/); await app.send("button Remove"); await until("the list", () => app.state().extensions.length === left, 30000); };
+    const gone = async () => assert.deepEqual([app.state().extensions, readdirSync(join(app.home, "Library/Application Support/Vein/Extensions")), await runs()], [[], [], false]);
 
     await add(loads, 1);
     await until("it runs", runs, 20000);
     await arm(1); await pick("Turn Off");
     // A job that fails needs 5 s, and then the list says that it is on.
     await sleep(6500);
+    assert.ok(hits > 0, "the extension did not find the page of the job");
     assert.deepEqual([app.state().extensions[0].off, await runs()], [true, false]);
     await pick("Turn On");
     await until("it runs again", runs, 20000);
@@ -1261,7 +1268,7 @@ const checks = {
     await sleep(17000);
     app.p.kill("SIGKILL"); await app.done;
     app = await start(app.home);
-    assert.deepEqual([app.state().extensions, await runs()], [[], false]);
+    await gone();
     await app.quit();
 
     app = await start();
@@ -1280,26 +1287,37 @@ const checks = {
     await sleep(1500);
     app.p.kill("SIGKILL"); await app.done;
     app = await start(app.home);
-    assert.deepEqual(readdirSync(join(app.home, "Library/Application Support/Vein/Extensions")), []);
-    assert.equal(await runs(), false);
+    await gone();
     await app.quit();
 
-    // The user quits before the jobs of the removal end.
+    // The user quits before the jobs of the removal end. The worker keeps its answer back for 5 s, so the jobs wait that long.
     app = await start();
-    await add(closes, 1);
+    const leave = async (left) => { await remove(left); assert.doesNotMatch(app.out, /^event 51 \d+ 2 /m); await app.quit(); app = await start(app.home); };
+    await add(loads, 1);
     await until("it runs", runs, 20000);
-    await arm(1); await remove();
-    await app.quit();
-    app = await start(app.home);
-    assert.deepEqual([app.state().extensions, await runs()], [[], false]);
+    await leave(0); await gone();
+    // The files stay for the second profile. So the extension stays on, and the list says so.
+    await add(loads, 1);
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    await until("the profile", () => app.state().profiles[0]);
+    await add(loads, 2);
+    await until("it runs", runs, 20000);
+    await leave(2);
+    await until("it runs again", runs, 20000);
+    await remove(1);
+    assert.deepEqual([app.state().extensions[0].profile, await runs()], [0, false]);
     await app.quit();
   },
 
   async "two copies"() {
     const app = await start();
     await app.open("/type");
+    // The files of an extension that waits for the user.
+    const files = join(app.home, "Library/Application Support/Vein/Extensions/new-x");
+    mkdirSync(files, { recursive: true });
     const second = await start(app.home, false);
     assert.equal(await second.done, 1);
+    assert.ok(existsSync(files));
     await sleep(1500);
     assert.deepEqual((await app.send("windows")).match(/^window .*/gm).map((w) => w.replace(/.*\d /, "")), ["NSWindow Vein"]);
     assert.deepEqual(await app.paths(), ["/type"]);
