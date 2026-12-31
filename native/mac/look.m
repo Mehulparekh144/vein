@@ -128,14 +128,17 @@ void vein_bars(uint64_t tab, float x, float y, float top, float bottom, float r,
     POOL;
     static NSMutableDictionary<NSNumber *, Bars *> *shown;
     if (!shown) shown = [NSMutableDictionary new];
-    NSView *root = g_host.superview;
-    if (!root) return;
     if (!tab) {
         for (NSNumber *k in shown.allKeys) {
             if (!shown[k].seen) { [shown[k] removeFromSuperview]; shown[k] = nil; } else shown[k].seen = false;
         }
         return;
     }
+    // Blood draws the sidebar above the pages in a view of its own, and puts that view on top again with each frame.
+    NSView *root = g_host.superview, *over = nil;
+    for (NSView *view in root.subviews) if ([view isKindOfClass:NSClassFromString(@"UiOverlayMetalView")]) over = view;
+    if (how & 2) root = over;
+    if (!root) return;
     // A change of `how` needs other layers.
     NSNumber *key = @(tab << 2 | how);
     Bars *v = shown[key];
@@ -163,13 +166,20 @@ void vein_bars(uint64_t tab, float x, float y, float top, float bottom, float r,
             move.removedOnCompletion = NO;
             [one addAnimation:move forKey:nil];
         }
-        [root addSubview:v positioned:how & 2 ? NSWindowAbove : NSWindowBelow relativeTo:how & 2 ? nil : g_host];
+        CABasicAnimation *come = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        come.fromValue = @0;
+        come.duration = 0.2;
+        [v.layer addAnimation:come forKey:nil];
     }
+    if (v.superview != root) [root addSubview:v positioned:NSWindowBelow relativeTo:how & 2 ? nil : g_host];
     v.seen = true;
-    NSRect at = NSMakeRect(x, root.bounds.size.height - y - 12, 12, 12), in = NSIntersectionRect(at, NSMakeRect(x, root.bounds.size.height - bottom, 12, fmaxf(bottom - top, 0)));
+    // The rows count from the top, also while the user changes the height of the window.
+    v.autoresizingMask = root.isFlipped ? NSViewMaxYMargin : NSViewMinYMargin;
+    NSRect at = NSMakeRect(x, y, 12, 12), in = NSIntersectionRect(at, NSMakeRect(x, top, 12, fmaxf(bottom - top, 0)));
+    if (!root.isFlipped) { at.origin.y = root.bounds.size.height - NSMaxY(at); in.origin.y = root.bounds.size.height - NSMaxY(in); }
     v.hidden = NSIsEmptyRect(in);
     v.frame = in;
-    v.all.position = CGPointMake(0, at.origin.y - in.origin.y);
+    v.all.position = [v convertRect:at fromView:root].origin;
     CGColorSpaceRef linear = CGColorSpaceCreateWithName(kCGColorSpaceLinearSRGB);
     CGColorRef ink = CGColorCreate(linear, (CGFloat[]){r, g, b, 1});
     for (CALayer *one in v.all.sublayers) one.backgroundColor = ink;

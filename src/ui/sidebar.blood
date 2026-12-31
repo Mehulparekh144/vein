@@ -363,8 +363,9 @@ priv fn sound_sign(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
     }
 }
 
-/// The tabs of this space that play: the place of the bars, and of the list that cuts them off.
+/// The tabs of this space that play: the place of the bars, and of the list that cuts them off. In the sidebar above the pages, the bars would cover what is above it.
 pub fn App.bars(s: App) -> Vec<(u64, ui.Id, Option<ui.Id>)> {
+    if !s.side && (s.bar is .Some(_) || s.set is .Some(_) || s.turn is .Some(_) || (if s.held is .Some(d) { d.live && !d.done } else { false })) { return [] }
     let app = ui.key("app")
     let space = (if s.side { app.child("root") } else { app.child("peek").child("panel") }).child("side").child("in").child("shift").child("space")
     let list = space.child("tabs${s.b.space}")
