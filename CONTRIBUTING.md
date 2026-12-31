@@ -93,6 +93,7 @@ These bugs were hard to find. Do not bring them back.
   - A dialog is still open when its page goes. CEF frees an object that the dialog uses a moment later. `close_dialogs` in `native/pages/page.m` closes it before.
 - **Lost letters after a shortcut.** Shortcuts and typed text use two paths. `g_hold` in `native/app.m` holds keys until Blood has handled the shortcut.
 - **Lost letters in fast text (text expanders).** The Blood UI takes 64 events in one turn and loses text after that. `g_keys` limits the keys in one turn.
+- **A test copy does not show what macOS does with a title bar.** Its clicks go directly to the view. Up to macOS 15, macOS makes the window larger after a double-click on its top. From macOS 26 on it does not, and `vein_bar` does it. Only a real mouse click in a visible window shows the difference.
 - **Closed pages stayed alive.** Blood calls native functions without an autorelease pool. Each `vein_*` function that uses Objective-C objects needs `POOL;`.
 - **A picture that never shows.** The Blood UI shows an uploaded picture in the next frame, and it draws no frame without an event. Call `r.invalidate` after an upload.
 - **A row takes the wheel.** In the Blood UI only the element below the mouse gets the wheel. Each `on_input` in the sidebar must end with `wheel(e)`.
