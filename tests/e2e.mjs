@@ -11,14 +11,19 @@ import reports from "../reports/worker.mjs";
 const APP = new URL("../build/Vein.app/Contents/MacOS/Vein", import.meta.url).pathname;
 const home = mkdtempSync(join(tmpdir(), "vein-e2e-"));
 const hits = [];
+// A page that asks the browser for its own "Sign in with Google" prompt (FedCM), and the service behind it.
+const IDP = { "/idp.json": { accounts_endpoint: "/accounts", id_assertion_endpoint: "/token", login_url: "/login" }, "/accounts": { accounts: [{ id: "1", name: "Me", email: "me@example.test" }] } };
+const SIGN_IN = `<script>navigator.credentials.get({ identity: { providers: [{ configURL: location.origin + "/idp.json", clientId: "vein" }] } })
+  .then(() => "yes", (e) => e.name).then((end) => (document.title = "T /sign-in ended " + end))</script>`;
 const web = createServer(async (q, r) => {
   hits.push(q.url);
   if (q.url === "/report") return r.writeHead((await reports.fetch(new Request(`http://${site}/`, { method: q.method, body: q, duplex: "half" }), hub)).status).end();
   if (q.url === "/icon.png") return r.end(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64"));
+  if (IDP[q.url]) return r.setHeader("content-type", "application/json").end(JSON.stringify(IDP[q.url]));
   r.setHeader("content-type", "text/html");
   if (q.url === "/cookie") r.setHeader("set-cookie", "who=me; Max-Age=9999");
   const link = q.url === "/link" ? `<a href="/from-link" target="_blank" style="position:fixed;inset:0">open</a>` : "";
-  r.end(`<link rel="icon" href="/icon.png"><title>T ${q.url} ${q.headers.cookie ?? ""}</title>${link}<p>${q.url}`);
+  r.end(`<link rel="icon" href="/icon.png"><title>T ${q.url} ${q.headers.cookie ?? ""}</title>${link}<p>${q.url}${q.url === "/sign-in" ? SIGN_IN : ""}`);
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
 const site = `127.0.0.1:${web.address().port}`;
@@ -123,6 +128,12 @@ try {
   await until("tab in space", () => tab("/play")?.space === state().spaces[1].id);
   await app.send("key cmd+alt+left");
   await until("space switch", () => state().space === state().spaces[0].id);
+
+  // Vein has no window for the sign-in prompt of Chromium, and Chromium crashed there. The page gets a "no" and shows its own button.
+  await app.open("loc sign-in");
+  await until("sign-in page", () => tab("/sign-in")?.title.startsWith("T /sign-in ended"));
+  assert.ok(!hits.includes("/accounts"), "Chromium still asks the sign-in service");
+  await app.send("key cmd+w");
 
   // A page that fails keeps its address.
   await app.open("127.0.0.1:1/no");
