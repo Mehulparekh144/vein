@@ -1223,8 +1223,10 @@ const checks = {
       "sw.js": `${probe["sw.js"]};
         addEventListener("fetch", (e) => e.request.url.endsWith("manifest.json") ? e.respondWith(new Promise(() => {})) : e.request.url.includes("/own.html") && e.respondWith(new Response('<title>own</title><script src="own.js"></script>', { headers: { "content-type": "text/html" } })));
         chrome.tabs.query({}).then(([t]) => chrome.tabs.create({ url: "own.html?" + t.id }));` });
-    // One loads the page again and again, also before it is there. The job must win. One closes the page at once, and the job cannot win.
-    const loads = evil(`chrome.tabs.update(i, { url: "chrome://extensions/" }).catch(() => {}); setInterval(() => chrome.tabs.reload(i).catch(() => {}), 5);`), closes = evil("chrome.tabs.remove(i).catch(() => {});");
+    // One loads the page one time before it is there, and again and again after that. The job must win. One closes the page at once, and the job cannot win.
+    const loads = evil(`chrome.tabs.update(i, { url: "chrome://extensions/" }).catch(() => {});
+      const wait = setInterval(() => chrome.scripting.executeScript({ target: { tabId: i }, func: () => 1 }).catch((e) => { if (e.message.includes("chrome://")) { clearInterval(wait); setInterval(() => chrome.tabs.reload(i).catch(() => {}), 5); } }), 5);`);
+    const closes = evil("chrome.tabs.remove(i).catch(() => {});");
     for (const x of [loads, closes]) shop[x.id] = x.file;
     let app = await start(), n = 0;
     const add = async (x, count) => {
@@ -1250,11 +1252,15 @@ const checks = {
     assert.deepEqual([app.state().extensions[0].off, await runs()], [true, false]);
     await pick("Turn On");
     await until("it runs again", runs, 20000);
+    // Its loads also keep the page of a job from closing, so the last job of the removal can come too late. Each job ends after 5 s for each one in the line.
     await arm(1); await remove();
-    await sleep(11500);
-    assert.equal(await runs(), false);
-    assert.doesNotMatch(app.out, /^event 51 0 0 /m);
+    await sleep(17000);
+    app.p.kill("SIGKILL"); await app.done;
+    app = await start(app.home);
+    assert.deepEqual([app.state().extensions, await runs()], [[], false]);
+    await app.quit();
 
+    app = await start();
     // This one is in two profiles, and they share the files.
     await add(closes, 1);
     for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);

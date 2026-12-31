@@ -39,11 +39,11 @@ static void next_job(void), close_window(void);
 /// Only the page of the job counts. An extension can open more pages from it.
 static bool of_job(cef_browser_t *b) { return g_manager && g_manager->get_identifier(g_manager) == b->get_identifier(b); }
 
-/// The answer of a job. Only the first one counts.
+/// The answer of a job. Only the first one counts. A job that still waits can end too, and then the open page is not its own.
 static void finish(Job *j, NSString *bad) {
     void (^done)(NSString *) = j.done;
     j.done = nil;
-    if (done && !g_ended) { done(bad); close_window(); }
+    if (done && !g_ended) { done(bad); if (j == g_jobs.firstObject) close_window(); }
 }
 
 static void CEF_CALLBACK on_result(cef_dev_tools_message_observer_t *s, cef_browser_t *b, int ident, int ok, const void *p, size_t n) {
@@ -137,20 +137,18 @@ void ext_start(void) {
 }
 
 static void next_job(void) {
+    while (g_jobs.count && !g_jobs[0].done) [g_jobs removeObjectAtIndex:0]; // its time is over
     if (!g_jobs.count || g_manager || g_ended) return;
     NSData *u = utf16(g_jobs[0].page);
     cef_string_t url = cstr(u);
     cef_browser_settings_t bs = {.size = sizeof bs};
     cef_request_context_t *context;
-    if (!context_of(g_jobs[0].home, &context)) { Job *j = g_jobs[0]; [g_jobs removeObjectAtIndex:0]; j.done(@"The profile is not ready"); next_job(); return; }
+    if (!context_of(g_jobs[0].home, &context)) { Job *j = g_jobs[0]; [g_jobs removeObjectAtIndex:0]; finish(j, @"The profile is not ready"); next_job(); return; }
     if (context) ADD(&context->base);
     g_opened = false;
     g_view = p_view(&g_client, &url, &bs, NULL, context, &g_page_rules);
     cef_window_t *w = p_window(&g_window_rules);
     if (w) REL(&w->base.base);
-    // The page of an extension can keep its answer back, and the next jobs wait for it.
-    Job *j = g_jobs[0];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (testing() ? 5 : 30) * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ finish(j, @"The extension did not answer"); });
 }
 
 /// Closes the window of the job.
@@ -169,6 +167,8 @@ static void manage(uint64_t home, NSString *page, NSString *js, NSString *folder
     Job *j = [Job new];
     j.home = home; j.page = page ?: @"chrome://extensions/"; j.js = js; j.folder = folder; j.done = done;
     [g_jobs = g_jobs ?: [NSMutableArray new] addObject:j];
+    // The page of an extension can keep its answer back, and an extension can keep a page from closing. The next jobs wait for that, but not without an end.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, g_jobs.count * (testing() ? 5 : 30) * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ finish(j, @"The extension did not answer"); });
     if (g_jobs.count == 1) next_job();
 }
 
