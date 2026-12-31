@@ -1500,7 +1500,8 @@ const checks = {
       await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
       const answer = await until("the answer", async () => { const a = await app.js("/store/item?2", "globalThis.answer"); return a?.startsWith("answer:") && a; }, 20000);
       const listed = () => app.state().extensions.some((e) => e.id === other.id), warned = /^event 51 0 0 “Probe” can still run\. Restart Vein, and it is gone\.$/m.test(app.out);
-      await sleep(500);
+      // Vein saves its list up to one second later.
+      await sleep(1500);
       assert.equal(listed(), answer === "answer:");
       const on = async () => { await runs(); return (await app.js(`/type?${n}`, "document.documentElement.dataset.other")) === "here"; };
       if (!warned) assert.equal(await on(), listed());
