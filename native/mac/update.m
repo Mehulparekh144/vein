@@ -141,6 +141,7 @@ void watch_updates(NSString *library) {
     g_library = library.stringByResolvingSymlinksInPath; // The disk of a link is not the disk of its folder.
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         clear();
+        [NSFileManager.defaultManager removeItemAtPath:part(@"Old") error:nil]; // Vein runs from its place, so nobody needs the one before.
         NSString *version = [NSDictionary dictionaryWithContentsOfFile:part(@"Vein/Contents/Info.plist")][@"CFBundleShortVersionString"];
         NSString *failed = [NSString stringWithContentsOfFile:part(@"tried") encoding:NSUTF8StringEncoding error:nil];
         if (version && newer(version) && whole(part(@"Vein"), version)) ready(version);
