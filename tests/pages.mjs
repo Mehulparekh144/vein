@@ -704,6 +704,8 @@ const checks = {
     await send("click 556 98"); // Allow
     assert.equal(await camera, 1);
     await open("/field");
+    // The title comes before the field is there.
+    await until("the field", () => js("/field", "document.activeElement === i"));
     await send("text hello");
     await until("the text", async () => (await js("/field", "i.value")) === "hello");
     await open("/leave");
