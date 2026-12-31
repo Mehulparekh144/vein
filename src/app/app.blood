@@ -91,7 +91,7 @@ pub extern service Web {
     /// Opens the page that answers the extensions of a profile, once. It asks with event 52, and `served` brings the answer to question `n`.
     fn helper(home: u64) = "vein_helper";
     fn served(home: u64, n: u32, json: [u8]) = "vein_served";
-    /// The extensions that can take a shortcut now: one id in each line. Event 51 with flag 6 brings "id, command" with a tab character between them.
+    /// The extensions that can take a shortcut now: one id in each line. Event 51 with flag 9 brings "id, command" with a tab character between them.
     fn on(ids: [u8]) = "vein_on";
     /// The user picked an extension without a popup, or pressed the shortcut of its command: "id, command".
     fn clicked(home: u64, id: [u8]) = "vein_clicked";

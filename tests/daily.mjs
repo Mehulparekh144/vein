@@ -28,6 +28,7 @@ const page = {
       d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 16000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); b(36, "data"); d.setUint32(40, n * 2, true);
       for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, 40 * Math.sin(i / 3), true); return URL.createObjectURL(new Blob([d], { type: "audio/wav" })); };
     did = []; play = (s = 60, muted) => { a = new Audio(wave(s)); a.muted = !!muted; return a.play().then(() => 1); }</script>`,
+  "/framed": `<iframe src="/sign-in?frame" style="position: fixed; inset: 0; width: 100%; height: 100%; border: 0"></iframe>`,
   "/sign-in": `<form><input id="user"><input id="word" type="password"></form><script>heard = 0; oninput = () => heard++</script>`,
   "/form": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
 };
@@ -51,10 +52,12 @@ const keeper = {
   "manifest.json": JSON.stringify({ manifest_version: 3, name: "Keeper", version: "1", permissions: ["tabs", "contextMenus"], optional_permissions: ["privacy"], host_permissions: ["http://*/*"], action: { default_popup: "popup.html" }, icons: { 128: "icon.png" }, background: { service_worker: "sw.js" },
     content_scripts: [{ matches: ["http://*/*"], js: ["page.js"], all_frames: true }], commands: { _execute_action: { suggested_key: { default: "Ctrl+Shift+Y" } }, fill: { suggested_key: { default: "Ctrl+Shift+L" }, description: "Fill" }, all: { suggested_key: { default: "Ctrl+A" }, description: "A key of the menu bar" } } }),
   "sw.js": `importScripts("fill.js"); chrome.commands.onCommand.addListener((name, tab) => fill(name + " " + new URL(tab.url).pathname));
-    chrome.contextMenus.onClicked.addListener((info, tab) => fill([info.menuItemId, info.checked ?? info.editable, info.selectionText ?? new URL(tab.url).pathname].join(" ")));
+    chrome.contextMenus.onClicked.addListener((info, tab) => fill([info.menuItemId, info.checked ?? info.editable, info.selectionText ?? new URL(tab.url).pathname].join(" ") + (info.frameId ? " in a frame" : "")));
+    // This one comes before the event of the install.
+    chrome.contextMenus.create({ id: "early", title: "Early", contexts: ["all"], documentUrlPatterns: ["http://127.0.0.1/type*"] }, () => chrome.runtime.lastError);
     chrome.runtime.onInstalled.addListener(async () => {
-      for (const x of [{ id: "all", title: "Passwords", contexts: ["all"] }, { id: "old", title: "Old", contexts: ["all"] }, { id: "in-old", parentId: "old", title: "In old" }, { id: "fill", parentId: "all", title: "?", contexts: ["editable"] }, { id: "link", parentId: "all", title: "For a link", contexts: ["link"] },
-        { id: "away", title: "On another site", contexts: ["all"], documentUrlPatterns: ["https://*.a.test/*"] }, { id: "keep", type: "checkbox", title: "Keep & use “%s”", contexts: ["selection"] }]) chrome.contextMenus.create(x);
+      for (const x of [{ id: "all", title: "Passwords", contexts: ["all"] }, { id: "old", title: "Old", contexts: ["all"] }, { id: "in-old", parentId: "old", title: "In old" }, { id: "fill", parentId: "all", title: "?", contexts: ["editable"], targetUrlPatterns: ["https://a.test/*"] }, { id: "here", parentId: "all", title: "Only here", contexts: ["all"], documentUrlPatterns: ["*://127.0.0.1/sign-in*"] }, { id: "link", parentId: "all", title: "For a link", contexts: ["link"] },
+        { id: "away", title: "On another site", contexts: ["all"], documentUrlPatterns: ["https://*.a.test/*"] }, { id: "keep", type: "checkbox", title: "Keep & use “%s”", contexts: ["selection"] }]) chrome.contextMenus.create(x, undefined);
       await chrome.contextMenus.update("fill", { title: "Fill ann" }); await chrome.contextMenus.remove("old");
     });`,
   "fill.js": `const fill = async (name) => { const [t] = await chrome.tabs.query({ active: true, currentWindow: true }); return chrome.tabs.sendMessage(t.id, { name, word: "test word" }); };`,
@@ -86,6 +89,8 @@ const web = createServer(async (q, r) => {
   r.end(`<!doctype html><title>T ${path}</title>${page[path] ?? `<p>${path} ${body}`}`);
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
+/// The page that links the extensions and Vein.
+const LINK = "hdfkocfkpnncbooajhgojbklmmocjice";
 /// The button of the extensions in the address row.
 const MENU = "click 223 67";
 const site = `http://127.0.0.1:${web.address().port}`;
@@ -1053,6 +1058,10 @@ const checks = {
     await app.send("choose Keeper"); await app.send(MENU); await until("the popup", shows);
     // It can ask for more permissions, and it always gets an answer.
     assert.equal(await app.js(small, `Promise.all(["privacy", "tabs"].map((x) => chrome.permissions.request({ permissions: [x] }))).then(String)`), "false,true");
+    // Bad messages do no harm to the lines, and half of an emoji neither.
+    const bad = (x) => app.js(small, `chrome.runtime.sendMessage("${LINK}", { what: "lines", op: "create", ${x} }).then((r) => !!r.error)`);
+    assert.deepEqual([await bad(`item: { title: "x", contexts: ["all"] }`), await bad(`id: {}, item: {}`), await bad(`id: "x", item: { title: { toString: 1, valueOf: 1 } }`), await bad(`id: "x", item: { contexts: ["${"x".repeat(200000)}"] }`)], [true, true, true, true]);
+    await app.js(small, `new Promise((r) => chrome.contextMenus.create({ id: "half", parentId: "all", title: "\\ud83d", contexts: ["all"] }, r))`);
     await app.js(small, "b.click(), 1"); await fills("ann|test word|2");
     await until("no popup", async () => !(await shows()));
     await sleep(700);
@@ -1064,11 +1073,21 @@ const checks = {
     await app.send("key cmd+a"); await sleep(500);
     assert.match(await form(), /^fill \/sign-in\|test word\|4$/);
     // Its lines in the right-click menu. Only the lines for this place and this site show.
-    const lines = async (choose) => { if (choose) await app.send(`choose ${choose}`); return (await app.send("rclick 300 28")).match(/^menu \| (.*)$/m)?.[1]; };
+    const lines = async (choose) => { if (choose) await app.send(`choose ${choose}`); const from = app.out.length; await app.send("rclick 300 28"); return until("the menu", () => app.out.slice(from).match(/^menu \| (.*)$/m)?.[1], 3000); };
     await app.js("/sign-in", "user.value = '', user.focus(), 1");
-    assert.match(await until("the lines", async () => { const x = await lines(); return /Passwords/.test(x) && x; }), /\| - \| Passwords \| - \| Inspect Element$/);
+    assert.match(await until("the lines", async () => { const x = await lines(); return /Passwords/.test(x) && x; }), /\| - \| Keeper: Passwords \| - \| Inspect Element$/);
     if (process.env.SHOTS) await app.send(`menushot ${process.env.SHOTS}-lines.png`);
-    await lines("Passwords/Fill ann"); await fills("fill true /sign-in|test word|6");
+    await lines("Keeper: Passwords/Fill ann"); await fills("fill true /sign-in|test word|6");
+    await app.js("/sign-in", "user.value = '', word.value = '', heard = 4, user.focus(), 1");
+    await lines("Keeper: Passwords/Only here"); await fills("here true /sign-in|test word|6");
+    // A frame has its own address and number.
+    await app.open("/framed"); await sleep(400);
+    await app.js("/framed", "frames[0].user.focus(), 1");
+    await lines("Keeper: Passwords/Only here");
+    await until("filled in the frame", async () => (await app.js("/framed", "frames[0].user.value")) === "here true /framed in a frame");
+    await app.open("/type"); await sleep(400);
+    assert.match(await lines(), /\| - \| Keeper \| - \| Inspect Element$/);
+    await app.send("key cmd+w"); await app.send("key cmd+w"); await until("the form again", async () => (await app.paths()).every((x) => x !== "/framed" && x !== "/type"));
     await app.js("/sign-in", "user.value = 'Bob', user.select(), 1");
     assert.match(await lines("Keeper/Keep & use “Bob”"), /\| - \| Keeper \| - \| Inspect Element$/); await fills("keep true Bob|test word|8");
     await app.js("/sign-in", "user.value = 'Bob', user.select(), 1");
@@ -1087,6 +1106,12 @@ const checks = {
     assert.doesNotMatch(await lines(), /Passwords|Keeper/);
     await app.send("key cmd+shift+l"); await sleep(500);
     assert.equal(await app.js("/sign-in?again", "heard"), 0);
+    // Its lines go with it.
+    const kept = () => app.js(`chrome-extension://${LINK}/page.html`, `(localStorage.lines + localStorage.waiting).includes("${good.id}")`);
+    assert.equal(await kept(), true);
+    await app.send("choose Manage/Keeper/Remove “Keeper”…"); await app.send(MENU);
+    await app.sheet(/Remove “Keeper”\?/); await app.send("button Remove");
+    await until("nothing is kept", async () => !(await kept()));
     await app.quit();
   },
 
@@ -1317,7 +1342,8 @@ const checks = {
       await app.sheet(/Add “Probe”/); await app.send("button Add Extension");
       await until("the extension", () => app.state().extensions.length === count);
     };
-    const runs = async () => { const path = `/type?${++n}`; await app.open(path); await sleep(800); return (await app.js(path, "document.documentElement.dataset.probe")) === "here"; };
+    // Not `open`: the page of the extension can come in front, and then this one draws no picture.
+    const runs = async () => { const path = `/type?${++n}`; for (const c of ["key cmd+t", `text ${site}${path}`, "key return"]) await app.send(c); await sleep(800); return (await app.js(path, "document.documentElement.dataset.probe")) === "here"; };
     const pick = async (what) => { await app.send(`choose Manage/Probe/${what}`); await app.send(MENU); };
     const arm = async (count) => {
       const own = await until("its page", async () => { const all = (await app.pages()).filter((t) => t.title === "own"); return all.length >= count && all; });

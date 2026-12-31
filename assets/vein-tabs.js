@@ -71,21 +71,23 @@
   // The lines in the right-click menu. Chromium checks and keeps them as before, and Vein gets a copy because it makes the menu.
   const menus = chrome.contextMenus;
   let copies = Promise.resolve();
-  const copy = (op, id, item) => { copies = copies.then(() => ask({ what: "lines", op, id, item })).catch(console.error); };
+  const made = [], copy = (op, id, item) => { copies = copies.then(() => ask({ what: "lines", op, id, item, made })).catch(console.error); };
   if (menus) {
     for (const op of ["create", "update", "remove", "removeAll"]) {
       const own = menus[op].bind(menus);
       const value = (...a) => {
         const done = typeof a.at(-1) === "function" ? a.pop() : null;
+        while (a.length && a.at(-1) === undefined) a.pop();
         const tell = () => (op === "create" ? copy(op, id, a[0]) : copy(op, ...a));
         if (!done && op !== "create") return own(...a).then(tell);
         const id = own(...a, () => { if (!runtime.lastError) tell(); done?.(); });
+        if (op === "create") made.push(id);
         return id;
       };
       Object.defineProperty(menus, op, { value, configurable: true, writable: true });
     }
-    // Chromium forgets the lines of the old version.
-    runtime.onInstalled.addListener(({ reason }) => { if (reason === "install" || reason === "update") copy("removeAll"); });
+    // Chromium forgets the lines of the old version. A worker can make new ones before this event.
+    runtime.onInstalled.addListener(({ reason }) => { if (reason === "install" || reason === "update") copy("keep"); });
   }
 
   // The events. The helper page sends them, and that also starts a worker that sleeps.
