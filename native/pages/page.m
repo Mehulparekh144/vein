@@ -20,6 +20,7 @@
 static NSMutableDictionary<NSNumber *, Page *> *g_pages; // by tab
 static NSMutableDictionary<NSNumber *, Page *> *g_dying; // by CEF identifier, from the moment that the tab does not need it
 static NSMutableDictionary<NSNumber *, Page *> *g_popups; // by CEF identifier. They have a window of their own, or wait for a tab.
+static NSMutableDictionary<NSNumber *, NSString *> *g_held; // by tab: its name. See `vein_hold`.
 static uint64_t g_shown, g_beside, g_creating; // g_beside = the other page of a split view
 static bool g_right;            // g_beside is on the right
 static float g_part;            // how much of the width the left page has
@@ -555,13 +556,23 @@ NSWindow *webapp_page(NSString *url, NSString *scope, NSString *bundle, uint64_t
     return w;
 }
 
+/// The first page of this tab tells that Vein stopped on it. "Try Again" and Reload open the real one.
+void vein_hold(uint64_t tab, const uint8_t *name, size_t n) {
+    POOL;
+    if (!g_held) g_held = [NSMutableDictionary new];
+    g_held[@(tab)] = utf8(name, n);
+}
+
 /// Opens the page of a tab on first use. False = its profile is not ready.
 static bool ensure(uint64_t tab, const uint8_t *url, size_t n, uint64_t home) {
     if (tab && !g_pages[@(tab)]) {
+        NSString *to = utf8(url, n), *held = g_held[@(tab)];
         g_creating = tab;
-        cef_browser_t *b = make(g_host, utf8(url, n), home);
+        cef_browser_t *b = make(g_host, held ? stopped_page(held, to) : to, home);
         g_creating = 0;
         if (!b) return false;
+        if (held) fail_keep(b->get_identifier(b), to);
+        [g_held removeObjectForKey:@(tab)];
         g_pages[@(tab)] = page_new(b);
     }
     return true;

@@ -179,6 +179,8 @@ void CEF_CALLBACK on_crash(cef_request_handler_t *s, cef_browser_t *b, cef_termi
 void fail_fill(cef_browser_t *b);
 NSString *crashed(int ident); // the address to load again, or nil
 void fail_forget(int ident);
+void fail_keep(int ident, NSString *url); // the page stands in for this address
+NSString *stopped_page(NSString *name, NSString *url); // for a tab that `vein_hold` keeps closed
 
 // local.m
 bool is_local(NSString *host);

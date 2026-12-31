@@ -18,6 +18,8 @@ pub extern service Web {
     fn beside(tab: u64, url: [u8], home: u64, right: i32, part: f32) = "vein_beside";
     /// 1 = the page that a script opened still waits for its tab.
     fn waits(page: u32) -> i32 = "vein_waits";
+    /// The next `show` of this tab does not load its page. It tells that Vein stopped on it.
+    fn hold(tab: u64, title: [u8]) = "vein_hold";
     fn adopt(tab: u64, page: u32) = "vein_adopt";
     fn go(tab: u64, url: [u8]) = "vein_go";
     /// 1 = the page closes later, with event 6, or stays when the user wants that.
@@ -170,6 +172,10 @@ pub struct App {
     pub pulls: bool = false
     /// What each line of the open menu does.
     pub menu: Vec<Choice> = []
+    /// The tabs that `guard` keeps closed until the user opens them.
+    pub held_back: Vec<u64> = []
+    /// The start, or the first page after `held_back`. 0 = the start went well.
+    pub begun: u64 = 0
     /// The state changed after the last save.
     pub dirty: bool = false
     /// What `vein_look` told: dark, less motion, less transparency.
@@ -275,7 +281,7 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
     match move m {
         .Web => s.drain(mut c)
         .Save => s.save()
-        .Rest => s.rest(REST)
+        .Rest => { s.rest(REST); s.calm(CALM) }
         .Awake => { s.b.awake = !s.b.awake; s.touch(mut c) }
         .Window { focused } => if focused { s.use_binds() } else { s.end_turn() }
         .Show { id } => { s.end_turn(); s.b.activate(id); s.sync(); s.touch(mut c) }
@@ -559,6 +565,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             if !text.is_empty() && s.b.tabs[i].url != text {
                 s.b.tabs[i].url = text.clone()
             }
+            if s.held_back.contains(ev.tab) { s.held_back.retain { t => t != ev.tab }; s.begun = std.sys.Clock.now() }
             // Flag 1 = the site did not open.
             if ev.flag & 1 == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.wall().ns.to_u64(), s.b.profile(s.b.tabs[i].space)) }
             s.touch(mut c)
@@ -638,7 +645,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             // The user can open the tab while its page closes.
             if s.b.active() == .Some(ev.tab) { s.sync() }
         }
-        54 => s.rest(ev.flag.to_u64() * 1_000_000_000)
+        54 => { s.rest(ev.flag.to_u64() * 1_000_000_000); s.calm(ev.flag.to_u64() * 1_000_000_000) }
         55 => s.say("paperplane.fill", "Report sent. Thank you.", .None, mut c)
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
