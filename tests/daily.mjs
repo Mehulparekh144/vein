@@ -1041,7 +1041,8 @@ const checks = {
       await app.send(`move ${mouse}`); await sleep(1000);
       // The first picture can show the frame before: the highlight of a row that the mouse left.
       await app.send(`shot ${file}`); await sleep(200);
-      for (let i = 0; i < 9; i++) { await app.send(`shot ${file}`); all.push(readFileSync(file)); }
+      // A busy Mac draws less often.
+      for (let i = 0; i < 9; i++) { await sleep(100); await app.send(`shot ${file}`); all.push(readFileSync(file)); }
       const n = all.slice(1).filter((x, i) => !x.equals(all[i])).length;
       assert.ok(want ? n >= 7 : n === 0, `${where}: ${n} of 8 pictures moved`);
     };

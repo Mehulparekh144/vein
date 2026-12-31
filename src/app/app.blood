@@ -27,6 +27,8 @@ pub extern service Web {
     fn rest(tab: u64) = "vein_rest";
     fn nav(tab: u64, what: u32) = "vein_nav";
     fn focus(page: i32) = "vein_focus";
+    /// Who has the keyboard: 0 = Vein, 1 = a page, 2 = the small page of an extension.
+    fn typing() -> i32 = "vein_typing";
     /// Moves the left edge of the page in `seconds`.
     fn layout(left: f32, seconds: f32) = "vein_layout";
     /// The red, yellow and green button. They belong to the sidebar.
@@ -455,9 +457,15 @@ pub fn App.delete_space(mut s: App, id: u64) needs { Web } {
         Web.end(1)
         s.block()
         s.live.find.field.set("")
-        s.live.downloads.retain { d => !d.private || d.state == DownloadState.Running || d.state == DownloadState.Paused }
-        if s.live.downloads.is_empty() { s.shelf = false }
+        s.forget_downloads()
     }
+}
+
+/// The names of the private downloads go with the private space. A download that runs keeps its name until it ends.
+priv fn App.forget_downloads(mut s: App) {
+    if s.b.spaces.any({ x => x.private }) { return }
+    s.live.downloads.retain { d => !d.private || d.state == DownloadState.Running || d.state == DownloadState.Paused }
+    if s.live.downloads.is_empty() { s.shelf = false }
 }
 
 pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
@@ -522,7 +530,10 @@ priv fn App.drain(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.
         if got == 0 { return }
         if got == 2 { buf = Vec.filled<u8>(ev.len.to_u64(), 0); continue }
         let text = std.text.from_utf8_lossy(buf.view_of()[0..ev.len.to_u64()])
+        // A page or an extension can close other tabs, and open some in the background, while the user types in the find bar. The page must not get these keys.
+        let finds = s.live.find.tab != 0 && s.bar is .None && s.set is .None && s.b.active() == .Some(s.live.find.tab) && Web.typing() == 0
         s.web(ev, text, mut c)
+        if finds && s.b.active() == .Some(s.live.find.tab) && Web.typing() == 1 { Web.focus(0) }
     }
 }
 
@@ -636,6 +647,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             let was: Option<DownloadState> = if s.live.downloads.find_index({ d => d.id == ev.tab }) is .Some(i) { .Some(s.live.downloads[i].state) } else { .None }
             s.live.download(ev, text)
             s.tell_download(ev.tab, was, mut c)
+            s.forget_downloads()
         }
         7 => s.bits = ev.flag
         8 => { let _ = s.icons.remove(text); s.want.push(text.clone()) }

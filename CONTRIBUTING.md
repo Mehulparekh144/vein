@@ -95,5 +95,5 @@ These bugs were hard to find. Do not bring them back.
 - **A test must not ask macOS for the default browser.** The driver replaces that call. A test of a release build once opened the macOS question.
 - **Rows that stay on the page.** A row in a panel with `fade_exit` also fades when it goes away. The list of the command bar has `transition: .Snap` for that.
 - **An extension could read the files of the Mac.** Chromium gives this right to each extension that it loads from a folder. `install()` in `native/extensions/ext.m` takes it away after each load.
-- **The keyboard goes to the page at each `App.sync`.** Many clicks need that. The command bar, the settings and an open extension popup keep the keyboard. See `vein_show` and `App.sync`.
+- **The keyboard goes to the page at each `App.sync`.** Many clicks need that. The command bar, the settings and an open extension popup keep the keyboard, and the find bar keeps it when a page or an extension closes another tab or opens one in the background. See `vein_show`, `App.sync` and `App.drain`.
 - **The settings must close through `open_settings(.None)`.** `s.set = .None` leaves the recording of a shortcut on.
