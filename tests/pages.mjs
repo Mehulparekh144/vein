@@ -76,7 +76,7 @@ const site = `http://127.0.0.1:${web.address().port}`;
 
 mkdirSync(join(home, ".config/vein"), { recursive: true });
 // The menu bar shows the last shortcut of an action, so ctrl+K is not in it.
-writeFileSync(join(home, ".config/vein/binds"), `? ${site}/search/{q}\nkey ctrl+k toggle-sidebar\nkey cmd+s toggle-sidebar\n`);
+writeFileSync(join(home, ".config/vein/binds"), `? ${site}/search/{q}\nkey ctrl+k toggle-sidebar\nkey alt+u toggle-sidebar\nkey cmd+s toggle-sidebar\n`);
 
 const session = (folder = home) => JSON.parse(readFileSync(join(folder, "Library/Application Support/Vein/session.json")));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -915,6 +915,11 @@ const checks = {
       await press(false, [`key ${chord}`], all[chord], chord);
       await until(`the sidebar after ${chord}`, async () => (await side()) === x);
     }
+    // Option can start a letter in a field, and Chromium tells nothing then. So Vein takes such a shortcut itself.
+    for (const x of ["8", "248"]) {
+      await press(true, ["key alt+u"], "", "alt+u");
+      await until("the sidebar after alt+u", async () => (await side()) === x);
+    }
     await press(false, ["key cmd+p"], "KeyP", "cmd+p");
     assert.equal(out.slice(mark).match(/print panel/g).length, 1);
     await press(false, ["key cmd+s repeat"], "KeyS", "cmd+s");
@@ -955,20 +960,21 @@ const checks = {
     // The page cannot stop the command bar.
     await busy();
     const from = out.length;
-    await send("key cmd+s", "key cmd+l", "key cmd+t");
+    await send("key cmd+s", "key cmd+f", "key cmd+t");
     await sleep(400);
     assert.match(out.slice(from), /^event 4 0 0 cmd\+t$/m);
     // The user types in the bar while the page answers. The late answers must not take the keyboard or the text.
     await send(`text ${site}/ne`);
     await free();
     await sleep(200);
-    assert.doesNotMatch(out.slice(from), /^event 4 0 0 cmd\+[sl]$/m);
+    assert.doesNotMatch(out.slice(from), /^event 4 0 0 cmd\+[sf]$/m);
     await send("text xt", "key return");
     const next = (await line(/^event 1 (\d+) 0 T \/next$/m))[1];
     await send("key cmd+w");
     await event(6, next, 0);
     await until("the page again", () => js("/chords", "document.hasFocus()"));
-    await sleep(300);
+    // Chromium shows a page up to 1 s late. A command that hides the window buttons before that takes the keyboard from the page.
+    await sleep(1500);
     // Two times, so that the sidebar is open again.
     for (let i = 0; i < 2; i++) { await send("key cmd+s"); await event(4, 0, 0, "cmd\\+s"); }
     // The user is in another tab at the time of the answer.
@@ -1019,12 +1025,20 @@ const checks = {
     await until("the field", () => js("/chords", "document.hasFocus()"));
     await sleep(300);
     await js("/chords", "stop = true; 0");
-    await send("key cmd+t");
-    await event(4, 0, 0, "cmd\\+t");
-    await until("the command bar", async () => !(await js("/chords", "document.hasFocus()")));
-    await send("key escape");
+    for (const chord of ["cmd+t", "cmd+l"]) {
+      await send(`key ${chord}`);
+      await event(4, 0, 0, chord.replace("+", "\\+"));
+      await until("the command bar", async () => !(await js("/chords", "document.hasFocus()")));
+      await send("key escape");
+      await until("the page again", () => js("/chords", "document.hasFocus()"));
+    }
+    await send("key cmd+1");
+    await event(4, 0, 0, "cmd\\+1");
+    await send("key cmd+9"); // This tab is the last one.
+    await event(4, 0, 0, "cmd\\+9");
     await until("the page again", () => js("/chords", "document.hasFocus()"));
     assert.equal(await js("/chords", "log.join()"), "");
+    await sleep(1500); // Chromium shows the page late, as above.
     // The same page stops a shortcut that is not for tabs.
     await send("key cmd+s");
     await until("the page stops it", async () => (await js("/chords", "log.join()")) === "KeyS");

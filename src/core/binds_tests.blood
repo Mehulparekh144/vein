@@ -48,19 +48,19 @@ test "cmd and a digit go to a tab" {
     assert mine.action(k("cmd+2")) == .Some(Action.Reload) && mine.action(k("cmd+3")) == .Some(Action.Tab { n: 3 })
 }
 
-test "only the actions for tabs and spaces come before the page" {
+test "only the actions for tabs, spaces and the address come before the page" {
     let kept = [x.0.clone() for x in actions() if x.1.is_reserved()]
-    assert std.text.join(kept, " ") == "command-bar close-tab reopen-tab new-space new-private-space next-tab previous-tab switch-tab switch-tab-back next-space previous-space"
+    assert std.text.join(kept, " ") == "command-bar edit-address close-tab reopen-tab new-space new-private-space next-tab previous-tab switch-tab switch-tab-back next-space previous-space tab-1 tab-2 tab-3 tab-4 tab-5 tab-6 tab-7 tab-8 tab-9"
     // The mark belongs to the action, also with a shortcut of the user.
     let lines = Binds.load("key cmd+t off\nkey cmd+k command-bar\nkey cmd+w print").chords().split("\n")
-    for l in ["!cmd+k", "cmd+w", "cmd+s", "!ctrl+tab"] { assert lines.contains(l) }
+    for l in ["!cmd+k", "cmd+w", "cmd+s", "!ctrl+tab", "!cmd+l", "!cmd+1", "!cmd+9"] { assert lines.contains(l) }
     for l in ["cmd+t", "!cmd+t", "!cmd+w", "!cmd+s"] { assert !lines.contains(l) }
 }
 
 test "a shortcut that opens a field has its own mark" {
     let lines = Binds.load("key cmd+g off\nkey cmd+k new-profile").chords().split("\n")
-    for l in ["?cmd+l", "?cmd+f", "?cmd+shift+g", "?cmd+alt+g", "?ctrl+shift+=", "?cmd+k", "cmd+r", "!cmd+t"] { assert lines.contains(l) }
-    assert std.text.join([x.0.clone() for x in actions() if x.1.opens_field()], " ") == "edit-address new-group new-profile split-view find find-next find-previous"
+    for l in ["?cmd+f", "?cmd+y", "?cmd+shift+g", "?cmd+alt+g", "?ctrl+shift+=", "?cmd+k", "cmd+r", "!cmd+t"] { assert lines.contains(l) }
+    assert std.text.join([x.0.clone() for x in actions() if x.1.opens_field()], " ") == "new-group new-profile split-view history find find-next find-previous"
 }
 
 test "off removes a default" {

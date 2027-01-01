@@ -95,8 +95,10 @@ static NSEvent *g_asked; // the shortcut that the page has now. All other keys w
 
 enum { NOBODY, PAGE, PAGE_FIELD, VEIN }; // who gets a shortcut first. PAGE_FIELD = the page, and then Vein opens a field.
 static int owner(NSString *chord) {
-    return !chord ? NOBODY : [g_chords containsObject:chord] ? PAGE : [g_chords containsObject:[@"?" stringByAppendingString:chord]] ? PAGE_FIELD
+    int who = !chord ? NOBODY : [g_chords containsObject:chord] ? PAGE : [g_chords containsObject:[@"?" stringByAppendingString:chord]] ? PAGE_FIELD
          : [g_chords containsObject:[@"!" stringByAppendingString:chord]] ? VEIN : NOBODY;
+    // Option can start a letter in a text field (Option+E, a dead key), and Chromium tells nothing then. The page gets only shortcuts with Command or Control.
+    return who && [chord hasPrefix:@"alt+"] ? VEIN : who;
 }
 /// A modifier key comes here too, and AppKit throws when somebody asks it for its characters.
 bool chord_asks(NSEvent *e) {
@@ -134,7 +136,6 @@ static void await_page(NSEvent *e, bool field) {
 }
 
 /// macOS has editing commands for some chords, for example ctrl+K. In a text field Chromium would do them in place of the shortcut, and tell nothing.
-// shortcut: Chromium has its own commands for Option with an arrow, Delete or Tab, so these win in a text field. Take them before the page when users want such a shortcut.
 static bool g_asking;
 static void no_commands(void) {
     Class page = NSClassFromString(@"RenderWidgetHostViewCocoa");

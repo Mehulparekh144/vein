@@ -74,10 +74,10 @@ pub enum Action {
     Tab { n: u64 }
 }
 
-/// True = Vein takes the shortcut of this action before the page. A page must not keep the user in its tab. All others go to the page first, as in Chrome.
+/// True = Vein takes the shortcut of this action before the page. A page must not keep the user in its tab, or draw its own address bar. All others go to the page first, as in Chrome.
 pub fn Action.is_reserved(a: Action) -> bool {
     match a {
-        .CommandBar | .CloseTab | .ReopenTab | .NewSpace | .NewPrivateSpace | .SwitchTab | .SwitchTabBack | .NextTab | .PreviousTab | .NextSpace | .PreviousSpace => true
+        .CommandBar | .EditAddress | .CloseTab | .ReopenTab | .NewSpace | .NewPrivateSpace | .SwitchTab | .SwitchTabBack | .NextTab | .PreviousTab | .NextSpace | .PreviousSpace | .Tab { .. } => true
         _ => false
     }
 }
@@ -85,7 +85,7 @@ pub fn Action.is_reserved(a: Action) -> bool {
 /// True = the action can open a field, and the text that the user types next belongs there.
 pub fn Action.opens_field(a: Action) -> bool {
     match a {
-        .EditAddress | .Find | .FindNext | .FindPrevious | .SplitView | .NewGroup | .NewProfile => true
+        .Find | .FindNext | .FindPrevious | .SplitView | .NewGroup | .NewProfile | .History => true
         _ => false
     }
 }
