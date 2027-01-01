@@ -571,8 +571,10 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
     if at is .Some(_) { s.live.event(ev, text) }
     match ev.kind {
         1 => if at is .Some(i) {
-            let new = !text.is_empty() && s.b.tabs[i].title != text
-            if new { s.b.tabs[i].title = text.clone() }
+            // A page can put its own address in the title, with the password.
+            let title = without_user(text)
+            let new = !title.is_empty() && s.b.tabs[i].title != title
+            if new { s.b.tabs[i].title = title.clone() }
             if s.b.is_private(s.b.tabs[i].space) { return }
             // The history can have an older title than the tab: two pages of a site can have the same one.
             let old = if s.past.find_index({ v => v.url == s.b.tabs[i].url && v.profile == s.b.profile(s.b.tabs[i].space) }) is .Some(p) && s.past[p].title != s.b.tabs[i].title { s.past[p].title = s.b.tabs[i].title.clone(); s.past_dirty = true; true } else { false }

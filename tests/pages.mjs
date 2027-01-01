@@ -46,7 +46,7 @@ const web = createServer((q, r) => {
   hits.push(q);
   if (q.url === "/nothing") return r.writeHead(204).end();
   if (q.url.startsWith("/flaky") && broken) return q.socket.destroy();
-  if (q.url === "/vault" && q.headers.authorization !== `Basic ${btoa("me:pa55 word")}`)
+  if (/^\/vault(\?|$)/.test(q.url) && q.headers.authorization !== `Basic ${btoa("me:pa55 word")}`)
     return r.writeHead(401, { "www-authenticate": 'Basic realm="Vault & Co"', "content-type": "text/html" }).end("<title>T denied</title>");
   r.setHeader("cache-control", "max-age=999");
   if (q.url === "/dot.png") return r.end(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64"));
@@ -535,6 +535,22 @@ const checks = {
     await until("the address", () => newest().url === `${site}/vault`);
     for (const f of ["session", "history"]) assert.doesNotMatch(readFileSync(join(home, `Library/Application Support/Vein/${f}.json`), "utf8"), /pa55/, `the password is in ${f}.json`);
     await send("key cmd+w");
+
+    // A background tab does not load yet, so its address is the one of the link. Chromium knows no password of this name.
+    const later = site.replace("127.0.0.1", "later.example");
+    const id = await open("/words");
+    const saved = () => readFileSync(join(home, "Library/Application Support/Vein/session.json"), "utf8");
+    await js("/words", `a.href = "${later.replace("//", "//me:pa55%20word@")}/vault?later"; 0`);
+    const had = await until("the session", () => newest().id === Number(id) && session().tabs.length);
+    await send("click 700 200 cmd");
+    await until("the background tab", () => session().tabs.length === had + 1);
+    assert.equal(newest().url, `${later}/vault?later`);
+    assert.equal(newest().title, `${later}/vault?later`);
+    assert.doesNotMatch(saved(), /pa55/, "the password is in session.json");
+    await send("key cmd+alt+down");
+    await event(1, String(newest().id), 0, "T /vault\\?later");
+    assert.doesNotMatch(saved(), /pa55/, "the password is in session.json");
+    await send("key cmd+w", "key cmd+w");
   },
 
   async "trust: a data: page"() {

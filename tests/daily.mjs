@@ -613,6 +613,16 @@ const checks = {
     assert.deepEqual([app.state().gone, JSON.parse(readFileSync(join(data, "history.json"), "utf8")).filter((v) => v.profile)], [[], []]);
   },
 
+  async "password in a title"() {
+    const app = await start(), data = join(app.home, "Library/Application Support/Vein");
+    await app.open("/type");
+    await app.js("/type", `document.title = "http://me:pa55@a.dev/x", 1`);
+    const saved = () => readFileSync(join(data, "history.json"), "utf8") + JSON.stringify(app.state());
+    await until("the title", () => saved().includes('"http://a.dev/x"'));
+    await app.quit();
+    assert.doesNotMatch(saved(), /pa55/);
+  },
+
   async "clear browsing data when the tabs cannot be saved"() {
     const app = await start(), data = join(app.home, "Library/Application Support/Vein");
     await app.open("/type");
