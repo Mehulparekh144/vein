@@ -49,7 +49,7 @@ tools/update.sh
 
 | | |
 |---|---|
-| **Tabs** | Vertical, in groups with a name and a color. Pinned tabs become icons. `ctrl` `tab` goes through the last tabs. |
+| **Tabs** | Vertical, in groups with a name and a color. Pinned tabs become icons and can go back to their pinned address. Give a tab your own name. `ctrl` `tab` goes through the last tabs. |
 | **Spaces** | A separate sidebar with its own icon and color. You pick the color on a wheel, and you set the transparency and the grain. With a profile, it has its own cookies, sign-ins and history. |
 | **Command bar** | Tabs, history, addresses, searches, actions and your own words. |
 | **Sleeping tabs** | A tab without use for 4 hours goes to sleep. A click loads it again. |
@@ -62,7 +62,9 @@ tools/update.sh
 | **Plugins** | Your own extension from a folder. It can show a [card in the sidebar](docs/PLUGINS.md). |
 | **Blocker** | It has a list of ad and tracker hosts that do not load. One click allows them for a site. |
 | **Private space** | Vein does not save its tabs and its history. |
-| **Google Chrome** | Import of bookmarks and history. Export of your tabs. |
+| **History** | `cmd` `y` shows the history of the profile. Search it, and remove pages. |
+| **Permissions** | The settings show what sites may do. One click takes a permission back. |
+| **Other browsers** | Import of bookmarks and history from Google Chrome, Arc, Brave, Edge, Vivaldi and Chromium. From Arc also spaces, folders and tabs. Export of your tabs. |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/img/split-dark.webp">
@@ -103,7 +105,9 @@ key cmd+shift+d   split-view
 | `cmd` `alt` `↓` `↑` | Next and previous tab | `cmd` `alt` `g` | New group |
 | `cmd` `alt` `→` `←` | Next and previous space | `cmd` `ctrl` `n` | New space |
 | `cmd` `shift` `t` | Open the closed tab again | `cmd` `shift` `n` | New private space |
-| `cmd` `f` | Find in the page | `cmd` `,` | Settings and all other shortcuts |
+| `cmd` `f` | Find in the page | `cmd` `y` | History |
+| `cmd` `1` to `8` | Go to that tab | `cmd` `9` | Go to the last tab |
+| `cmd` `,` | Settings and all other shortcuts | | |
 
 ## Written in Blood
 

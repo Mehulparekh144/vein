@@ -44,7 +44,7 @@ flowchart TB
 | `native/` | `app.m` starts Chromium and has the event queue. `vein.h` names all that the native files share. | CEF, macOS |
 | `native/pages/` | One page: open, close, blocker, questions, downloads, error pages, sound | |
 | `native/extensions/` | Chrome extensions | |
-| `native/mac/` | Mac parts: menu bar, glass, web apps, updates, import from Google Chrome | |
+| `native/mac/` | Mac parts: menu bar, glass, web apps, updates, import from other browsers | |
 | `assets/` | Files that go into the app: icons, block list, helper extension | |
 | `tests/`, `bench/` | Tests that drive the real app, and measurements | |
 | `tools/` | Build, disk image, update, block list, pictures for the website | |
@@ -64,6 +64,9 @@ All `.blood` files share the namespace `vein`. A folder is only a place, so no f
 | Quick words, shortcuts, the table of all commands | `src/core/binds.blood` |
 | Ranking in the command bar, address or search, history | `src/core/suggest.blood` |
 | Session and history on disk, icons | `src/core/store.blood` |
+| Import from other browsers, export of tabs | `src/core/chrome.blood`, `native/mac/chrome.m`, `arc.m` |
+| History view | `src/ui/history.blood` |
+| Permissions of sites in the settings | `src/ui/rights.blood`, `native/pages/rights.m` |
 | Window, sidebar, the line beside the tabs, drag | `src/ui/view.blood`, `sidebar.blood`, `line.blood`, `drag.blood` |
 | Command bar, find bar and load line, floating cards | `src/ui/bar.blood`, `page.blood`, `panels.blood` |
 | Settings, tab switcher, window without a page | `src/ui/settings.blood`, `switch.blood`, `start.blood` |
@@ -126,6 +129,27 @@ A **tab** is a row in `Browser`. A **page** is a browser of CEF with its process
 
 `Browser.home` tells where a page keeps its data: `0` = the first profile, `1` = nowhere (private space), other numbers = the profile with this id. A profile is a CEF request context with a folder of its own. Spaces with the same profile share cookies.
 
+## Change of the profile
+
+A tab that moves to another space, or a space that gets another profile, loads its pages again. So the change waits in `App.change`.
+
+1. `App.settle` asks the pages one by one, and pages with typed text first (`vein_typed`).
+2. `vein_leave` shows "Leave this page?" for typed text. Else the page closes, and its `beforeunload` can ask.
+3. `EV_LEAVE` brings the answer. "Stay" ends the change. When no page is left to ask, the change applies.
+
+## Native functions for the newer parts
+
+| Function | File | Job |
+|---|---|---|
+| `vein_leave`, `vein_typed` | `native/pages/page.m` | Ask a page to go, and tell if the user typed in it |
+| `leave_ask` | `native/pages/sheet.m` | The question "Leave this page?" |
+| `vein_rights`, `vein_revoke`, `vein_runs` | `native/pages/rights.m` | List and take back permissions, tell if a profile runs |
+| `running_home` | `native/pages/page.m` | The context of a profile, without a start of it |
+| `vein_when` | `native/mac/look.m` | The day or time of a visit, in the words of macOS |
+| `vein_import` | `native/mac/chrome.m` | Read the other browsers and write a file for `App.take_chrome` |
+| `arc_spaces` | `native/mac/arc.m` | Read the spaces and favorites of Arc |
+| `main_front` | `native/mac/shell.m` | Bring the main window to the front |
+
 ## Blocker
 
 `assets/block.txt` has about 100,000 hosts in byte order. The file is mapped into memory, and `listed` finds a host with a binary search. So the start reads nothing, and a request costs a few comparisons. The list comes from EasyList through `tools/blocklist.sh`.
@@ -152,7 +176,7 @@ A tab of Vein is not in a window of Chrome, so the functions of Chromium for tab
 | `…/lock` | The running copy of Vein holds it. A second copy removes no files |
 | `~/Applications/Vein Apps/` | Web apps |
 
-`App.touch` marks a change, and `App.save` writes the files one second later. A file that Vein cannot read becomes `<name>.bad`. Vein does not write over it.
+`App.touch` marks a change, and `App.save` writes the files one second later. It writes `history.json` only when `past_dirty` is set. A new title alone waits 5 seconds. A failed write tries again. `Browser.saved` and the titles drop the user name and password of a link (`without_user`). A file that Vein cannot read becomes `<name>.bad`. Vein does not write over it.
 
 ## Build
 
@@ -175,7 +199,7 @@ A tab of Vein is not in a window of Chrome, so the functions of Chromium for tab
 - **One name for each command** in the menus, the settings and the command bar.
 - **Extensions are folders.** Vein checks the signature itself and shows what the extension can do. A new version that can do more asks again.
 - **Chromium removes an extension without a hidden question only when the extension removes itself.** See `vein_extension`.
-- **Passwords and cookies of Google Chrome stay there.** Vein does not read them.
+- **Passwords and cookies of other browsers stay there.** Vein does not read them.
 - **Only a release or installed copy claims web links.** macOS remembers each copy of Vein that it has seen.
 
 Accepted limits of the security are in [HANDOFF.md](HANDOFF.md#security-accepted-limits). Research on speed, memory and disk is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
