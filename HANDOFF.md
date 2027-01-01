@@ -6,6 +6,27 @@ Last updated: 2026-12-31
 
 Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `tools/cef.pin`). All work is in the public GitHub repository `Mehulparekh144/vein` (MIT license), branch `main`, as small PRs with before and after pictures.
 
+**Changes of 2026-12-31, not released and not yet in `main`** (branch `m3/vein-4-fixes-and-6-features-tabs-import-0826479b`):
+
+- Vein asks before a profile change closes a page with typed text.
+- A new foreground tab from a web app or another app brings the main window to the front.
+- Fewer writes of `session.json` and `history.json`.
+- The session file and the titles get no password of a link.
+- `cmd+1` to `cmd+8` select a tab, `cmd+9` the last one.
+- A pinned tab can go back to its pinned address. The user can rename a tab.
+- Import from Arc, Brave, Edge, Vivaldi and Chromium. From Arc also spaces, folders, pinned tabs, open tabs and favorites.
+- Settings → Permissions: see and take back permissions of sites.
+- `cmd+y`: find and remove pages of the history.
+
+Key decisions:
+
+- A profile change asks all pages with typed text before the first page closes. So "Stay" keeps all text.
+- Vein removes a password only from disk and titles. The tab in memory keeps it, so the page can sign in.
+- A title alone saves after 5 seconds, because some pages change it all the time.
+- Arc tabs arrive as normal tabs in groups, not as pinned tabs. A group cannot hold a group, so the folder name is "A / B". Favorites go to a space named "Arc".
+- Permissions come from the preferences of Chromium, so Vein keeps no second list.
+- "Remove Found Pages" needs two clicks, because nobody can undo it.
+
 - **Sidebar:** vertical tabs, groups, pinned tabs as tiles (three in a row), spaces with name, icon and own colors (Settings → Colors: wheel, transparency, grain), drag, right-click menus.
 - **Command bar (`⌘T`):** tabs, history, addresses, searches, quick words (`gh xyz`), commands.
 - **Pages:** find, zoom, downloads, questions for camera and other rights, HTTP sign-in, error pages, full screen, picture in picture.
@@ -19,7 +40,7 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - **Games that hold the mouse:** CEF refuses each request for it (Pointer Lock), so Vein holds the mouse itself: `native/pages/pointer.m` and `assets/pointer.js`. When CEF can do it one day, its answer comes first and this code does nothing.
 - **Local development:** `native/pages/local.m` finds the servers of the user, waits for one that does not run, and accepts the certificates of this Mac.
 - **Web apps:** "Install as App…" (File menu, tab menu, command bar) writes a small app to `~/Applications/Vein Apps`. `native/mac/install.m` makes it, `native/mac/webapp.m` opens it.
-- **Google Chrome:** import of bookmarks and history, export of the tabs as a bookmarks file.
+- **Other browsers:** import of bookmarks and history from Chrome, Arc, Brave, Edge, Vivaldi and Chromium. Export of the tabs as a bookmarks file.
 - **Clear Browsing Data**, and updates: `native/mac/update.m` looks for a release each day (one minute after the start), checks the SHA-256 that GitHub gives, the signature and the version, and shows a line. A click changes the app and starts it again. The files wait in `~/Library/Application Support/Vein/Update`.
 - **Reports:** Help → Report a Problem…, and one question after a crash. `native/mac/report.m` sends to the server in `reports/`, and that makes a public issue. See `docs/REPORTS.md`.
 - **A page that stops Vein:** after two crashes in a row in the first minute with the same tab on the screen, the next start shows "Vein stopped on this page" in this tab and does not load it. `App.guard` and `App.calm` in `src/core/store.blood` count in `tries.json`.
@@ -37,6 +58,9 @@ tools/bundle.sh release     # the same, and macOS can use this copy for web link
 tools/dmg.sh                # builds the release app and build/Vein.dmg. It opens no window.
 tools/update.sh             # newest stable Chromium, build, test, install in /Applications
 tools/update.sh beta        # the same, and it takes a beta too
+blood check && blood lint && blood test   # checks without a window
+node tests/site.mjs         # website and README, no window
+cp -Rc <main checkout>/vendor .           # a new worktree needs no new download of Chromium
 ```
 
 `update.sh` also installs the code of this folder when there is no newer Chromium. The old app stays in `build/Vein.old`.
@@ -88,11 +112,18 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 - **Own colors:** the test proves a contrast of 4.5:1 with the glass off. With high transparency on a picture, text can have less.
 - **Web apps:** the window belongs to Vein in the Dock. No install button of a page (`beforeinstallprompt`), and a page cannot see that it runs as an app (`display-mode`). A moved Vein is found again by its identifier. To remove an app, move it to the Trash.
 - The tests in the repository install no real extension of the store. They have their own store with files that they sign.
-- The import from Google Chrome was tested with a folder that the test makes, not with the data of a real user.
+- **Window tests did not run on the final code of 2026-12-31.** The user does not want them for now.
+- The tests of the import use folders that they make, not the data of a real user. For Arc, they use only invented files. The format was checked against real Arc files on one Mac, see `docs/RESEARCH.md`.
+- The Arc import takes no split view, space icon or color. It has no real data for a second profile of Arc.
+- A removal in the history view changes only the history of Vein. The own history of Chromium stays.
+- The history view draws the newest 200 matches. With a full history, the rows can be old while the view is open.
+- Delete Space and `cmd+q` can still lose typed text.
+- The question before a profile change does not see text from the Edit menu, dictation or dropped text.
+- With DevTools open on a page, a profile change can wait forever.
+- Permissions: a private site without an open page is not in the list. A profile that does not run shows no list.
 - Reddit refused a new, empty test profile ("blocked by network security").
 - A sleeping tab loads its page again: the scroll position and the back history are gone. A change that you make only with the mouse (a checkbox, a list) does not keep a tab awake.
 - The blocker stops only whole hosts. Requests of service workers and WebSockets pass.
-- There is no page to take back a "yes" for camera, location and similar rights.
 - The list of tabs does not scroll while you drag near its edge.
 - `cmd+q` does not ask about changes in a form. `cmd+w` asks.
 - The tab list does not stretch at its ends, because Vein keeps the scroll position itself. See `Scroll` in `src/ui/sidebar.blood`.
@@ -113,10 +144,14 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 
 Start with the first open item in "Known issues": the signs of a sound.
 
+- **First:** run the window tests on the final code: `tools/bundle.sh`, then `tests/e2e.mjs`, `daily.mjs`, `pages.mjs`, `settings.mjs`, `shell.mjs` and `sidebar.mjs` with `node`.
+- Try the Arc import with real Arc data.
+- `README.md` and `site/` now show the new features. Publish the site only after the release that has them.
+
 0. The security audit before 1.1.4 is done, with pull requests 129 to 131 and 142: 0 critical, 0 high, 0 medium and 72 low findings. `[keep 1/3]` to `[keep 3/3]` fix the most useful low ones, and the others are open. The audit did not read these three. A second agent reviewed them. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-5/FINAL-REPORT.md`. The next audit reads what changed: give it `run-5/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files. No audit read 1.1.5 and 1.1.6 (pull requests 148 to 155). A second agent reviewed them.
 1. Less work for the processor: change 4 in `docs/PERFORMANCE.md` (a slower main loop at rest, frozen pages).
 2. Use the app for a day. Write down what is missing.
-3. Ask about changes in a form at `cmd+q`. `vein_close` asks for one tab, but it also takes the tab out of the session.
+3. Ask about changes in a form at `cmd+q` and at Delete Space. `vein_close` asks for one tab, but it also takes the tab out of the session.
 4. Decide on a CEF build with H.264 and AAC. It is the largest gap in daily use.
 5. Extensions: install the ones that you use, and write down what does not work. The badge is the next part.
 6. For other people: an Apple Developer signature and notarization. The download button opens the newest GitHub release. The website is online at `https://getvein.pages.dev/`. It is the project `getvein` of Cloudflare Pages. After a change of `site/`, run `npx wrangler pages deploy site --project-name getvein --branch main`. Cloudflare Web Analytics counts the visits (dash.cloudflare.com → Web Analytics). Vein and other browsers with a blocker are not in its numbers. For an address of your own: add it to the project at Cloudflare, change it in `site/index.html`, `site/sitemap.xml` and `README.md`, and change the host in Web Analytics. `tests/site.mjs` finds a place in `site/` that you forget.

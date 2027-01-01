@@ -1,6 +1,6 @@
 # Vein: Spec, version 2
 
-Last updated: 2026-12-29. `docs/PRODUCT.md` says for whom and why. `docs/DESIGN.md` says how it looks and moves. `docs/RESEARCH.md` has the sources and the critique.
+Last updated: 2026-12-31. `docs/PRODUCT.md` says for whom and why. `docs/DESIGN.md` says how it looks and moves. `docs/RESEARCH.md` has the sources and the critique.
 
 A finished, fast macOS browser. Blood holds the logic and the native UI. Chromium draws the pages. It needs macOS 15 and Apple silicon.
 
@@ -22,27 +22,27 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 4 | Command bar | Finds tabs, history, addresses, word binds and actions. Shows the shortcut of an action. Fast typing loses no letter. |
 | 5 | Navigation | Back and forward are gray when they cannot work. Reload changes to stop. A load line shows the real progress. |
 | 6 | Find and zoom | `cmd+f`, next, previous, count. `cmd+plus`, `cmd+minus`, `cmd+0`. |
-| 7 | Menus | macOS menu bar with all actions. Right-click menus for the page, tabs, groups and spaces. Each command has one name in all places. |
+| 7 | Menus | macOS menu bar with the main actions. Right-click menus for the page, tabs, groups and spaces. Each command has one name in all places. |
 | 8 | Drag | Move a tab in the list, into a group, or to the pins. |
 | 9 | Spaces | Name, color and icon for each space. The name is in the last row of the sidebar, with one dot for each space beside it. |
 | 10 | Downloads | Progress, stop, open, show in Finder. |
-| 11 | Permissions | Camera, microphone, location, notifications: one question for each site, the answer stays. |
+| 11 | Permissions | Camera, microphone, location, notifications and more: a site must ask. Settings → Permissions lists the permissions that stay, and one click takes one back. |
 | 12 | Sign-in and errors | A panel for HTTP sign-in. An error page with a clear reason and "Try again". |
 | 13 | Private space | No history, no files on disk, separate cookies. |
 | 14 | Sound | Moving bars on each tab that plays. One click mutes it, and a crossed-out speaker shows that. |
-| 15 | Settings | Appearance, search engine, word binds and shortcuts, blocker. All in one panel, also as text files. |
+| 15 | Settings | Appearance, search engine, word binds and shortcuts, blocker, plugins, permissions, history. Word binds and shortcuts are also a text file. |
 | 16 | System | App icon, links from other apps, default browser question, "Open in another browser", DMG. |
 | 17 | Blocker | Blocks known ad and tracker hosts. One click turns it off for a site. |
 | 18 | First start | A short welcome with the three shortcuts that matter. |
 | 19 | Full screen | A page can fill the screen. Escape, a tab switch and a closed tab all end it. |
-| 20 | No lost data | A page with changes asks before its tab closes. Quit saves the session, also while a page asks a question or shows a popup. |
-| 21 | Links | `cmd`+click and middle click open a tab in the background. A script can use the tab that it opens. A mail or call link asks before another app opens. |
+| 20 | No lost data | A page with changes asks before its tab closes. A change of the profile asks before it closes a page with typed text. Quit saves the session, also while a page asks a question or shows a popup. Delete Space and `cmd+q` do not ask. |
+| 21 | Links | `cmd`+click and middle click open a tab in the background. A script can use the tab that it opens. A mail or call link asks before another app opens. A new foreground tab from a web app or another app brings the main window to the front. |
 | 22 | Tab switcher | `ctrl+tab` goes through the tabs in the order of their last use. A panel shows them while the keys are down. |
 | 23 | Split view | Two tabs side by side, with a line that moves. From the command bar, the menu of a tab, or a drag to a half of the page. |
 | 24 | Group colors | A new group gets a color that no other group of the space has. |
 | 25 | Quick word look | The command bar takes the icon and the colors of the site when the user types a quick word. |
 | 26 | Profiles | A space can have its own cookies, sign-ins, site data and history. |
-| 27 | Google Chrome | Import of bookmarks and history. Export of the tabs as a bookmarks file. Vein changes nothing in the data of Chrome. |
+| 27 | Other browsers | Import of bookmarks and history from Google Chrome, Arc, Brave, Edge, Vivaldi and Chromium. From Arc also spaces, folders, pinned tabs, open tabs and favorites. Export of the tabs as a bookmarks file. Vein changes nothing in the data of the other browser. |
 | 28 | Extensions | Install from the Chrome Web Store after a question that says what it can do. One button in the address row with a menu for all of them, and a popup for each one. Their shortcuts work, and their lines show in the right-click menu of a page. The usual functions and events for tabs. New versions each day. |
 | 29 | Update | Vein looks for a new release each day, downloads it and checks it. Then the sidebar has a line. One click installs it and starts Vein again with the same tabs. When macOS does not allow the change, the line opens the website. A Vein that was built from source also tells when a newer Chromium is ready, and one command installs that. |
 | 30 | Clear data | One command removes history, cookies, page data, permission answers and extensions. |
@@ -55,6 +55,11 @@ A finished, fast macOS browser. Blood holds the logic and the native UI. Chromiu
 | 37 | Colors | Settings → Colors: a wheel, the transparency of the glass and grain, for each space. "Reset" gives the look of a new space. |
 | 38 | Reports | Help → Report a Problem… shows a field for the words of the user, the versions and the log of the last crash. Send gives them to the server of `REPORTS.md`, which makes a public issue. The question says that everybody can read it. The user needs no account. After a crash, the next start asks one time. A picture of the window is a choice. Nothing leaves the Mac before Send. When the server does not answer, the question comes again with the same words. |
 | 39 | A page that stops Vein | When Vein crashes two times in a row in the first minute, with the same tab on the screen, the next start does not load this tab. It shows "Vein stopped on this page". The tab keeps its name and address. "Try Again" and `⌘R` load it. When Vein then crashes again, the next start shows the page at once. |
+| 40 | Tabs by number | `cmd+1` to `cmd+8` select that tab of the space, in sidebar order. `cmd+9` selects the last tab. |
+| 41 | Pinned address | A pinned tab keeps the address that it had at the pin. Its menu has "Go to Pinned Address" when the tab shows a different page. |
+| 42 | Tab names | "Rename Tab…" in the menu of a tab. The name stays when the title changes, and after a restart. An empty name shows the page title. |
+| 43 | History | `cmd+y` opens Settings → History for the profile on the screen. Search, open a page, remove one page, or remove all found pages with two clicks. The private space has none. |
+| 44 | No passwords of links | The session file and the tab titles do not get the user name and password of a link. |
 
 ## 3. Binds file
 
@@ -76,6 +81,7 @@ key cmd+t command-bar
 1. A restored tab does not load until the user opens it.
 2. The sidebar and the command bar are native. They use no renderer process.
 3. An animation never delays typing or a tab switch.
+4. Vein writes the history file only when the history changed. A new title alone is saved after 5 seconds.
 
 Measured on 2026-12-29 with `node bench/speed.mjs`: M4, 16 GB, 100 tabs in the sidebar, 5000 history rows, local pages.
 
