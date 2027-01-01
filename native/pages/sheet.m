@@ -38,6 +38,8 @@ static NSString *who(cef_browser_t *b, NSString *origin) {
 /// A page in a hidden tab waits: its sheet would take the keys that the user types in another page. `now` = the user closes that tab.
 static void show(cef_browser_t *b, NSAlert *a, NSView *first, bool now, void (^done)(bool ok)) {
     if (!g_sheets) { g_sheets = [NSMutableDictionary new]; g_held = [NSMutableDictionary new]; }
+    // A new sheet would answer "Stay" for the user to "Leave this page?", which has `now`.
+    if (!now && is_leaving(b)) { done(false); return; }
     int page = b->get_identifier(b);
     end(page);
     NSWindow *w = window_of(b);
@@ -186,27 +188,35 @@ static int CEF_CALLBACK on_dialog(cef_jsdialog_handler_t *s, cef_browser_t *b, c
     return 1;
 }
 
+void leave_ask(cef_browser_t *b, bool reload, void (^done)(bool ok)) {
+    NSAlert *a = [NSAlert new];
+    a.messageText = reload ? @"Reload this page?" : @"Leave this page?";
+    // The page can be in a tab that is not on the screen.
+    cef_browser_host_t *h = b->get_host(b);
+    cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
+    NSString *title = e ? take(e->get_title(e)) : @"";
+    if (!title.length) title = site_of(b);
+    a.informativeText = [NSString stringWithFormat:@"Vein cannot save the changes that you made on %@.", title.length ? [NSString stringWithFormat:@"“%@”", cut(title, 80)] : @"it"];
+    REL(e); REL(h);
+    [a addButtonWithTitle:reload ? @"Reload" : @"Leave"];
+    [a addButtonWithTitle:@"Stay"];
+    show(b, a, nil, true, done);
+}
+
 static int CEF_CALLBACK on_leave(cef_jsdialog_handler_t *s, cef_browser_t *b, const cef_string_t *text, int reload, cef_jsdialog_callback_t *cb) {
     void (^done)(bool) = ^(bool ok) { cb->cont(cb, ok, NULL); REL(cb); };
+    int ident = b->get_identifier(b);
     if (is_gone(b)) done(true);
     else if (stays_awake(b)) done(false);
-    else {
-        NSAlert *a = [NSAlert new];
-        a.messageText = reload ? @"Reload this page?" : @"Leave this page?";
-        // The page can be in a tab that is not on the screen.
-        cef_browser_host_t *h = b->get_host(b);
-        cef_navigation_entry_t *e = h->get_visible_navigation_entry(h);
-        NSString *title = e ? take(e->get_title(e)) : @"";
-        a.informativeText = [NSString stringWithFormat:@"Vein cannot save the changes that you made on %@.", title.length ? [NSString stringWithFormat:@"“%@”", cut(title, 80)] : @"it"];
-        REL(e); REL(h);
-        [a addButtonWithTitle:reload ? @"Reload" : @"Leave"];
-        [a addButtonWithTitle:@"Stay"];
-        show(b, a, nil, true, done);
-    }
+    else leave_ask(b, reload, ^(bool ok) {
+        if (!ok) page_answers(ident, false);
+        done(ok);
+    });
     REL(b);
     return 1;
 }
-static void CEF_CALLBACK on_reset(cef_jsdialog_handler_t *s, cef_browser_t *b) { end(b->get_identifier(b)); REL(b); }
+// Chromium also calls this after a dialog that got no sheet. "Leave this page?" must stay then. A new page closes it in `on_start`.
+static void CEF_CALLBACK on_reset(cef_jsdialog_handler_t *s, cef_browser_t *b) { if (!is_leaving(b)) end(b->get_identifier(b)); REL(b); }
 
 static cef_jsdialog_handler_t g_dialog = {.base = BASE(cef_jsdialog_handler_t), .on_jsdialog = on_dialog, .on_before_unload_dialog = on_leave, .on_reset_dialog_state = on_reset};
 cef_jsdialog_handler_t *CEF_CALLBACK get_dialog(cef_client_t *s) { return &g_dialog; }

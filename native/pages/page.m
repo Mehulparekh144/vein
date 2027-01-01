@@ -12,7 +12,7 @@
 @property NSString *address; // of a page that has no tab yet
 @property NSString *app, *scope; // of a page in the window of a web app: the path of its bundle, and the start of all its addresses
 @property bool opens, closing;
-@property bool typed, records, rests; // the user typed in a field, the page uses the camera or the microphone, `vein_rest` closes it
+@property bool typed, records, rests, leaves; // the user typed in a field, the page uses the camera or the microphone, it closes and its tab stays, `vein_leave` waits for it
 @end
 @implementation Page
 @end
@@ -666,7 +666,7 @@ int32_t vein_close(uint64_t tab) {
     // shortcut: a page with a running download closes without a question. `vein_drop` keeps it until the download ends.
     // A page that waits for the answer to its dialog cannot answer here.
     if (!p || downloads_run(p.ident) || sheet_waits(p.ident)) return 0;
-    p.rests = false;
+    p.rests = p.leaves = false;
     cef_browser_host_t *h = host_of(tab);
     h->close_browser(h, 0);
     REL(h);
@@ -697,9 +697,42 @@ void vein_rest(uint64_t tab) {
 }
 bool stays_awake(cef_browser_t *b) {
     Page *p = page_with(b);
-    if (!p.rests) return false;
+    if (!p.rests || p.leaves) return false;
     p.rests = false;
     return p.typed = true;
+}
+
+// shortcut: the Edit menu of macOS, dictation and dropped text do not count, and a change of the profile loses such text without a question. Ask the page (`beforeunload` or its fields) when users lose such text.
+void page_typed(cef_browser_t *b) { page_with(b).typed = true; }
+bool is_leaving(cef_browser_t *b) { return page_with(b).leaves; }
+
+/// 1 = the user typed text in the page.
+int32_t vein_typed(uint64_t tab) { POOL; return g_pages[@(tab)].typed; }
+
+/// Asks the page to go, and its tab stays. 0 = no answer comes, and `vein_drop` can take the page. 1 = the answer is EV_SLEPT: the page closed, or EV_LEAVE.
+/// A page with typed text only asks the user, and stays until `vein_drop`. So the user can still keep it after a "Stay" for another page.
+int32_t vein_leave(uint64_t tab) {
+    POOL;
+    Page *p = g_pages[@(tab)];
+    // The same pages as in `vein_close` cannot answer.
+    if (!p || (!p.typed && (downloads_run(p.ident) || sheet_waits(p.ident)))) return 0;
+    if (p.leaves) return 1;
+    p.leaves = true;
+    int ident = p.ident;
+    if (p.typed) { leave_ask(p.browser, false, ^(bool ok) { page_answers(ident, ok); }); return 1; }
+    p.rests = true;
+    // shortcut: with DevTools open on the page, no answer can come, and the change waits forever. Handle DevTools here when users meet this.
+    cef_browser_host_t *h = host_of(tab);
+    h->close_browser(h, 0);
+    REL(h);
+    return 1;
+}
+void page_answers(int ident, bool leaves) {
+    uint64_t tab = tab_with(ident);
+    Page *p = g_pages[@(tab)];
+    if (!p.leaves) return; // Another command closes it, or it is gone.
+    p.leaves = p.rests = false;
+    push(EV_LEAVE, tab, leaves, nil);
 }
 
 /// Closes the windows and the hidden pages of a profile. Its tabs are gone already.

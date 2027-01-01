@@ -160,11 +160,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .Rename { of } => s.ask(.Rename { of }, s.name(of), mut c)
         .Put { tab, place } => s.b.put(tab, place)
         .NewGroup { tab } => s.ask(.Group { tab }, "", mut c)
-        .Send { tab, space } => {
-            let was = if s.b.tab_ix(tab) is .Some(i) { s.b.profile(s.b.tabs[i].space) } else { 0 }
-            s.b.send(tab, space)
-            if was != s.b.profile(space) { s.reload([tab]) } else { s.sync() }
-        }
+        .Send { tab, space } => s.change = .Some(Change { tab, space })
         .Copy { tab } => if s.b.tab_ix(tab) is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
         .Double { tab } => if s.b.tab_ix(tab) is .Some(i) {
             let (place, url, title) = (s.b.tabs[i].place, s.b.tabs[i].url.clone(), s.b.tabs[i].title.clone())
@@ -187,7 +183,7 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .Colors { space } => { s.b.space = space; s.sync(); s.open_settings(.Some(.Colors)) }
         .Icon { space, name } => if s.b.space_ix(space) is .Some(i) { s.b.spaces[i].icon = name.clone() }
         .DeleteSpace { space } => s.delete_space(space)
-        .Profile { space, profile } => s.use_profile(space, profile)
+        .Profile { space, profile } => s.change = .Some(Change { space, profile })
         .NewProfile { space } => s.ask(.Profile { space }, "", mut c)
         .Pop { ix: at } => { s.pop(at); return }
         .GetExtensions => { s.run(.Extensions, mut c); return }
@@ -196,7 +192,9 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .Power { ix: at } => Web.extension(s.b.extensions[at].profile, "${s.b.extensions[at].id}\t", if s.b.extensions[at].off { 1 } else { 0 })
         .Blocker => { s.run(.ToggleBlocker, mut c); return }
         .Uninstall { ix: at } => Web.extension(s.b.extensions[at].profile, "${s.b.extensions[at].id}\t${s.b.extensions[at].name}", 2)
-        .DeleteProfile { profile } => Web.sure(profile, "Delete the profile “${s.b.profile_name(profile)}”?\tVein removes its history, cookies and saved page data. Sites sign you out.\n\nIts spaces and tabs stay, and use the profile “Personal”.\tDelete")
+        .DeleteProfile { profile } => {
+            Web.sure(profile, "Delete the profile “${s.b.profile_name(profile)}”?\tVein removes its history, cookies and saved page data. Sites sign you out.\n\nIts spaces and tabs stay, and use the profile “Personal”. Text that you typed in its open pages and windows gets lost.\tDelete")
+        }
     }
     s.touch(mut c)
 }
