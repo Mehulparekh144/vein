@@ -7,7 +7,7 @@ pub enum Of { Tab { id: u64 }, Group { id: u64 }, Space { id: u64 }, Profile { i
 /// What a menu line does.
 pub enum Choice {
     None, NewSpace, NewPrivate, Rename { of: Of }
-    Put { tab: u64, place: Place }, NewGroup { tab: u64 }, Send { tab: u64, space: u64 }, Copy { tab: u64 }, Double { tab: u64 }, Mute { tab: u64 }, Install { tab: u64 }, Close { tabs: Vec<u64> }, Split { tab: u64 }
+    Put { tab: u64, place: Place }, PinHome { tab: u64 }, NewGroup { tab: u64 }, Send { tab: u64, space: u64 }, Copy { tab: u64 }, Double { tab: u64 }, Mute { tab: u64 }, Install { tab: u64 }, Close { tabs: Vec<u64> }, Split { tab: u64 }
     Fill { group: u64 }, Ungroup { group: u64 }
     Tint { group: u64, hue: Option<u64> }, Hue { space: u64, hue: u64 }, Colors { space: u64 }, Icon { space: u64, name: str }, DeleteSpace { space: u64 }
     Profile { space: u64, profile: u64 }, NewProfile { space: u64 }, DeleteProfile { profile: u64 }
@@ -41,6 +41,8 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
             let .Some(i) = s.b.tab_ix(id) else { return move out }
             let place = s.b.tabs[i].place
             if place == Place.Pinned { out.push(("Unpin Tab\tpin.slash", .Put { tab: id, place: .Loose })) } else { out.push(("Pin Tab\tpin", .Put { tab: id, place: .Pinned })) }
+            let pin = s.b.tabs[i].pin_url.clone()
+            if place == Place.Pinned && !pin.is_empty() && pin != s.b.tabs[i].url { out.push(("Go to Pinned Address\tarrow.uturn.backward", .PinHome { tab: id })) }
             out.push(("Move to Group\tfolder", .None))
             for g in s.b.groups { if g.space == s.b.space {
                 let to = Place.Group { id: g.id }
@@ -159,6 +161,15 @@ pub fn App.choose(mut s: App, ix: u64, mut c: ui.Cmds<Msg>) needs { Web } {
         .NewPrivate => { s.run(.NewPrivateSpace, mut c); return }
         .Rename { of } => s.ask(.Rename { of }, s.name(of), mut c)
         .Put { tab, place } => s.b.put(tab, place)
+        // A tab without a page loads its address when it shows.
+        .PinHome { tab } => if s.b.tab_ix(tab) is .Some(i) {
+            let url = s.b.tabs[i].pin_url.clone()
+            let live = s.live.page_ix(tab) is .Some(_)
+            if !live { s.b.tabs[i].url = url.clone() }
+            s.b.activate(tab)
+            s.sync()
+            if live { Web.go(tab, url) }
+        }
         .NewGroup { tab } => s.ask(.Group { tab }, "", mut c)
         .Send { tab, space } => s.change = .Some(Change { tab, space })
         .Copy { tab } => if s.b.tab_ix(tab) is .Some(i) { Web.copy(s.b.tabs[i].url); s.say("link", "Address copied", .None, mut c) }
