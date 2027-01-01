@@ -603,6 +603,21 @@ const checks = {
     assert.deepEqual([app.state().gone, JSON.parse(readFileSync(join(data, "history.json"), "utf8")).filter((v) => v.profile)], [[], []]);
   },
 
+  async "clear browsing data when the tabs cannot be saved"() {
+    const app = await start(), data = join(app.home, "Library/Application Support/Vein");
+    await app.open("/type");
+    await until("history", () => readFileSync(join(data, "history.json"), "utf8").includes("/type"));
+    // A folder in the place of the file: the write fails.
+    await sleep(1500);
+    rmSync(join(data, "session.json"));
+    mkdirSync(join(data, "session.json/full"), { recursive: true });
+    await app.send("menu Vein/Clear Browsing Data…"); await app.sheet(/Clear all browsing data\?/);
+    await app.send("button Clear and Quit");
+    app.p.stdin.end();
+    assert.equal(await Promise.race([app.done, sleep(8000)]), 0);
+    assert.ok(!existsSync(join(data, "history.json")), "the history stays");
+  },
+
   async "cache of a profile"() {
     const app = await start();
     for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);

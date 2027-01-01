@@ -180,6 +180,10 @@ pub struct App {
     pub begun: u64 = 0
     /// The state changed after the last save.
     pub dirty: bool = false
+    /// `past` changed after the last save.
+    pub past_dirty: bool = false
+    /// A new title waits for its save. A timer is on the way.
+    pub late: bool = false
     /// What `vein_look` told: dark, less motion, less transparency.
     pub bits: u32 = 0
     /// Site icons by host.
@@ -201,7 +205,7 @@ pub struct App {
 }
 
 pub enum Msg {
-    Web, Save, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Mute { id: u64 }, Fold { id: u64 }, Space { id: u64 }
+    Web, Save, Late, Window { focused: bool }, Show { id: u64 }, Close { id: u64 }, Mute { id: u64 }, Fold { id: u64 }, Space { id: u64 }
     Drag { row: Row, ev: ui.DragEvent }, Menu { of: Of }, Do { action: Action }, Typed { change: ui.FieldChange }, Move { down: bool }, Pick { ix: u64 }, Enter, Dismiss
     Peek { on: bool }, Bar, Swipe { dx: f32, at: u64 }, Scroll { dy: f32 }, Quiet { n: u64 }, Shelf { open: bool }
     Set { pane: Option<Pane> }, Look { mode: u32 }, Engine { url: str }, Edit { msg: EditMsg }
@@ -260,11 +264,13 @@ pub fn App.edit_binds(mut s: App, change: str -> str) needs { Web, std.sys.Fs } 
 }
 
 pub fn App.save(mut s: App) needs { std.sys.Fs } {
-    if !s.dirty { return }
-    s.dirty = false
+    if !s.dirty && !s.late { return }
+    // A failed write keeps the flags, so the next save tries again.
+    s.dirty = true
     try {
         save(s.paths.session, s.b.saved())?
-        save(s.paths.history, s.past)?
+        if s.past_dirty { save(s.paths.history, s.past)?; s.past_dirty = false }
+        s.dirty = false
         s.problem = ""
     } catch { std.sys.IoError { kind, .. } => s.problem = "Tabs are not saved: ${kind.message()}" }
 }
@@ -284,7 +290,10 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
 priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
     match move m {
         .Web => s.drain(mut c)
-        .Save => s.save()
+        // `touch` plans no new save while `dirty` is true, so a failed write plans its own.
+        .Save => { s.save(); if s.dirty { c.after(std.time.seconds(5), .Save) } }
+        // `touch` adds 1 second, so a title is on the disk after 5.
+        .Late => { s.late = false; s.touch(mut c) }
         .Rest => { s.rest(REST); s.calm(CALM) }
         .Awake => { s.b.awake = !s.b.awake; s.touch(mut c) }
         .Window { focused } => if focused { s.use_binds() } else { s.end_turn() }
@@ -562,9 +571,13 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
     if at is .Some(_) { s.live.event(ev, text) }
     match ev.kind {
         1 => if at is .Some(i) {
-            if !text.is_empty() { s.b.tabs[i].title = text.clone() }
-            if !s.b.is_private(s.b.tabs[i].space) && s.past.find_index({ v => v.url == s.b.tabs[i].url && v.profile == s.b.profile(s.b.tabs[i].space) }) is .Some(p) { s.past[p].title = s.b.tabs[i].title.clone() }
-            s.touch(mut c)
+            let new = !text.is_empty() && s.b.tabs[i].title != text
+            if new { s.b.tabs[i].title = text.clone() }
+            if s.b.is_private(s.b.tabs[i].space) { return }
+            // The history can have an older title than the tab: two pages of a site can have the same one.
+            let old = if s.past.find_index({ v => v.url == s.b.tabs[i].url && v.profile == s.b.profile(s.b.tabs[i].space) }) is .Some(p) && s.past[p].title != s.b.tabs[i].title { s.past[p].title = s.b.tabs[i].title.clone(); s.past_dirty = true; true } else { false }
+            // A page can change its title all the time. Such a change waits longer, and the next one does not push the save away.
+            if (new || old) && !s.late { s.late = true; c.after(std.time.seconds(4), .Late) }
         }
         2 => if at is .Some(i) {
             if !text.is_empty() && s.b.tabs[i].url != text {
@@ -572,7 +585,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             }
             if s.held_back.contains(ev.tab) { s.held_back.retain { t => t != ev.tab }; s.begun = std.sys.Clock.now() }
             // Flag 1 = the site did not open.
-            if ev.flag & 1 == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.wall().ns.to_u64(), s.b.profile(s.b.tabs[i].space)) }
+            if ev.flag & 1 == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.wall().ns.to_u64(), s.b.profile(s.b.tabs[i].space)); s.past_dirty = true }
             s.touch(mut c)
         }
         // From flag 4 on, the page is there already. Its script can also close it at once.
@@ -608,6 +621,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             let spaces = [x.id for x in s.b.spaces if x.profile == ev.tab]
             s.b.remove_profile(ev.tab)
             s.past.retain { v => v.profile != ev.tab }
+            s.past_dirty = true
             s.reload([t.id for t in s.b.tabs if spaces.contains(t.space)])
             Web.end(ev.tab)
             s.touch(mut c)

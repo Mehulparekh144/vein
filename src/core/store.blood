@@ -122,10 +122,13 @@ pub fn App.sweep(mut s: App, data: str) needs { std.sys.Fs, std.sys.Stdio } {
 /// Removes what pages left on this Mac, and the extensions: Chromium keeps them together. Tabs, spaces, Quick Words and settings stay.
 pub fn App.wipe(mut s: App, data: str, cache: str) needs { std.sys.Fs, std.sys.Stdio } {
     s.past = []
+    s.past_dirty = true
     s.b.closed = []
     s.b.extensions = []
     s.dirty = true
     s.save()
+    // A failed write of the session also stops the write of the history.
+    if s.past_dirty { let _ = remove(s.paths.history) }
     // `Chromium` can be a link to another disk. Only the link would go then, and the folder there can hold more than the files of Vein. So the profiles go first.
     for f in files("$data/Chromium") { if f == "Default" || f.starts_with("Vein-") && (std.num.parse_u64(f[5..f.len()]) ?? 0) > 1 { let _ = remove("$data/Chromium/$f") } }
     for p in ["$data/Chromium", "$data/Icons", "$data/Extensions", s.import_file(), "${s.paths.history}.bad", cache.clone()] { let _ = remove(p) }

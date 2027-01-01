@@ -73,6 +73,7 @@ pub fn App.take_chrome(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs 
         tabs += n
         pages += take_visits(mut s.past, profile, p.visits)
     }
+    if pages > 0 { s.past_dirty = true }
     s.b.space = first
     s.open_settings(.None)
     s.sync()
