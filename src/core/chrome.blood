@@ -1,11 +1,11 @@
-/// Bookmarks and history from Google Chrome, and a file with the tabs that Chrome can read.
+/// Bookmarks and history from Chrome and browsers with the same files, and a file with the tabs that Chrome can read.
 namespace vein
 
 /// `folder` = "" for a link that is directly in the bookmarks bar.
 @derive(std.Json)
 pub struct Link { pub folder: str, pub title: str, pub url: str }
 
-/// What `native/mac/chrome.m` read from one profile of Chrome. `first` = the profile that Chrome made itself.
+/// What `native/mac/chrome.m` read from one profile of a browser. `first` = the first profile of that browser: it goes to Personal.
 @derive(std.Json)
 pub struct Chrome { pub name: str, pub first: bool, pub links: Vec<Link>, pub visits: Vec<Visit> }
 
@@ -78,7 +78,7 @@ pub fn App.take_chrome(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs 
     s.open_settings(.None)
     s.sync()
     s.touch(mut c)
-    s.say("square.and.arrow.down", if tabs + pages == 0 { "Nothing new in Google Chrome" } else { "Google Chrome: $tabs new tabs, $pages pages of history" }, .None, mut c)
+    s.say("square.and.arrow.down", if tabs + pages == 0 { "Nothing new to import" } else { "Imported: $tabs new tabs, $pages pages of history" }, .None, mut c)
 }
 
 /// The file that all browsers read and write for bookmarks. A space is a folder, and a group is a folder in it. Private tabs stay out.

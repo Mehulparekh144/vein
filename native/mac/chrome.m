@@ -1,26 +1,33 @@
-// Takes bookmarks and history from Google Chrome, and writes the tabs of Vein to a file that Chrome can read.
-// Vein reads copies and changes nothing of Chrome. It does not touch the passwords and the cookies: macOS keeps the key for them.
+// Takes bookmarks and history from Chrome and browsers with the same files, and writes the tabs of Vein to a file that Chrome can read.
+// Vein reads copies and changes nothing of another browser. It does not touch the passwords and the cookies: macOS keeps the key for them.
 #import "vein.h"
 #include <sqlite3.h>
 
-static NSString *chrome_dir(void) { return [g_library stringByAppendingPathComponent:@"../Google/Chrome"].stringByStandardizingPath; }
+/// The browsers that keep their files as Chrome does: name and folder in Application Support.
+static NSString *const browsers[][2] = {
+    {@"Chrome", @"Google/Chrome"}, {@"Arc", @"Arc/User Data"}, {@"Brave", @"BraveSoftware/Brave-Browser"},
+    {@"Microsoft Edge", @"Microsoft Edge"}, {@"Vivaldi", @"Vivaldi"}, {@"Chromium", @"Chromium"},
+};
 
 static id json_at(NSString *path) {
     NSData *d = [NSData dataWithContentsOfFile:path];
     return d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
 }
 
-/// The profiles of Chrome: folder and name. The files of another app can have any content.
+/// The profiles of all browsers: folder, name and browser. The files of another app can have any content.
 static NSArray<NSArray<NSString *> *> *profiles(void) {
-    NSDictionary *state = json_at([chrome_dir() stringByAppendingPathComponent:@"Local State"]);
-    NSDictionary *part = [state isKindOfClass:NSDictionary.class] ? state[@"profile"] : nil, *list = [part isKindOfClass:NSDictionary.class] ? part[@"info_cache"] : nil;
     NSMutableArray *all = [NSMutableArray new];
-    if (![list isKindOfClass:NSDictionary.class]) return all;
-    for (NSString *dir in [list.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
-        NSDictionary *p = list[dir];
-        NSString *name = [p isKindOfClass:NSDictionary.class] ? p[@"name"] : nil;
-        if ([dir containsString:@"/"] || [dir hasPrefix:@"."]) continue;
-        [all addObject:@[dir, [name isKindOfClass:NSString.class] && name.length ? name : dir]];
+    for (size_t i = 0; i < sizeof browsers / sizeof *browsers; i++) {
+        NSString *root = [[g_library stringByAppendingPathComponent:@".."] stringByAppendingPathComponent:browsers[i][1]].stringByStandardizingPath;
+        NSDictionary *state = json_at([root stringByAppendingPathComponent:@"Local State"]);
+        NSDictionary *part = [state isKindOfClass:NSDictionary.class] ? state[@"profile"] : nil, *list = [part isKindOfClass:NSDictionary.class] ? part[@"info_cache"] : nil;
+        if (![list isKindOfClass:NSDictionary.class]) continue;
+        for (NSString *dir in [list.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
+            NSDictionary *p = list[dir];
+            NSString *name = [p isKindOfClass:NSDictionary.class] ? p[@"name"] : nil;
+            if ([dir containsString:@"/"] || [dir hasPrefix:@"."]) continue;
+            [all addObject:@[[root stringByAppendingPathComponent:dir], [name isKindOfClass:NSString.class] && name.length ? name : dir, browsers[i][0]]];
+        }
     }
     return all;
 }
@@ -53,7 +60,7 @@ static NSArray *links(NSString *dir) {
     return out;
 }
 
-/// The newest 5000 pages. Chrome locks its file, so this reads a copy. The journal goes with it: Chrome can be in the middle of a change.
+/// The newest 5000 pages. The browser locks its file, so this reads a copy. The journal goes with it: the browser can be in the middle of a change.
 static NSArray *visits(NSString *dir) {
     NSMutableArray *out = [NSMutableArray new];
     NSFileManager *fm = NSFileManager.defaultManager;
@@ -84,18 +91,19 @@ static NSButton *box(NSString *title) {
     return b;
 }
 
-/// Asks what to take, then writes it to `file` and sends EV_CHROME. 1 = Chrome has no profile on this Mac.
+/// Asks what to take, then writes it to `file` and sends EV_CHROME. 1 = no other browser has a profile on this Mac.
 int32_t vein_import(const uint8_t *file, size_t n) {
     POOL;
     NSString *to = utf8(file, n);
     NSArray<NSArray<NSString *> *> *all = profiles();
     if (!all.count) return 1;
     NSAlert *a = [NSAlert new];
-    a.messageText = @"Import from Google Chrome";
-    a.informativeText = @"Bookmarks become tabs in a new space, and folders become groups. Vein reads copies, so nothing changes in Chrome. Passwords and cookies stay in Chrome.";
+    a.messageText = @"Import from Another Browser";
+    a.informativeText = @"Bookmarks become tabs in a new space, and folders become groups. Vein reads copies and changes nothing in the other browser. Passwords and cookies stay there.";
     NSButton *marks = box(@"Bookmarks"), *past = box(@"History");
     NSMutableArray<NSButton *> *who = [NSMutableArray new];
-    for (NSArray *p in all) [who addObject:box(all.count == 1 ? p[1] : [NSString stringWithFormat:@"Profile “%@”", p[1]])];
+    bool several = ![all.firstObject[2] isEqualToString:all.lastObject[2]];
+    for (NSArray *p in all) [who addObject:box(several ? [NSString stringWithFormat:@"%@: %@", p[2], p[1]] : all.count == 1 ? p[1] : [NSString stringWithFormat:@"Profile “%@”", p[1]])];
     NSStackView *rows = [NSStackView stackViewWithViews:all.count == 1 ? @[marks, past] : [who arrayByAddingObjectsFromArray:@[marks, past]]];
     rows.orientation = NSUserInterfaceLayoutOrientationVertical;
     rows.alignment = NSLayoutAttributeLeading;
@@ -109,8 +117,11 @@ int32_t vein_import(const uint8_t *file, size_t n) {
         NSMutableArray *out = [NSMutableArray new];
         for (NSUInteger i = 0; i < all.count; i++) {
             if (!who[i].state) continue;
-            NSString *dir = [chrome_dir() stringByAppendingPathComponent:all[i][0]];
-            [out addObject:@{@"name": all[i][1], @"first": i ? @NO : @YES, @"links": marks.state ? links(dir) : @[], @"visits": past.state ? visits(dir) : @[]}];
+            NSString *dir = all[i][0], *profile = all[i][1], *browser = all[i][2];
+            bool first = !i || ![all[i - 1][2] isEqualToString:browser];
+            // Chrome keeps the names of its profiles. Another browser says where they come from.
+            NSString *name = [browser isEqualToString:@"Chrome"] ? profile : first ? browser : [NSString stringWithFormat:@"%@ %@", browser, profile];
+            [out addObject:@{@"name": name, @"first": @(first), @"links": marks.state ? links(dir) : @[], @"visits": past.state ? visits(dir) : @[]}];
         }
         [[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] writeToFile:to options:NSDataWritingAtomic error:nil];
         push(EV_CHROME, 0, 0, nil);
