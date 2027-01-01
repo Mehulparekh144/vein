@@ -96,6 +96,7 @@ These bugs were hard to find. Do not bring them back.
 - **A test copy does not show what macOS does with a title bar.** Its clicks go directly to the view. Up to macOS 15, macOS makes the window larger after a double-click on its top. From macOS 26 on it does not, and `vein_bar` does it. Only a real mouse click in a visible window shows the difference.
 - **Closed pages stayed alive.** Blood calls native functions without an autorelease pool. Each `vein_*` function that uses Objective-C objects needs `POOL;`.
 - **A picture that never shows.** The Blood UI shows an uploaded picture in the next frame, and it draws no frame without an event. Call `r.invalidate` after an upload.
+- **Site icons went away after some hours.** A window of the Blood UI holds 256 pictures, and after that `upload_image` gives none. Call `release_image` or `replace_image` for each old picture. See `App.drop_icon`.
 - **A row takes the wheel.** In the Blood UI only the element below the mouse gets the wheel. Each `on_input` in the sidebar must end with `wheel(e)`.
 - **A test must not ask macOS for the default browser.** The driver replaces that call. A test of a release build once opened the macOS question.
 - **Rows that stay on the page.** A row in a panel with `fade_exit` also fades when it goes away. The list of the command bar has `transition: .Snap` for that.
