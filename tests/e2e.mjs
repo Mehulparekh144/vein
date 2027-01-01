@@ -1,7 +1,7 @@
 // Integration test: drives the real Vein.app against a local web server, in the background. Run: node tests/e2e.mjs
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -23,6 +23,7 @@ const web = createServer(async (q, r) => {
   r.setHeader("content-type", "text/html");
   if (q.url === "/cookie") r.setHeader("set-cookie", "who=me; Max-Age=9999");
   const link = q.url === "/link" ? `<a href="/from-link" target="_blank" style="position:fixed;inset:0">open</a>` : "";
+  if (q.url === "/ticker") return r.end(`<title>tick 0</title><script>let n = 0; setInterval(() => (document.title = "tick " + ++n), 100)</script>`);
   r.end(`<link rel="icon" href="/icon.png"><title>T ${q.url} ${q.headers.cookie ?? ""}</title>${link}<p>${q.url}${q.url === "/sign-in" ? SIGN_IN : ""}`);
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
@@ -168,8 +169,45 @@ try {
   await until("error page", () => tab(":1/no")?.title === "Page did not open");
   await app.send("key cmd+w");
   await until("error closed", () => !tab(":1/no"));
+  // A page that changes its title all the time. In a private tab nothing goes to the disk.
+  const file = (name) => join(home, "Library/Application Support/Vein", name);
+  const written = (name) => statSync(file(name), { bigint: true }).mtimeNs;
+  const both = () => [written("session.json"), written("history.json")];
+  await app.send("key cmd+shift+n");
+  await app.open("loc ticker");
+  await until("private ticker", () => hits.includes("/ticker"));
+  // A title of an earlier page can still wait for its save.
+  await sleep(6500);
+  let old = both();
+  await sleep(6000);
+  assert.deepEqual(both(), old, "a title of a private tab caused a save");
+  await app.send("key cmd+w", "key cmd+alt+left");
+
+  // In a normal space the title is saved now and then, and the history only when it changed.
+  await app.open("loc ticker");
+  await until("ticker", () => tab("/ticker")?.title.startsWith("tick "));
+  const saves = new Set();
+  for (const end = Date.now() + 13000; Date.now() < end; await sleep(50)) saves.add(written("session.json"));
+  // The first value is from before. Then at most one save in each 5 seconds.
+  assert.ok(saves.size >= 2 && saves.size <= 4, `${saves.size - 1} saves in 13 seconds`);
+  await app.send("key cmd+w");
+  await sleep(6000);
+  old = both();
+  await app.send("key ctrl+tab");
+  await until("a save for the tab switch", () => written("session.json") !== old[0]);
+  assert.equal(written("history.json"), old[1], "the tab switch wrote the history");
+
+  // A quit saves a title that still waits.
+  await app.open("loc titled");
+  await until("titled page", () => tab("/titled")?.title.startsWith("T /titled"));
+  await sleep(6000);
+  await app.js("/titled", "document.title = 'last title'");
+  await sleep(300);
+  assert.notEqual(tab("/titled").title, "last title", "the title did not wait");
   const saved = state();
   await app.quit();
+  assert.equal(tab("/titled").title, "last title");
+  assert.ok(JSON.parse(readFileSync(file("history.json"), "utf8")).some((v) => v.url.endsWith("/titled") && v.title === "last title"));
 
   // Restart: same tabs, and only the tab on the screen loads. Cookies are still there.
   hits.length = 0;
