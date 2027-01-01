@@ -192,6 +192,8 @@ pub struct App {
     pub icons: Map<str, Icon>
     /// Hosts with an icon file to load.
     pub want: Vec<str> = []
+    /// Pictures of old icons. The window must release them, because it holds only 256 pictures.
+    pub stale: Vec<ui.ImageId> = []
     /// The line about an update in the sidebar.
     pub newer: str = ""
     /// The first save error, for the sidebar.
@@ -631,7 +633,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
                 if ev.flag == 3 && !s.b.extensions.any({ e => e.profile == ev.tab && text.starts_with("${e.id}\t") }) { return }
                 let i = s.b.add_extension(ev.tab, text) ?? return
                 let id = s.b.extensions[i].id.clone()
-                let _ = s.icons.remove(id)
+                s.drop_icon(id)
                 Web.helper(ev.tab)
                 s.want.push(id)
                 s.sync()
@@ -660,7 +662,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             s.forget_downloads()
         }
         7 => s.bits = ev.flag
-        8 => { let _ = s.icons.remove(text); s.want.push(text.clone()) }
+        8 => { s.drop_icon(text); s.want.push(text.clone()) }
         // The user agreed that the page closes, or the page closed itself with `window.close()`.
         6 => if at is .Some(_) { s.gone(ev.tab, mut c) }
         41 => if ev.flag != 0xFFFF_FFFF { s.choose(ev.flag.to_u64(), mut c) }

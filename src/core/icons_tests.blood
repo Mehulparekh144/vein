@@ -1,0 +1,72 @@
+namespace vein
+
+// These tests use the real image store of macOS in a window without a screen, and real files. Only the event of Chromium is false.
+
+/// Chromium saved a new icon for a site.
+priv fn bring(mut s: App, mut w: ui.Window, dir: str, host: str, rgb: [u8; 3]) needs { Web, std.sys.Fs, std.sys.Clock, ui.WindowHost } fails { std.sys.IoError } {
+    let px = Vec.filled<u8>(64 * 64 * 4, 255)
+    for i in 0..64 * 64 { for k in 0..3 { px[i * 4 + k] = rgb[k] } }
+    std.sys.Fs.write("$dir/Icons/$host", px)?
+    let c = ui.Cmds.new<Msg>()
+    s.web(WebEvent { kind: 8 }, host, mut c)
+    load_icons(mut s, mut w, dir)
+}
+
+priv fn has_icon(s: App, host: str) -> bool { if s.icons.lookup(host) is .Some(i) { !i.id.is_none() } else { false } }
+
+@target(os: "macos")
+test "an icon that changes many times stays on the screen" {
+    provide { std.sys.Host, Web, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("vein")?
+        defer std.r#test.TempDir.close(move dir)?
+        std.sys.Fs.make_dir_all("${dir.path()}/Icons")?
+        let w = ui.Window.open(64.0, 64.0, "icons", .Dark, .Headless { scale: .Scale1x })
+        defer w.close()
+        assert w.is_open()
+        let scene = ui.Scene.open<Msg>(32, 64.0, 64.0)
+        scene.prefer(.Instant)
+        let s = app()
+        let _ = s.b.open("https://a.test/", "A")
+        let px = Vec.filled<u8>(64 * 64 * 4, 0)
+        for n in 0..300 {
+            let red = n % 2 == 0
+            bring(mut s, mut w, dir.path(), "a.test", if red { [220, 30, 30] } else { [30, 30, 220] })?
+            assert has_icon(s, "a.test")
+            // The new picture shows, also when it has the place of the old one.
+            scene.invalidate()
+            let kind = scene.step_host_with(s, mut w) { s, mut v => site_icon(s, s.look(), mut v, "https://a.test/", false, 64.0, 1.0) }
+            assert !(kind is .Idle)
+            let _ = w.flush_offscreen(b"", kind, false)
+            assert w.read_pixels(mut px) == px.len()
+            let mid: u64 = (32 * 64 + 32) * 4
+            // The order is blue, green, red.
+            let (on, off) = if red { (px[mid + 2], px[mid]) } else { (px[mid], px[mid + 2]) }
+            assert on > 150 && off < 100
+        }
+    }
+}
+
+@target(os: "macos")
+test "icons of many sites leave room for the next one" {
+    provide { std.sys.Host, Web, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("vein")?
+        defer std.r#test.TempDir.close(move dir)?
+        std.sys.Fs.make_dir_all("${dir.path()}/Icons")?
+        let w = ui.Window.open(64.0, 64.0, "icons", .Dark, .Headless { scale: .Scale1x })
+        defer w.close()
+        let s = app()
+        let _ = s.b.open("https://tab.test/", "Tab")
+        bring(mut s, mut w, dir.path(), "tab.test", [220, 30, 30])?
+        for n in 0..300 {
+            bring(mut s, mut w, dir.path(), "s$n.test", [30, 30, 220])?
+            assert has_icon(s, "s$n.test") && has_icon(s, "tab.test")
+        }
+        // The window needs room for its other pictures too.
+        assert !w.upload_image(Vec.filled<u8>(4, 255), 1, 1).is_none()
+        // The file is still there, so an old icon can come back.
+        assert !s.icons.contains("s0.test")
+        s.want.push("s0.test")
+        load_icons(mut s, mut w, dir.path())
+        assert has_icon(s, "s0.test")
+    }
+}

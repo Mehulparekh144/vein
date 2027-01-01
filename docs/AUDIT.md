@@ -15,7 +15,6 @@ How sure: **test** = a test in a test copy showed it. **read** = seen in the cod
 | 16 | Should | "Ads are blocked" is false when the blocker is off for all sites | `src/app/live.blood:122-129, 175-179` | Make the text after `set_block`, from `s.b.blocks(host)` | read |
 | 17 | Should | The bar reads some addresses wrong; a search address without `{q}` opens an empty page | `src/core/suggest.blood:111-132`, `src/core/binds.blood:159, 200` | See the report: four lines and one check | read |
 | 18 | Should | No test for the camera question after a new page, and for a download that fails | `native/pages/ask.m:44`, `native/pages/download.m:67` | Two checks in `tests/pages.mjs` | read |
-| 19 | Nice | Old site icon pictures are never freed | `src/app/app.blood:556`, `src/core/store.blood:107` | Keep the old id and call `replace_image` | read |
 | 20 | Nice | Code that nobody needs, and copied test helpers | `native/drive.m`, `src/app/live.blood`, `tests/` | Delete it; one `tests/app.mjs` | read |
 
 ## Smaller findings

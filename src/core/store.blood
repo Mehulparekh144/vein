@@ -140,6 +140,18 @@ priv fn read_json<T: std.Json>(path: str) -> Option<T> needs { std.sys.Fs } fail
     }
 }
 
+/// The most icons in the window at one time. The rest of its 256 places is for the other pictures.
+priv const ICONS: u64 = 192
+
+/// Forgets an icon. The next `load_icons` releases its picture.
+pub fn App.drop_icon(mut s: App, host: str) { if s.icons.shift_remove(host) is .Some(i) { s.stale.push(i.id) } }
+
+/// The oldest icon that no tab and no extension uses.
+priv fn App.idle_icon(s: App) -> Option<str> {
+    for host in s.icons.keys() { if !s.b.tabs.any({ t => site(t.url) == host }) && !s.b.extensions.any({ e => e.id == host }) { return .Some(host.clone()) } }
+    .None
+}
+
 /// Loads the icon files that the app asked for. The app has the icons of the default quick words. A host without a file keeps its letter.
 pub fn load_icons(mut s: App, mut w: ui.Window, data: str) needs { Web, std.sys.Fs, ui.WindowHost } {
     for host in std.mem.take(mut s.want) {
@@ -151,6 +163,9 @@ pub fn load_icons(mut s: App, mut w: ui.Window, data: str) needs { Web, std.sys.
             px = Vec.filled<u8>(64 * 64 * 4, 0)
             if Web.picture("icons/$host", mut px) == 0 { px = [] }
         }
+        // shortcut: with more than 192 sites in open tabs no icon goes, and after 256 pictures a new site keeps its letter. A picture with many icons would hold more.
+        if s.icons.len() >= ICONS { if s.idle_icon() is .Some(old) { s.drop_icon(old) } }
+        for id in std.mem.take(mut s.stale) { w.release_image(id) }
         s.icons.insert(host.clone(), if px.len() == 64 * 64 * 4 { Icon { id: w.upload_image(px, 64, 64), tone: tone(px), colors: colors(px) } } else { Icon { id: ui.ImageId.none() } })
     }
 }
