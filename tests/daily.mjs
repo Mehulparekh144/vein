@@ -67,15 +67,19 @@ const keeper = {
 };
 const shop = {}, arts = new Set();
 let hits = 0;
+/// The address and the cookies of each request.
+const seen = [];
 let held; // the store waits with a new version
 const web = createServer(async (q, r) => {
   const path = q.url.split("?")[0];
+  seen.push(`${q.url} ${q.headers.cookie ?? ""}`);
   if (path === "/store/crx") {
     const [, id, version] = /^id=([a-p]{32})(?:&v=([\d.]+))?&uc$/.exec(new URL(q.url, "http://x").searchParams.get("x")), file = shop[version ? `${id} ${version}` : id];
     if (version && held) { held.asked(); await held.go; }
     return file ? r.end(file) : r.writeHead(204).end();
   }
   if (path === "/slow") return;
+  if (path === "/vault") return r.writeHead(401, { "www-authenticate": 'Basic realm="Vault"' }).end();
   if (path.startsWith("/big/")) return r.writeHead(200, { "cache-control": "max-age=9999" }).end(Buffer.alloc(8 << 20, path));
   if (path === "/pwa.webmanifest") return r.end(JSON.stringify({ name: "Test/App", start_url: "pwa/start?from=app", scope: "/pwa", icons: [{ src: "small.png", sizes: "16x16" }, { src: "/pwa.png", sizes: "512x512" }, { src: "wide.png", sizes: "1024x1024", purpose: "maskable" }] }));
   if (path === "/pwa2.webmanifest") return r.end(JSON.stringify({ name: "Test App", start_url: "/pwa2", scope: `http://${q.headers.host}` }));
@@ -143,7 +147,8 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = 
     async js(path, expression) {
       const t = await until(path, async () => (await app.pages()).find((t) => t.url === site + path || t.url === path));
       const ws = new WebSocket(t.webSocketDebuggerUrl);
-      await new Promise((r) => (ws.onopen = r));
+      // The page can close between the two calls.
+      await new Promise((r, no) => { ws.onopen = r; ws.onerror = () => no(new Error(`${path} is gone`)); });
       ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, userGesture: true, awaitPromise: true, returnByValue: true } }));
       const d = await new Promise((r, no) => { ws.onmessage = (m) => r(JSON.parse(m.data)); ws.onclose = () => no(new Error(`${path} is gone`)); setTimeout(no, 20000, new Error(`no answer: ${path}`)).unref(); });
       ws.close();
@@ -176,6 +181,24 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = 
   apps.push(app);
   if (ready) await until("start", () => /^ready/m.test(app.out), 20000);
   return app;
+}
+
+/// Vein with the space "Home" on the screen and, with a name, a second space and profile. `pick` takes a line of the menu of the space, and `profiles` reads this menu.
+async function changes(other) {
+  const app = await start();
+  if (other) for (const c of ["menu Spaces/New Profile…", `text ${other}`, "key return", "key cmd+alt+left"]) await app.send(c);
+  const pick = async (item) => { await app.send(`choose ${item}`); return app.send("rclick 60 794"); };
+  return {
+    app, pick,
+    profiles: async () => [...(await pick("-")).matchAll(/^item Profile\/(?!-|New|Rename|Delete)(.*?)\|\|(.*)$/gm)].map((m) => `${m[1]} ${m[2]}`),
+    /// Answers the question about the page with this path.
+    leave: async (path, button) => {
+      await app.sheet(new RegExp(`Leave this page\\?.*“T ${path}”`));
+      // The mouse moves at the same moment: the same question must not come again.
+      app.p.stdin.write(`button ${button}\nmove 100 600\nmove 100 601\n`);
+      if (button === "Stay") { await app.send("move 100 602"); await app.sheet(/^$/); }
+    },
+  };
 }
 
 const SMALL = "248 8 1024 804", FULL = "0 0 1280 820";
@@ -613,6 +636,104 @@ const checks = {
     assert.deepEqual([app.state().gone, JSON.parse(readFileSync(join(data, "history.json"), "utf8")).filter((v) => v.profile)], [[], []]);
   },
 
+  async "change of the profile: one page"() {
+    const { app, pick, profiles, leave } = await changes();
+    const text = () => app.js("/type", "i.value + ' ' + document.cookie");
+    await app.open("/next");
+    await app.js("/next", `document.cookie = "who=home;max-age=9999", same = 1`);
+    await app.open("/type"); await app.send("text abc");
+    await until("text in the page", async () => (await text()) === "abc who=home");
+
+    // "Stay" changes nothing: the text, the cookies, the page in the background and the list of the profiles.
+    const make = async () => { await pick("Profile/New Profile…"); for (const c of ["text Work", "key return"]) await app.send(c); };
+    await make(); await leave("/type", "Stay");
+    assert.equal(await text(), "abc who=home");
+    assert.equal(await app.js("/next", "same"), 1, "the page in the background is the same one");
+    assert.deepEqual(await profiles(), ["Personal checked "]);
+    await app.send("text d"); await until("the keyboard is in the page", async () => (await text()) === "abcd who=home");
+
+    // "Leave" loads the page again, in the new profile. The next page closes without a question.
+    seen.length = 0;
+    await make(); await leave("/type", "Leave");
+    await until("the new profile", async () => (await text()) === " ");
+    assert.deepEqual(seen.filter((x) => /^\/(type|next)/.test(x)), ["/type "], "one load, without the old cookies");
+    assert.deepEqual(await profiles(), ["Personal ", "Work checked "]);
+    await until("the page in the background closes too", async () => (await app.paths()).join() === "/type");
+
+    // Without text there is no question.
+    const from = app.out.length;
+    await pick("Profile/Personal");
+    await until("the first profile", async () => (await text()) === " who=home");
+    assert.doesNotMatch(app.out.slice(from), /^event 56/m);
+
+    // The user can close the page from the menu bar. Then nothing is left to ask.
+    await app.send("text abc"); await until("text", async () => (await text()) === "abc who=home");
+    await pick("Profile/Work"); await app.sheet(/Leave this page/);
+    await app.send("menu File/Close Tab"); await app.sheet(/^$/);
+    await until("the other page", async () => (await app.js("/next", "document.cookie + '.'")) === ".");
+    assert.deepEqual(await profiles(), ["Personal ", "Work checked "]);
+    await app.quit();
+    assert.deepEqual([app.state().profiles.map((x) => x.name), app.state().spaces[0].profile], [["Work"], app.state().profiles[0].id]);
+  },
+
+  async "change of the profile: a page that asks"() {
+    const { app, pick, profiles, leave } = await changes("Work");
+    const text = () => app.js("/form", "i.value + ' ' + document.cookie");
+    await app.open("/form");
+    await app.js("/form", `document.cookie = "who=home;max-age=9999"`);
+    // Chromium asks about a change of a script, and Vein about a key. Both give one question.
+    const script = () => app.js("/form", `i.select(), document.execCommand("insertText", false, "abc")`), keys = () => app.send("text abc");
+    for (const [type, to, back] of [[script, "Work", "Personal"], [keys, "Work", "Personal"]]) {
+      await type(); await until("text", async () => (await text()) === "abc who=home");
+      await pick(`Profile/${to}`); await leave("/form", "Stay");
+      assert.equal(await text(), "abc who=home");
+      assert.deepEqual(await profiles(), ["Personal checked ", "Work "]);
+      // A new question comes for the next change. After "Leave", no second one comes.
+      await pick(`Profile/${to}`); await leave("/form", "Leave");
+      await until("the other profile", async () => (await text()) === " ");
+      await pick(`Profile/${back}`); await leave("/form", "Leave"); // The page always asks after a use.
+      await until("the first profile", async () => (await text()) === " who=home");
+    }
+    // A page that hangs cannot answer. Chromium waits for it while DevTools looks at it, so this looks only at the menu.
+    await app.js("/form", `setTimeout(() => { for (;;); }), 1`);
+    await pick("Profile/Work");
+    await until("the profile without the page that hangs", async () => (await profiles()).join() === "Personal ,Work checked ", 5000);
+    assert.equal(await text(), " ");
+    await app.quit();
+  },
+
+  async "change of the profile: pasted text"() {
+    const { app, pick, leave } = await changes("Work");
+    await app.open("/type");
+    await app.js("/type", `i.style = "position:fixed;inset:0;width:100%;height:100%", i.value = "abc", i.select(), 1`);
+    const menu = async (item) => { await app.send(`choose ${item}`); await app.send("rclick 700 400"); };
+    await menu("Copy");
+    await until("copy", async () => /^clip .* abc$/m.test(await app.send("clip")));
+    await app.js("/type", `i.value = "", 1`);
+    await menu("Paste");
+    await until("paste", async () => (await app.js("/type", "i.value")) === "abc");
+    // No key went to the page, but the text must not go without a question.
+    await pick("Profile/Work");
+    await leave("/type", "Stay");
+    assert.equal(await app.js("/type", "i.value"), "abc");
+    await app.quit();
+  },
+
+  async "change of the profile: a dialog during the question"() {
+    const { app, pick, leave } = await changes("Work");
+    await app.open("/type"); await app.send("text abc");
+    await until("text in the page", async () => (await app.js("/type", "i.value")) === "abc");
+    await pick("Profile/Work");
+    await app.sheet(/Leave this page\?/);
+    // The page gets a "no" for its dialog and for the sign-in, and the question stays.
+    await app.js("/type", `setTimeout(() => { alert("over"); said = 1; fetch("/vault").then((r) => (code = r.status)); }), 1`);
+    await until("the answers", async () => (await app.js("/type", "said + ' ' + code")) === "1 401");
+    await app.sheet(/Leave this page\?/);
+    await leave("/type", "Leave");
+    await until("the other profile", async () => (await app.js("/type", "i.value")) === "");
+    await app.quit();
+  },
+
   async "password in a title"() {
     const app = await start(), data = join(app.home, "Library/Application Support/Vein");
     await app.open("/type");
@@ -636,6 +757,87 @@ const checks = {
     app.p.stdin.end();
     assert.equal(await Promise.race([app.done, sleep(8000)]), 0);
     assert.ok(!existsSync(join(data, "history.json")), "the history stays");
+  },
+
+  async "change of the profile: move to a space"() {
+    const { app, pick, leave } = await changes("Work");
+    const text = () => app.js("/type", "i.value + ' ' + document.cookie"), space = (n) => app.state().spaces.find((x) => x.name === n);
+    await app.open("/next"); await app.js("/next", `document.cookie = "who=home;max-age=9999"`);
+    const id = +(await app.open("/type")); await app.send("text abc");
+    await until("text in the page", async () => (await text()) === "abc who=home");
+    const move = async (to, y = 147) => { await app.send(`choose Move to Space/${to}`); await app.send(`rclick 100 ${y}`); };
+    for (const c of ["key cmd+ctrl+n", "text Near", "key return", "key cmd+alt+left", "key cmd+alt+left"]) await app.send(c);
+    await move("Work"); await leave("/type", "Stay");
+    assert.equal(await text(), "abc who=home");
+    // A space with the same profile keeps the page.
+    await move("Near");
+    await until("the near space", () => app.state().tabs.find((t) => t.id === id).space === space("Near").id);
+    assert.equal(await text(), "abc who=home");
+    // The tab is not on the screen now, so the question tells its name.
+    await app.send("key cmd+alt+left"); await app.open("/links");
+    await move("Work", 111); await leave("/type", "Leave");
+    await until("the space of the other profile", () => app.state().tabs.find((t) => t.id === id).space === space("Work").id);
+    await until("only the page with the old cookies closes", async () => (await app.paths()).join() === "/links,/next");
+    await app.send("key cmd+alt+left");
+    await until("the page in the other profile", async () => (await text()) === " ");
+    await app.quit();
+  },
+
+  async "change of the profile: two pages"() {
+    const { app, pick, profiles, leave } = await changes("Work");
+    const text = async () => [await app.js("/type?1", "i.value + ' ' + document.cookie"), await app.js("/type?2", "i.value")];
+    await app.open("/type?1"); await app.js("/type?1", `document.cookie = "who=home;max-age=9999"`); await app.send("text one");
+    await app.open("/type?2"); await app.send("text two");
+    await until("text in both pages", async () => (await text()).join() === "one who=home,two");
+    // The page on the screen comes first. A "Stay" for the second page keeps the text of both.
+    await pick("Profile/Work"); await leave("/type", "Leave"); await leave("/type", "Stay");
+    assert.deepEqual(await text(), ["one who=home", "two"]);
+    assert.deepEqual(await profiles(), ["Personal checked ", "Work "]);
+    // The first "Leave" was only for that change.
+    await pick("Profile/Work"); await leave("/type", "Stay"); await app.sheet(/^$/);
+    assert.deepEqual(await text(), ["one who=home", "two"]);
+    await pick("Profile/Work"); await leave("/type", "Leave"); await leave("/type", "Leave");
+    await until("the other profile", async () => (await app.js("/type?2", "i.value + document.cookie")) === "");
+    assert.deepEqual(await profiles(), ["Personal ", "Work checked "]);
+    await until("the first page closes", async () => (await app.paths()).join() === "/type?2");
+
+    // Vein can quit while it asks. The change does not come after that.
+    await app.send("text two"); await until("text", async () => (await app.js("/type?2", "i.value")) === "two");
+    await pick("Profile/Personal"); await app.sheet(/Leave this page/);
+    await app.quit();
+    assert.equal(app.state().spaces.find((x) => x.name === "Home").profile, app.state().profiles[0].id);
+  },
+
+  async "delete a profile with text"() {
+    const app = await start();
+    const pick = async (item) => { await app.send(`choose ${item}`); await app.send("rclick 60 794"); };
+    const text = () => app.js("/type", "i.value + ' ' + document.cookie");
+    const ask = async () => {
+      await pick("Profile/Delete “Work”…");
+      await app.sheet(/Delete the profile “Work”\?/);
+      return (await app.send("sheet")).match(/^sheet(.*)$/m)[1];
+    };
+    for (const c of ["menu Spaces/New Profile…", "text Work", "key return"]) await app.send(c);
+    const work = await until("the profile", () => app.state().profiles[0]);
+    const id = +(await app.open("/type")); await app.js("/type", `document.cookie = "who=work;max-age=9999"`);
+    // Popups and web app windows can have text too, so the warning is always there.
+    assert.match(await ask(), /Text that you typed in its open pages and windows gets lost\./);
+    await app.send("button Cancel"); await app.sheet(/^$/);
+
+    await app.send("text abc"); await until("text", async () => (await text()) === "abc who=work");
+    const asked = await ask();
+    assert.match(asked, /use the profile “Personal”\. Text that you typed in its open pages and windows gets lost\./);
+    assert.doesNotMatch(asked, /\(cut\)/);
+    await app.send("button Cancel"); await app.sheet(/^$/);
+    assert.equal(await text(), "abc who=work");
+    assert.deepEqual(app.state().profiles, [work]);
+
+    await ask(); await app.send("button Delete");
+    await until("the first profile", async () => (await text()) === " ");
+    await until("no profile", () => app.state().profiles.length === 0);
+    const tab = app.state().tabs.find((t) => t.id === id);
+    assert.equal(app.state().spaces.find((x) => x.id === tab.space).profile, 0);
+    await app.quit();
   },
 
   async "cache of a profile"() {

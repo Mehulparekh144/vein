@@ -27,6 +27,10 @@ pub extern service Web {
     fn drop(tab: u64) = "vein_drop";
     /// Closes the page of a tab that nobody uses, when the user can lose nothing. Then event 53 comes, and the tab stays.
     fn rest(tab: u64) = "vein_rest";
+    /// Asks the page of a tab to go. 1 = event 53 comes when it is closed, or event 56 with the answer of the user: flag 1 = its text can go, but the page is still there. 0 = it has no answer to wait for.
+    fn leave(tab: u64) -> i32 = "vein_leave";
+    /// 1 = the user typed text in the page.
+    fn typed(tab: u64) -> i32 = "vein_typed";
     fn nav(tab: u64, what: u32) = "vein_nav";
     fn focus(page: i32) = "vein_focus";
     /// Who has the keyboard: 0 = Vein, 1 = a page, 2 = the small page of an extension.
@@ -118,6 +122,9 @@ pub enum Ask { Open, Edit, Group { tab: u64 }, Space, Rename { of: Of }, In { gr
 /// `word` = the address of the last quick word in the field. `lit` = the word is still there, so the bar has the icon and the colors of that site. `here` = the servers that run on this Mac.
 pub struct Bar { pub ask: Ask, pub field: ui.TextField, pub hits: Vec<Hit> = [], pub pick: u64 = 0, pub word: str = "", pub lit: bool = false, pub here: Vec<Visit> = [] }
 
+/// A tab that goes to another space, or with `tab` = 0 a space that gets another profile. A `name` makes a new profile. It waits until the pages with the old profile can go. `agreed` = the tabs where the user lets the text go.
+pub struct Change { pub tab: u64 = 0, pub space: u64, pub profile: u64 = 0, pub name: str = "", pub agreed: Vec<u64> = [] }
+
 /// An id of `none` = no icon file. `tone` is from 0, all black, to 1, all white. `colors` = the colors of the icon from left to right, 0 for a gray icon.
 @derive(Copy)
 pub struct Icon { pub id: ui.ImageId, pub tone: f32 = 0.5, pub colors: [u32; 4] = [0, 0, 0, 0] }
@@ -168,6 +175,7 @@ pub struct App {
     /// Tabs that load now.
     pub busy: Set<u64>
     pub live: Live
+    pub change: Option<Change> = .None
     pub held: Option<Drag> = .None
     pub cards: Vec<Card> = []
     /// The user moves a line of a card now.
@@ -282,6 +290,8 @@ pub fn App.touch(mut s: App, mut c: ui.Cmds<Msg>) {
 pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
     let now = std.sys.Clock.now()
     if !s.stolen(m, now) { s.take(move m, mut c) }
+    // An answer that is still in the queue comes first. Without this, the same question comes again.
+    if s.change is .Some(_) { s.drain(mut c); s.settle(mut c) }
     s.remember()
     s.see(now)
     s.watch(now)
@@ -436,9 +446,9 @@ priv fn App.enter(mut s: App, mut c: ui.Cmds<Msg>) needs { Web } {
         }
         .NewSpace { name } => { let _ = s.b.add_space(name); s.sync() }
         .NewProfile { name } => {
-            let p = s.b.add_profile(name)
+            s.dismiss()
             // The command makes a new space for the profile. The menu of a space changes that space.
-            if bar.ask is .Profile { space } { s.use_profile(if space == 0 { s.b.add_space(name) } else { space }, p) }
+            if bar.ask is .Profile { space } { s.change = .Some(Change { space: if space == 0 { s.b.add_space(name) } else { space }, name: name.clone() }) }
         }
     }
     s.touch(mut c)
@@ -456,8 +466,22 @@ priv fn App.gone(mut s: App, id: u64, mut c: ui.Cmds<Msg>) needs { Web } {
     s.touch(mut c)
 }
 
-pub fn App.use_profile(mut s: App, space: u64, profile: u64) needs { Web } {
-    if s.b.set_profile(space, profile) { s.reload([t.id for t in s.b.tabs if t.space == space]) }
+/// Asks the next page of the change that waits, or makes the change when no page is left to ask. It is safe to call this again at any time.
+priv fn App.settle(mut s: App, mut c: ui.Cmds<Msg>) needs { Web } {
+    let x = std.mem.take(mut s.change) ?? return
+    let new = !x.name.is_empty()
+    let from = if x.tab == 0 { x.space } else if s.b.tab_ix(x.tab) is .Some(i) { s.b.tabs[i].space } else { 0 }
+    let to = if x.tab == 0 { x.profile } else { s.b.profile(x.space) }
+    // The user closed the tab, or deleted the space or the profile.
+    if s.b.space_ix(from) is .None || s.b.space_ix(x.space) is .None || !s.b.has_profile(to) { s.sync(); return }
+    let tabs: Vec<u64> = if !new && s.b.profile(from) == to { [] } else if x.tab != 0 { [x.tab] } else { [t.id for t in s.b.tabs if t.space == x.space] }
+    // The page on the screen comes first: when the user stays there, no other page is closed.
+    if tabs.find_index({ t => s.b.active() == .Some(t) }) is .Some(i) { tabs.swap(0, i) }
+    // All pages with text come before the first page closes.
+    for typed in [1i32, 0] { for t in tabs { if !x.agreed.contains(t) && Web.typed(t) == typed && Web.leave(t) != 0 { s.change = .Some(move x); return } } }
+    if x.tab != 0 { s.b.send(x.tab, x.space) } else { let _ = s.b.set_profile(x.space, if new { s.b.add_profile(x.name) } else { to }) }
+    s.reload(tabs)
+    s.touch(mut c)
 }
 
 /// Loads tabs again, with the cookies of the profile that their space has now.
@@ -663,11 +687,16 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             let _ = s.busy.remove(ev.tab)
             s.live.forget(ev.tab)
             s.live.asleep.push(ev.tab)
-            // The user can open the tab while its page closes.
-            if s.b.active() == .Some(ev.tab) { s.sync() }
+            // The user can open the tab while its page closes. A change that waits must not get a new page with the old profile.
+            // shortcut: while a change waits, a page can load once more with the old profile. Hold such loads when users see this.
+            if s.change is .None && s.b.active() == .Some(ev.tab) { s.sync() }
         }
         54 => { s.rest(ev.flag.to_u64() * 1_000_000_000); s.calm(ev.flag.to_u64() * 1_000_000_000) }
         55 => s.say("paperplane.fill", "Report sent. Thank you.", .None, mut c)
+        // The answer can be for a change that another one replaced.
+        56 => if at is .Some(i) && s.change is .Some(x) { if ev.tab == x.tab || (x.tab == 0 && s.b.tabs[i].space == x.space) {
+            if ev.flag == 1 { let y = std.mem.take(mut s.change) ?? return; y.agreed.push(ev.tab); s.change = .Some(move y) } else { s.change = .None; s.sync() }
+        } }
         46 => if ev.flag == 0 { s.land(mut c) } else { s.end_turn() }
         5 => if ev.flag & 1 != 0 { let _ = s.busy.insert(ev.tab) } else { let _ = s.busy.remove(ev.tab) }
         24 => { let url = s.binds.search(text); let _ = s.open_from(ev, url); s.sync(); s.touch(mut c) }
