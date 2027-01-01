@@ -1,5 +1,6 @@
 // Test driver. It runs only in a test copy with VEIN_TEST=1 and reads one command for each stdin line:
 //   key cmd+t | text gh xyz | click X Y | rclick X Y | mclick X Y | move X Y | press X Y | drag X Y | release X Y | swipe X Y DX [DY] | look 0..2 | shot FILE.png | find TAB FORWARD NEXT TEXT | windows | clip | bar | quit
+//   rights HOME | revoke HOME ORIGIN KIND
 //   menu | menu File/New Tab | dock | dock New Tab | popup ID ROWS | choose A/B | menushot FILE.png | blur
 //   nudge X Y | download ID WHAT | permit ID ALLOW | sheet | button TITLE | show TAB PRIVATE URL | drop TAB
 //   front TITLE | close | dockclick | frame | frame X Y W H | openurl URL | panel FILE.png | record ON | views | fullscreen | dropfile X Y FILE
@@ -27,6 +28,8 @@ void vein_download(uint64_t ident, uint32_t what);
 void vein_permit(uint32_t ident, int32_t allow);
 void vein_show(uint64_t tab, const uint8_t *url, size_t n, uint64_t home);
 void vein_record(int32_t on);
+uint64_t vein_rights(uint64_t home, uint8_t *out, size_t n);
+void vein_revoke(uint64_t home, const uint8_t *line, size_t n);
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 
 static NSWindow *g_win, *g_wall;
@@ -288,6 +291,12 @@ static void run(NSString *line) {
         vein_download(w[1].longLongValue, w[2].intValue);
     } else if ([w[0] isEqualToString:@"permit"]) {
         vein_permit(w[1].intValue, w[2].intValue);
+    } else if ([w[0] isEqualToString:@"rights"]) {
+        static uint8_t text[1 << 16];
+        printf("%.*s\n", (int)vein_rights(rest.longLongValue, text, sizeof text), text);
+    } else if ([w[0] isEqualToString:@"revoke"]) {
+        const char *t = [NSString stringWithFormat:@"%@\t%@", w[2], [[w subarrayWithRange:NSMakeRange(3, w.count - 3)] componentsJoinedByString:@" "]].UTF8String;
+        vein_revoke(w[1].longLongValue, (const uint8_t *)t, strlen(t));
     } else if ([w[0] isEqualToString:@"show"]) {
         vein_show(w[1].longLongValue, (const uint8_t *)w[3].UTF8String, strlen(w[3].UTF8String), w[2].intValue);
     } else if ([w[0] isEqualToString:@"rest"]) {

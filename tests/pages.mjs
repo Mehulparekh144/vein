@@ -71,7 +71,7 @@ const site = `http://127.0.0.1:${web.address().port}`;
 mkdirSync(join(home, ".config/vein"), { recursive: true });
 writeFileSync(join(home, ".config/vein/binds"), `? ${site}/search/{q}\n`);
 
-const session = () => JSON.parse(readFileSync(join(home, "Library/Application Support/Vein/session.json")));
+const session = (folder = home) => JSON.parse(readFileSync(join(folder, "Library/Application Support/Vein/session.json")));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f) {
   const end = Date.now() + 15000;
@@ -84,14 +84,23 @@ async function until(what, f) {
   }
 }
 
-const port = 20000 + Math.floor(Math.random() * 20000);
-const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`, "--use-fake-device-for-media-stream",
-  "--host-resolver-rules=MAP *adnxs.com 127.0.0.1, MAP *adnxs.com. 127.0.0.1, MAP *.example 127.0.0.1"],
-  { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
-let out = "", err = "", mark = 0;
-p.stdout.on("data", (d) => (out += d));
-p.stderr.on("data", (d) => (err += d));
-const done = new Promise((r) => p.on("exit", r));
+let out = "", err = "", mark = 0, port, p, done;
+/// Starts Vein with the files in this folder.
+function launch(folder) {
+  mark = out.length;
+  port = 20000 + Math.floor(Math.random() * 20000);
+  p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`, "--use-fake-device-for-media-stream",
+    "--host-resolver-rules=MAP *adnxs.com 127.0.0.1, MAP *adnxs.com. 127.0.0.1, MAP *.example 127.0.0.1"],
+    { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: folder } });
+  p.stdout.on("data", (d) => (out += d));
+  p.stderr.on("data", (d) => (err += d));
+  done = new Promise((r) => p.on("exit", r));
+  return line(/^ready/m);
+}
+async function quit() {
+  await send("quit");
+  assert.equal(await Promise.race([done, sleep(8000)]), 0);
+}
 
 /// Sends driver commands. `event` then sees only the output after them.
 async function send(...cmds) { mark = out.length; for (const c of cmds) { p.stdin.write(c + "\n"); await sleep(60); } }
@@ -129,6 +138,70 @@ const shown = (id) => session().tabs.find((t) => t.id === Number(id))?.url;
 const newest = () => session().tabs.at(-1);
 
 const checks = {
+  async "rights of the sites"() {
+    // A Vein of its own: the other checks must not get this profile and these rights.
+    // It is the first check: a restart after the private pages could hide what they leave on the disk.
+    const folder = join(home, "rights"), yes = [`${site}\tother`];
+    mkdirSync(folder);
+    await quit();
+    await launch(folder);
+    const rights = async (who) => { await send(`rights ${who}`); await line(new RegExp(`^ok rights ${who}$`, "m")); return out.slice(mark).split("\n").filter((l) => /^(?!event|ok).*\t/.test(l)); };
+    /// Asks in the page and answers. This right asks nothing of macOS.
+    const fonts = async (path, allow) => {
+      mark = out.length;
+      // The click and the request reach Chromium on two ways. Without a wait the request can be first, and then there is no question.
+      const result = js(path, `new Promise((r) => setTimeout(r, 200)).then(() => queryLocalFonts()).then((f) => f.length > 0, (e) => e.name)`);
+      const [, n] = await event(26, "\\d+", "(\\d+)", `other\t${site}/`);
+      await send(`permit ${n} ${allow}`);
+      return result;
+    };
+    await open("/words");
+    assert.deepEqual(await rights(0), []);
+    assert.equal(await fonts("/words", 0), false);
+    assert.deepEqual(await rights(0), [], "a no is in the list");
+    assert.equal(await fonts("/words", 1), true);
+    assert.deepEqual(await rights(0), yes);
+
+    // Each profile has its own rights. The list does not start a profile.
+    await send("menu Spaces/New Profile…", "text Work", "key return");
+    const work = (await until("the profile", () => session(folder).profiles[0])).id;
+    assert.deepEqual(await rights(work), []);
+    await sleep(300);
+    assert.ok(!existsSync(join(folder, `Library/Application Support/Vein/Chromium/Vein-${work}`)), "the list started the profile");
+    await open("/words2");
+    assert.deepEqual(await rights(work), []);
+    assert.equal(await fonts("/words2", 1), true);
+    assert.deepEqual(await rights(work), yes);
+
+    // The preferences of the private space show the rights of the first profile.
+    await send("key cmd+shift+n");
+    await open("/icon");
+    assert.deepEqual(await rights(1), []);
+    assert.equal(await fonts("/icon", 1), true);
+    assert.deepEqual(await rights(1), yes);
+    await send(`revoke 1 ${site} other`);
+    assert.deepEqual([await rights(1), await rights(0), await rights(work)], [[], yes, yes]);
+    await send("key cmd+w", "key cmd+alt+left");
+
+    // Work is on the screen after the start, and the first profile has no page.
+    await quit();
+    await launch(folder);
+    await until("the page of Work", async () => (await targets()).some((t) => t.url.endsWith("/words2")));
+    assert.deepEqual([await rights(0), await rights(work)], [yes, yes], "a right did not stay");
+    await send(`revoke ${work} ${site} windows`);
+    assert.deepEqual(await rights(work), yes, "another kind takes the right back");
+    await send(`revoke ${work} ${site} other`);
+    assert.deepEqual([await rights(0), await rights(work)], [yes, []]);
+    assert.equal(await fonts("/words2", 0), false);
+    await send(`revoke 0 ${site} other`);
+    assert.deepEqual(await rights(0), []);
+    await send("key cmd+alt+left");
+    await until("the page of the first profile", () => js("/words", "document.readyState === 'complete'"));
+    assert.equal(await fonts("/words", 0), false);
+    await quit();
+    await launch(home);
+  },
+
   async "mouse: a game holds it, and Escape gives it back"() {
     await open("/words"); // a tab that nobody sees
     // Game sites show the game in a frame from another site.
@@ -856,15 +929,14 @@ const checks = {
 };
 
 try {
-  await line(/^ready/m);
+  await launch(home);
   const only = process.argv.slice(2);
   for (const [name, check] of Object.entries(checks)) {
     if (only.length && !only.some((o) => name.includes(o))) continue;
     await check();
     console.log(`ok ${name}`);
   }
-  await send("quit");
-  assert.equal(await Promise.race([done, sleep(8000)]), 0);
+  await quit();
   if (!only.length) {
     assert.deepEqual(session().spaces.map((s) => s.name), ["Home"]);
     assert.ok(!session().tabs.some((t) => t.url.endsWith("/words")), "a private tab is in the session");

@@ -6,7 +6,7 @@ Package {
     ffi: Ffi {
         symbols: ["vein_*"]
         macos: Link {
-            c_sources: ["native/app.m", "native/pages/page.m", "native/mac/look.m", "native/pages/tools.m", "native/pages/menu.m", "native/pages/download.m", "native/pages/ask.m", "native/pages/fail.m", "native/pages/local.m", "native/pages/sheet.m", "native/pages/block.m", "native/mac/shell.m", "native/mac/update.m", "native/mac/report.m", "native/mac/chrome.m", "native/mac/arc.m", "native/extensions/crx.m", "native/extensions/ext.m", "native/extensions/popup.m", "native/extensions/serve.m", "native/pages/sound.m", "native/pages/pointer.m", "native/mac/webapp.m", "native/mac/install.m", "native/drive.m"]
+            c_sources: ["native/app.m", "native/pages/page.m", "native/mac/look.m", "native/pages/tools.m", "native/pages/menu.m", "native/pages/download.m", "native/pages/ask.m", "native/pages/rights.m", "native/pages/fail.m", "native/pages/local.m", "native/pages/sheet.m", "native/pages/block.m", "native/mac/shell.m", "native/mac/update.m", "native/mac/report.m", "native/mac/chrome.m", "native/mac/arc.m", "native/extensions/crx.m", "native/extensions/ext.m", "native/extensions/popup.m", "native/extensions/serve.m", "native/pages/sound.m", "native/pages/pointer.m", "native/mac/webapp.m", "native/mac/install.m", "native/drive.m"]
             include_dirs: ["vendor/cef", "native"]
             c_flags: ["-fobjc-arc", "-DCEF_API_VERSION=15800"]
             frameworks: ["AppKit", "QuartzCore", "Security", "IOKit"]
