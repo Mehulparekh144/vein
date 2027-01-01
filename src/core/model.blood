@@ -14,6 +14,8 @@ pub struct Tab {
     pub title: str
     /// Only for a closed tab whose space is gone: the profile that it had. `.None` there = an older Vein closed it, and nobody knows.
     pub profile: Option<u64> = .None
+    /// The address that the tab had when the user pinned it. "" = none.
+    pub pin_url: str = ""
 }
 
 @derive(Eq, std.Json)
@@ -114,6 +116,7 @@ pub fn Browser.repair(mut b: Browser) {
     for i in 0..b.groups.len() { if b.space_ix(b.groups[i].space) is .None { b.groups[i].space = b.space } }
     for i in 0..b.tabs.len() {
         if b.space_ix(b.tabs[i].space) is .None { b.tabs[i].space = b.space }
+        if b.tabs[i].place == Place.Pinned && b.tabs[i].pin_url.is_empty() { b.tabs[i].pin_url = b.tabs[i].url.clone() }
         if b.tabs[i].place is .Group { id } { if !b.groups.any({ g => g.id == id && g.space == b.tabs[i].space }) { b.tabs[i].place = .Loose } }
     }
     for p in std.mem.take(mut b.splits) {
@@ -171,8 +174,8 @@ pub fn Browser.saved(b: Browser) -> Browser {
     c.splits.retain { p => b.tab_ix(p.left) is .Some(i) && !b.is_private(b.tabs[i].space) }
     c.unblocked_private = []
     // The tab in memory keeps the password, so that it can sign in when it loads.
-    for t in mut c.tabs { t.url = without_user(t.url); t.title = without_user(t.title) }
-    for t in mut c.closed { t.url = without_user(t.url); t.title = without_user(t.title) }
+    for t in mut c.tabs { t.url = without_user(t.url); t.title = without_user(t.title); t.pin_url = without_user(t.pin_url) }
+    for t in mut c.closed { t.url = without_user(t.url); t.title = without_user(t.title); t.pin_url = without_user(t.pin_url) }
     move c
 }
 
@@ -365,7 +368,7 @@ pub fn Browser.close(mut b: Browser, id: u64) {
 /// Opens the last closed tab again. The tab of a deleted space goes to a space with the same profile.
 pub fn Browser.reopen(mut b: Browser) -> Option<u64> {
     let t = b.closed.pop() ?? return .None
-    if b.space_ix(t.space) is .None { t.space = if t.profile is .Some(p) { b.space_with(p) } else { b.normal_space() }; t.place = .Loose }
+    if b.space_ix(t.space) is .None { t.space = if t.profile is .Some(p) { b.space_with(p) } else { b.normal_space() }; t.place = .Loose; t.pin_url = "" }
     t.profile = .None
     if t.place is .Group { id: g } { if b.group_ix(g) is .None { t.place = .Loose } }
     let id = t.id
@@ -398,6 +401,7 @@ pub fn Browser.put(mut b: Browser, id: u64, place: Place) {
         if b.groups[gi].space != b.tabs[i].space { return }
     }
     let t = b.tabs.remove(i) ?? return
+    if place != Place.Pinned { t.pin_url = "" } else if t.place != Place.Pinned { t.pin_url = t.url.clone() }
     t.place = place
     b.tabs.push(move t)
 }

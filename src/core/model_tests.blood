@@ -518,3 +518,38 @@ test "a password in an address does not go to the disk" {
     assert c.tabs.len() == 1 && c.closed.len() == 1
     assert !std.json.encode(c).contains("pa55")
 }
+
+priv fn pin(b: Browser, id: u64) -> str { b.tabs[b.tab_ix(id) ?? 0].pin_url.clone() }
+
+test "a pinned tab remembers its address" {
+    let b = three()
+    let ids = b.visible()
+    b.put(ids[0], .Pinned)
+    b.put(ids[1], .Pinned)
+    assert pin(b, ids[0]) == "a"
+    b.tabs[b.tab_ix(ids[0]) ?? 0].url = "z"
+    b.drop_pin(ids[0], 1)
+    assert pin(b, ids[0]) == "a"
+    let work = b.add_space("Work")
+    b.send(ids[0], work)
+    assert pin(b, ids[0]) == "a" && b.is_pinned(ids[0])
+    b.put(ids[0], .Loose)
+    assert pin(b, ids[0]) == ""
+    b.put(ids[0], .Pinned)
+    assert pin(b, ids[0]) == "z"
+}
+
+test "an old file and a password get a safe pinned address" {
+    let old = "{\"id\":5,\"space\":1,\"place\":\"Pinned\",\"url\":\"http://me:pa55@a.dev/x\",\"title\":\"x\"}"
+    let t: Tab = std.json.decode(old)?
+    assert t.pin_url == ""
+    let b = Browser.new()
+    b.tabs.push(t)
+    b.repair()
+    assert b.tabs[0].pin_url == "http://me:pa55@a.dev/x"
+    let shut = b.tabs[0].clone()
+    b.closed.push(move shut)
+    let c = b.saved()
+    assert c.tabs[0].pin_url == "http://a.dev/x" && c.closed[0].pin_url == "http://a.dev/x"
+    assert !std.json.encode(c).contains("pa55")
+}

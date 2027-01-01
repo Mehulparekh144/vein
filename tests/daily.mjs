@@ -1819,6 +1819,32 @@ const checks = {
     await app.quit();
   },
 
+  async "a pinned tab goes back to its address"() {
+    const app = await start();
+    await app.open("/next");
+    await app.open("/type");
+    await app.send("menu Window/Pin or Unpin Tab");
+    const move = async (to) => { await app.js(to[0], `location.href = "${to[1]}", 1`); await until(to[1], () => app.state().tabs.some((t) => t.url === site + to[1])); };
+    // The menu of the tile of the pinned tab.
+    const back = async () => { await app.send("choose Go to Pinned Address"); return app.send("rclick 64 111"); };
+    assert.doesNotMatch(await app.send("rclick 64 111"), /Pinned Address/);
+    await move(["/type", "/links"]);
+    assert.match(await back(), /^item Go to Pinned Address\|/m);
+    await until("the first page", async () => (await app.paths()).join() === "/next,/type");
+
+    // After a restart the tab has no page, because another tab is on the screen.
+    await move(["/type", "/links"]);
+    await app.send("key ctrl+tab");
+    await until("the other tab", () => app.state().spaces[0].active !== app.state().tabs.find((t) => t.place === "Pinned").id);
+    await app.quit();
+    const next = await start(app.home);
+    await until("only the other page", async () => (await next.paths()).join() === "/next");
+    await next.send("choose Go to Pinned Address"); await next.send("rclick 64 111");
+    await until("the first page after a restart", async () => (await next.paths()).join() === "/next,/type");
+    await until("the pinned tab shows", () => next.state().spaces[0].active === next.state().tabs.find((t) => t.place === "Pinned").id);
+    await next.quit();
+  },
+
   async "many tabs"() {
     const home = mkdtempSync(join(tmpdir(), "vein-daily-"));
     const file = join(home, "Library/Application Support/Vein/session.json");
