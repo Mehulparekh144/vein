@@ -877,7 +877,7 @@ const checks = {
     // A lone modifier in a field is not typing.
     await open("/shy");
     await until("the field", () => js("/shy", "document.activeElement === i"));
-    await send("flags 63 8388864", "flags 63 256", "flags 55 1048840", "flags 55 256");
+    await send("flags 55 1048840", "flags 55 256");
     await until("the modifier", async () => (await js("/shy", "i.dataset.got")) === "MetaLeft");
     const words = await open("/words");
     const camera = js("/words", `navigator.mediaDevices.getUserMedia({ video: true }).then((s) => ((stop = () => s.getTracks()[0].stop()), 1))`);

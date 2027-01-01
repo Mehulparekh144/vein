@@ -442,6 +442,8 @@ void vein_background(void) {
         // AppKit gives typed keys only to an active app.
         else if ((e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && !(e.modifierFlags & NSEventModifierFlagCommand) && [g_win.firstResponder isKindOfClass:NSView.class] && [(NSView *)g_win.firstResponder isDescendantOf:g_host])
             e.type == NSEventTypeKeyDown ? [g_win.firstResponder keyDown:e] : [g_win.firstResponder keyUp:e];
+        // A modifier key too. Only Vein and the Blood loop send one here, for the window that gets it.
+        else if (e.type == NSEventTypeFlagsChanged && [e.window.firstResponder isKindOfClass:NSView.class]) [e.window.firstResponder flagsChanged:e];
         else send(a, @selector(sendEvent:), e);
     });
     // A menu would open in front, so print it and run the picked item.

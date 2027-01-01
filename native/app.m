@@ -89,14 +89,12 @@ static bool recorded(NSEvent *e, NSString *chord) {
     return true;
 }
 
-static NSEvent *g_paged; // the modifier event that the page has already
-
 @interface VeinApp : NSApplication <CefAppProtocol>
 @property (getter=isHandlingSendEvent) BOOL handlingSendEvent;
 @end
 @implementation VeinApp
 - (void)sendEvent:(NSEvent *)e {
-    if (pointer_moves(e) || e == g_paged) return;
+    if (pointer_moves(e)) return;
     BOOL was = self.handlingSendEvent;
     self.handlingSendEvent = YES;
     [super sendEvent:e];
@@ -113,15 +111,10 @@ static NSEvent *g_paged; // the modifier event that the page has already
     NSEventModifierFlags held = NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption;
     if (take && g_switching && e.type == NSEventTypeFlagsChanged && !(e.modifierFlags & held)) { g_switching = false; push(EV_SWITCH, 0, 0, nil); }
     bool ended = take && popup_ends(e);
-    // Blood keeps this event from the window, so the page gets it here. Loops in other modes send it on themselves.
-    // Another window (popup, web app, DevTools) has no Blood UI, so its first responder always gets it.
-    if (take && e.type == NSEventTypeFlagsChanged && [mode isEqual:NSDefaultRunLoopMode] && e.window && (e.window != g_host.window || vein_typing())) {
-        BOOL was = self.handlingSendEvent;
-        self.handlingSendEvent = YES;
-        [e.window.firstResponder flagsChanged:e];
-        self.handlingSendEvent = was;
-        g_paged = e;
-    }
+    // Blood keeps this event from the main window, so it goes on from here, also to the input method. Loops in other modes send it on themselves.
+    // For another window (popup, web app, DevTools), Blood sends it on too.
+    if (take && e.type == NSEventTypeFlagsChanged && [mode isEqual:NSDefaultRunLoopMode] && (e.window ?: self.keyWindow) == g_host.window && vein_typing())
+        [self sendEvent:e];
     if (!take || e.type != NSEventTypeKeyDown) return e;
     NSString *chord = chord_of(e);
     if (g_switching && e.keyCode == 53) push(EV_SWITCH, 0, 1, nil);
