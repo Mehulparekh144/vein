@@ -134,6 +134,7 @@ pub fn Action.icon(a: Action) -> str {
         .ZoomIn => "plus.magnifyingglass", .ZoomOut => "minus.magnifyingglass", .ZoomReset => "1.magnifyingglass", .Print => "printer"
         .HardReload => "arrow.clockwise.circle", .Stop => "xmark", .ViewSource => "chevron.left.forwardslash.chevron.right", .DevTools => "hammer"
         .MuteTab => "speaker.slash", .PictureInPicture => "pip.enter", .OpenElsewhere => "arrow.up.right.square", .ToggleBlocker | .ToggleAllBlocking => "shield.slash", .ClearData => "trash", .ImportChrome => "square.and.arrow.down", .ExportTabs => "square.and.arrow.up", .Extensions | .AddPlugin => "puzzlepiece.extension", .InstallApp => "macwindow.badge.plus", .Report => "exclamationmark.bubble"
+        .Tab { .. } => "number.square"
     }
 }
 

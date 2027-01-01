@@ -219,6 +219,32 @@ try {
   assert.deepEqual(state().tabs.map((t) => t.url), saved.tabs.map((t) => t.url));
   await app.open("loc after");
   await until("cookie", () => tab("/after")?.title === "T /after who=me");
+
+  // cmd+1 to cmd+8 go to a tab by its place in the sidebar, and cmd+9 to the last one. A pinned tab is first.
+  await app.send("key cmd+ctrl+n", "text Nums", "key return");
+  for (const name of ["one", "two", "pinned"]) {
+    await app.open(`loc ${name}`);
+    await until(name, () => tab(`/${name}`)?.title.startsWith(`T /${name}`));
+  }
+  await app.send("key cmd+shift+d");
+  await until("pin", () => tab("/pinned").place === "Pinned");
+  const active = () => state().spaces.find((s) => s.id === state().space).active;
+  for (const [n, path] of [[2, "/one"], [3, "/two"], [1, "/pinned"], [9, "/two"]]) {
+    await app.send(`key cmd+${n}`);
+    await until(`cmd+${n}`, () => active() === tab(path).id);
+  }
+  // No tab has this number.
+  await app.send("key cmd+5");
+  await sleep(300);
+  assert.equal(active(), tab("/two").id);
+  // cmd+0 is still "Actual Size".
+  const width = () => app.js("/two", "innerWidth");
+  const full = await width();
+  await app.send("key cmd+=");
+  await until("zoom in", async () => (await width()) < full);
+  await app.send("key cmd+0");
+  await until("actual size", async () => (await width()) === full);
+  assert.equal(active(), tab("/two").id);
   await app.send("sheet");
   await app.line(/^sheet$/m);
   await app.quit();

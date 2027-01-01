@@ -3,7 +3,7 @@ namespace vein
 test "the default file has no errors" {
     let b = Binds.load("")
     assert b.errors.is_empty()
-    assert b.words.len() == 9 && b.keys.len() == 33
+    assert b.words.len() == 9 && b.keys.len() == 42
 }
 
 test "gh opens GitHub" {
@@ -33,6 +33,19 @@ test "a shortcut has one name for each modifier order" {
     assert c.name() == "cmd+alt+shift+right"
     assert c.symbols() == "⌥⇧⌘→"
     assert Binds.load("").keys_of(.CommandBar) == "⌘T"
+}
+
+test "cmd and a digit go to a tab" {
+    let b = Binds.load("")
+    for n in 1u64..10 {
+        assert Action.from_name("tab-$n") == .Some(Action.Tab { n })
+        assert b.action(k("cmd+$n")) == .Some(Action.Tab { n })
+    }
+    assert b.action(k("cmd+0")) == .Some(Action.ZoomReset)
+    assert Action.title(.Tab { n: 1 }) == "Go to Tab 1" && Action.title(.Tab { n: 9 }) == "Go to Last Tab"
+    let mine = Binds.load("key cmd+1 off\nkey cmd+2 reload")
+    assert mine.errors.is_empty() && mine.action(k("cmd+1")) is .None
+    assert mine.action(k("cmd+2")) == .Some(Action.Reload) && mine.action(k("cmd+3")) == .Some(Action.Tab { n: 3 })
 }
 
 test "off removes a default" {
