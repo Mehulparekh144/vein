@@ -141,6 +141,16 @@ bool context_of(uint64_t home, cef_request_context_t **out) {
     return false;
 }
 
+/// Like `context_of`, but it only looks and starts nothing. False = the profile does not run or is not ready, or there is no private context.
+bool running_home(uint64_t home, cef_request_context_t **out) {
+    *out = NULL;
+    if (!g_ready) return false;
+    if (!home) return true;
+    if (home == 1) return (*out = g_private) != NULL;
+    for (int i = 0; i < g_homes_n; i++) if (g_homes[i].home == home) { *out = g_homes[i].context; return g_homes[i].ready; }
+    return false;
+}
+
 /// The profile of a page, with the same numbers as `context_of`.
 uint64_t home_of(cef_browser_t *b) {
     if (is_private(b)) return 1;

@@ -35,17 +35,25 @@ static NSString *origin_of(NSString *text) {
     return [NSString stringWithFormat:@"%@://%@%@", u.scheme, u.percentEncodedHost, u.port && u.port.intValue != usual ? [NSString stringWithFormat:@":%@", u.port] : @""];
 }
 
-/// The context of a profile that runs, and the sites of its open pages. The caller releases it. NULL = it does not run.
-// shortcut: another profile than the first one needs an open page here. Ask `g_homes` in page.m when the list must work without one.
-static cef_request_context_t *running(uint64_t home, NSMutableArray<NSString *> *pages) {
+/// The context of a profile that runs. The caller releases it. NULL = it does not run.
+static cef_request_context_t *running(uint64_t home) {
     cef_request_context_t *c = NULL;
-    if (!g_ready) return c;
+    if (!running_home(home, &c)) return NULL;
+    if (c) { ADD(&c->base); return c; }
+    NSString *fw = [NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:@"Chromium Embedded Framework.framework/Chromium Embedded Framework"];
+    void *lib = dlopen(fw.fileSystemRepresentation, RTLD_LAZY | RTLD_LOCAL | RTLD_FIRST | RTLD_NOLOAD);
+    __typeof__(&cef_request_context_get_global_context) first = lib ? dlsym(lib, "cef_request_context_get_global_context") : NULL;
+    return first ? first() : NULL;
+}
+
+/// The sites of the open private pages.
+static NSArray<NSString *> *private_sites(void) {
+    NSMutableArray<NSString *> *pages = [NSMutableArray new];
     for (NSView *v in g_host.subviews) {
         cef_browser_host_t *h = host_under(v);
         if (!h) continue;
         cef_browser_t *b = h->get_browser(h);
-        if (home_of(b) == home) {
-            if (!c) c = h->get_request_context(h);
+        if (home_of(b) == 1) {
             cef_frame_t *f = b->get_main_frame(b);
             NSString *site = f ? origin_of(take(f->get_url(f))) : nil;
             if (site) [pages addObject:site];
@@ -53,11 +61,7 @@ static cef_request_context_t *running(uint64_t home, NSMutableArray<NSString *> 
         }
         REL(b); REL(h);
     }
-    if (c || home) return c;
-    NSString *fw = [NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:@"Chromium Embedded Framework.framework/Chromium Embedded Framework"];
-    void *lib = dlopen(fw.fileSystemRepresentation, RTLD_LAZY | RTLD_LOCAL | RTLD_FIRST | RTLD_NOLOAD);
-    __typeof__(&cef_request_context_get_global_context) first = lib ? dlsym(lib, "cef_request_context_get_global_context") : NULL;
-    return first ? first() : NULL;
+    return pages;
 }
 
 /// The keys "site,page" below this name. The page is `*` when the right counts on each page.
@@ -80,14 +84,14 @@ static NSArray<NSString *> *kept(cef_request_context_t *c, NSString *name) {
 /// One line "origin\tkind" for each right. Takes the right with the line `end` back.
 static NSSet<NSString *> *rights(uint64_t home, NSString *end) {
     NSMutableSet<NSString *> *lines = [NSMutableSet new];
-    NSMutableArray<NSString *> *pages = [NSMutableArray new];
-    cef_request_context_t *c = running(home, pages);
+    cef_request_context_t *c = running(home);
     if (!c) return lines;
+    NSArray<NSString *> *pages = home == 1 ? private_sites() : @[];
     for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) {
         // The private space keeps its rights only in memory, and its preferences show the ones of the first profile. So ask for the sites of its pages too.
         // shortcut: a private site without an open page is not in the list. Keep the yes in ask.m when a user needs it.
         NSArray<NSString *> *keys = kept(c, KINDS[i].kept);
-        for (NSString *key in home == 1 ? [keys arrayByAddingObjectsFromArray:pages] : keys) {
+        for (NSString *key in [keys arrayByAddingObjectsFromArray:pages]) {
             NSArray<NSString *> *part = [key componentsSeparatedByString:@","];
             NSString *site = origin_of(part[0]), *page = origin_of(part.lastObject) ?: site;
             if (!site) continue;
@@ -116,6 +120,13 @@ uint64_t vein_rights(uint64_t home, uint8_t *out, size_t n) {
         at += d.length;
     }
     return at;
+}
+
+/// 1 = the profile runs, so an empty `vein_rights` means that no site has a right.
+int32_t vein_runs(uint64_t home) {
+    POOL;
+    cef_request_context_t *c;
+    return running_home(home, &c);
 }
 
 /// Takes the right in this line of `vein_rights` back. The site must ask again.

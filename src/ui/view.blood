@@ -21,13 +21,24 @@ pub fn fit_site(mut v: ui.View<Msg>, address: str, f: ui.Font, max: f32) -> str 
     let url = if address.starts_with("blob:") { address[5..].clone() } else { address.clone() }
     let name = site(url)
     if site_at(url) is .None || v.measure_text(name, f) <= max { return fit(mut v, name, f, max) }
+    fit_tail(mut v, "", name, f, max)
+}
+
+/// The origin with its scheme on one line. Like `fit_site`, a long name loses its start.
+pub fn fit_origin(mut v: ui.View<Msg>, origin: str, f: ui.Font, max: f32) -> str {
+    if v.measure_text(origin, f) <= max { return origin.clone() }
+    let i = if (try origin.find("://")) is .Ok(at) { at + 3 } else { 0 }
+    fit_tail(mut v, origin[0..i].clone(), origin[i..].clone(), f, max)
+}
+
+priv fn fit_tail(mut v: ui.View<Msg>, head: str, name: str, f: ui.Font, max: f32) -> str {
     let lo = 0u64
     let hi = name.len()
     while lo < hi {
         let mid = (lo + hi) / 2
-        if v.measure_text("…${name[name.floor_char_boundary(mid)..]}", f) <= max { hi = mid } else { lo = mid + 1 }
+        if v.measure_text("$head…${name[name.floor_char_boundary(mid)..]}", f) <= max { hi = mid } else { lo = mid + 1 }
     }
-    "…${name[name.floor_char_boundary(lo)..]}"
+    "$head…${name[name.floor_char_boundary(lo)..]}"
 }
 
 /// The address on one line. When the name of its site is too long, there is no place for the path.

@@ -102,6 +102,8 @@ void page_done(int ident); // closes a page that waited for its downloads
 cef_browser_host_t *host_of(uint64_t tab); // NULL when the tab has no page. The caller releases it.
 
 bool context_of(uint64_t home, cef_request_context_t **out); // the place for the data of a page: NULL = the first profile. False = not ready.
+bool running_home(uint64_t home, cef_request_context_t **out); // as `context_of`, but starts nothing. False = the profile does not run.
+int32_t vein_runs(uint64_t home); // 1 = `running_home` is true
 uint64_t home_of(cef_browser_t *b);
 cef_browser_t *popup_page(NSView *in, NSString *url, uint64_t home); // a page without a tab. NULL = its profile is not ready.
 

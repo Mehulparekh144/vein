@@ -95,6 +95,12 @@ pub extern service Web {
     fn homes(ids: [u8]) = "vein_homes";
     /// The servers that run in a folder of the user: "port, folder" lines with a tab character between them. The answer is the length.
     fn servers(mut out: [u8]) -> u64 = "vein_servers";
+    /// What the sites of a profile may do: "origin, kind" lines with a tab character between them. The answer is the length. Lines that do not fit are left out.
+    fn rights(home: u64, mut out: [u8]) -> u64 = "vein_rights";
+    /// Takes the right in one line of `rights` back.
+    fn revoke(home: u64, line: [u8]) = "vein_revoke";
+    /// 1 = the profile runs, so Vein knows its rights.
+    fn runs(home: u64) -> i32 = "vein_runs";
     /// 0 = turns the extension off, 1 = on, 2 = asks to remove it: event 51 with flag 2 is a yes. `who` = "id, name" with a tab character between them.
     fn extension(home: u64, who: [u8], what: u32) = "vein_extension";
     /// Looks for new versions of the extensions in these lines, see `Browser.extension_lines`. Event 51 with flag 3 brings one.
@@ -167,6 +173,8 @@ pub struct App {
     pub shelf: bool = false
     /// The part of the settings that is open.
     pub set: Option<Pane> = .None
+    /// What the settings show under Permissions.
+    pub rights: Rights = Rights {}
     pub edit: Edit = Edit {}
     /// The tab switcher is open.
     pub turn: Option<Switch> = .None
@@ -223,6 +231,7 @@ pub enum Msg {
     Choose { choice: Choice }
     Press { ix: u64, id: str, value: Option<f32>, end: bool }
     Player, Tone { to: Tone, end: bool }
+    Revoke { line: str }
 }
 
 pub const SIDE_W: f32 = 248.0
@@ -292,6 +301,8 @@ pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys
     if !s.stolen(m, now) { s.take(move m, mut c) }
     // An answer that is still in the queue comes first. Without this, the same question comes again.
     if s.change is .Some(_) { s.drain(mut c); s.settle(mut c) }
+    // The space can change while the permissions are on the screen.
+    if s.set == .Some(Pane.Rights) && s.rights.home != s.b.home(s.b.space) { s.read_rights() }
     s.remember()
     s.see(now)
     s.watch(now)
@@ -353,6 +364,7 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Choose { choice } => { s.menu = [move choice]; s.choose(0, mut c) }
         .Press { ix, id, value, end } => s.press(ix, id, value, end)
         .Tone { to, end } => { s.tone(to, end); s.touch(mut c) }
+        .Revoke { line } => { Web.revoke(s.rights.home, line); s.read_rights() }
         .Player => { s.b.player = !s.b.player; s.hear(); s.touch(mut c) }
         .Engine { url } => s.edit_binds({ t => set_word(t, "?", url) })
         .Live { msg } => s.live_msg(move msg, mut c)
@@ -650,7 +662,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
         } }
         // The user clicked in the page beside this one.
         47 => if at is .Some(_) { s.b.activate(ev.tab); s.sync(); s.touch(mut c) }
-        48 => s.sync()
+        48 => { s.sync(); if s.set == .Some(Pane.Rights) { s.read_rights() } }
         49 => if ev.tab == 0 { Web.clear() } else {
             let spaces = [x.id for x in s.b.spaces if x.profile == ev.tab]
             s.b.remove_profile(ev.tab)

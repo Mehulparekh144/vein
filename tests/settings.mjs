@@ -134,6 +134,10 @@ try {
   assert.equal(file(), before);
   await send("key escape", "menu Vein/Settings…");
   await settle();
+  // No site has a permission here.
+  await send(at(90, 213));
+  await settle();
+  await shot("permissions");
   // Escape and a click outside close the panel. The second command opens it again.
   await send("click 100 700");
   await settle();
