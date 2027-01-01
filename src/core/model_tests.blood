@@ -458,6 +458,22 @@ test "bookmarks of Chrome become tabs and closed groups, one time only" {
     assert b.profile(b.space) == p
 }
 
+test "two spaces of Arc in one profile can have the same link" {
+    let b = Browser.new()
+    let links: Vec<Link> = [Link { folder: "", title: "A", url: "https://a.com/" }]
+    assert b.take_links("One", 0, links, true) == 1
+    assert b.take_links("Two", 0, links, true) == 1
+    assert b.take_links("One", 0, links, true) == 0 && b.take_links("Two", 0, links, true) == 0
+    // Bookmarks still look at the whole profile.
+    assert b.take_links("Arc", 0, links) == 0
+}
+
+test "names of an import have no line break and no tab" {
+    let c = Chrome { name: "a\nb", first: false, space: "c\td", links: [Link { folder: "e\r\nf", title: "g\th", url: "https://a.com/" }], visits: [] }
+    c.clean()
+    assert c.name == "a b" && c.space == "c d" && c.links[0].folder == "e  f" && c.links[0].title == "g h"
+}
+
 test "the title of the page as a tab name is not stored" {
     let b = Browser.new()
     let t = b.open("https://a.com/", "Title ")
@@ -465,6 +481,13 @@ test "the title of the page as a tab name is not stored" {
     assert b.tabs[0].name == "Mine"
     b.name_tab(t, "Title")
     assert b.tabs[0].name == ""
+}
+
+test "a space of Arc names its space, and a record without one uses the name of the profile" {
+    let old = std.json.decode<Chrome>("{\"name\":\"Arc\",\"first\":true,\"links\":[],\"visits\":[]}")?
+    assert old.space == "" && old.target() == "Arc"
+    let new = std.json.decode<Chrome>("{\"name\":\"Arc\",\"first\":true,\"space\":\"Home\",\"links\":[],\"visits\":[]}")?
+    assert new.target() == "Home"
 }
 
 test "history of Chrome comes in without a change of the own history" {
