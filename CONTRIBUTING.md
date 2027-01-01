@@ -44,6 +44,7 @@ They run in the background: the window is behind the desktop picture, with no fo
 | `blood check`, `blood lint` | Types and style. Keep 0 findings. |
 | `node tests/e2e.mjs` | Tabs, spaces, binds, session, crash of a page |
 | `node tests/sidebar.mjs` | Drag with the mouse |
+| `node tests/input.mjs` | Input that a page gets: mouse buttons, scroll, keys, input method, focus, popup window |
 | `node tests/pages.mjs` | Find, zoom, downloads, questions, private pages, blocker |
 | `node tests/panels.mjs` | Notices, questions, downloads list |
 | `node tests/settings.mjs` | All parts of the settings |

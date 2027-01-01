@@ -8,7 +8,12 @@
 // `click X Y cmd` holds the command key. `views` prints the size of the page container, its number of pages, the number of glass panels and who has the keyboard.
 // `dropfile` lets go of a file above the page. No open panel comes: `choose FILE` picks the file for the next one.
 // `key cmd+w repeat` is a repeat of a held key. `key ctrl+tab hold` does not let go of the modifiers. `letgo` does that.
-// `flags KEYCODE MODIFIERFLAGS` (decimal) presses or lets go of one modifier key.
+// `flags KEYCODE MODIFIERFLAGS` (decimal) presses or lets go of one modifier key in the front window.
+// `trace 1` prints `sent TYPE` (the number of NSEventType) for each event that reaches `sendEvent:`, so for each one that the Blood loop lets through. `trace 0` stops.
+// `post TYPE X Y [BUTTON]` posts one mouse event of this NSEventType to the front window, without the help of `click`. It goes the way of a real one.
+//   Types: 1 2 6 left, 3 4 7 right, 25 26 27 other (BUTTON 2, 3 or 4), 5 move, 8 entered, 9 exited.
+// `wheel X Y DX DY PHASE MOMENTUM` is a scroll of a trackpad: PHASE 1 began, 2 changed, 4 ended, and MOMENTUM 1 began, 2 goes on, 3 ended.
+// `mark TEXT` and `insert TEXT` call `setMarkedText:` and `insertText:` on the view with the keyboard, as an input method does.
 // `front` gives the keyboard to the window with this text in its title, and without a text to the main window.
 // `panel` prints the text of the last window that is not the main window, and makes a picture of it.
 // VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
@@ -34,6 +39,8 @@ void vein_revoke(uint64_t home, const uint8_t *line, size_t n);
 void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y);
 
 static NSWindow *g_win, *g_wall;
+static __weak NSWindow *g_front;
+static bool g_trace;
 static NSString *g_choice;
 static NSMenu *g_menu;
 
@@ -55,7 +62,6 @@ static void print_menu(NSMenu *m, NSString *at) {
     fflush(stdout);
 }
 
-static __weak NSWindow *g_front;
 static NSMenuItem *item_at(NSMenu *m, NSString *path) {
     NSMenuItem *i;
     for (NSString *name in [path componentsSeparatedByString:@"/"]) { i = [m itemWithTitle:name]; m = i.submenu; }
@@ -109,8 +115,9 @@ static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
 }
 
 static void flags(unsigned short code, NSEventModifierFlags mods) {
+    NSWindow *to = g_front ?: g_win;
     [NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeFlagsChanged location:NSZeroPoint modifierFlags:mods timestamp:NSProcessInfo.processInfo.systemUptime
-        windowNumber:g_win.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:code] atStart:NO];
+        windowNumber:to.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:code] atStart:NO];
 }
 static void let_go(void) { flags(59, 0); }
 
@@ -222,6 +229,16 @@ static void drop_file(NSPoint at, NSString *file) {
     });
 }
 
+/// AppKit has no function that makes a scroll event for a window, so the window goes in the private fields. It takes `c` and releases it.
+static NSEvent *in_window(CGEventRef c, NSWindow *w, CGPoint at) {
+    void (*place)(CGEventRef, CGPoint) = dlsym(RTLD_DEFAULT, "CGEventSetWindowLocation");
+    CGEventSetIntegerValueField(c, (CGEventField)51, w.windowNumber);
+    if (place) place(c, at);
+    NSEvent *e = [NSEvent eventWithCGEvent:c];
+    CFRelease(c);
+    return e;
+}
+
 static void run(NSString *line) {
     NSArray<NSString *> *w = [line componentsSeparatedByString:@" "];
     NSString *rest = line.length > w[0].length ? [line substringFromIndex:w[0].length + 1] : @"";
@@ -231,7 +248,9 @@ static void run(NSString *line) {
         NSDictionary *codes = @{@"return": @36, @"tab": @48, @"escape": @53, @"delete": @51, @"left": @123, @"right": @124, @"down": @125, @"up": @126,
             @"t": @17, @"w": @13, @"l": @37, @"d": @2, @"g": @5, @"n": @45, @"s": @1, @"r": @15, @"[": @33, @"]": @30,
             @"f": @3, @"=": @24, @"-": @27, @"0": @29, @"p": @35, @".": @47, @"u": @32, @"i": @34, @"a": @0, @"y": @16, @"q": @12, @"c": @8, @"f5": @96,
-            @"1": @18, @"2": @19, @"3": @20, @"4": @21, @"5": @23, @"6": @22, @"7": @26, @"8": @28, @"9": @25};
+            @"1": @18, @"2": @19, @"3": @20, @"4": @21, @"5": @23, @"6": @22, @"7": @26, @"8": @28, @"9": @25,
+            @"k": @40, @"b": @11, @"v": @9, @"x": @7, @"z": @6,
+            @"f1": @122, @"f12": @111, @"home": @115, @"end": @119, @"pageup": @116, @"pagedown": @121, @"fdelete": @117, @"enter": @76};
         NSArray<NSString *> *p = [w[1] componentsSeparatedByString:@"+"];
         NSEventModifierFlags m = 0;
         if ([p containsObject:@"cmd"]) m |= NSEventModifierFlagCommand;
@@ -240,7 +259,8 @@ static void run(NSString *line) {
         if ([p containsObject:@"shift"]) m |= NSEventModifierFlagShift;
         NSNumber *code = codes[p.lastObject];
         NSDictionary *chars = @{@"return": @"\r", @"tab": @"\t", @"escape": @"\x1b", @"delete": @"\x7f",
-            @"left": @"\uF702", @"right": @"\uF703", @"down": @"\uF701", @"up": @"\uF700"};
+            @"left": @"\uF702", @"right": @"\uF703", @"down": @"\uF701", @"up": @"\uF700",
+            @"f1": @"\uF704", @"f5": @"\uF708", @"f12": @"\uF70F", @"home": @"\uF729", @"end": @"\uF72B", @"pageup": @"\uF72C", @"pagedown": @"\uF72D", @"fdelete": @"\uF728", @"enter": @"\x03"};
         // A keyboard sends "L" with shift. For "l", the menu bar takes ⇧⌘L as ⌘L.
         key(chars[p.lastObject] ?: (m & NSEventModifierFlagShift ? p.lastObject.uppercaseString : p.lastObject), code.unsignedShortValue, m, [w.lastObject isEqualToString:@"repeat"]);
         if (m && ![w.lastObject isEqualToString:@"hold"]) let_go();
@@ -272,15 +292,41 @@ static void run(NSString *line) {
         [NSApp postEvent:[NSEvent eventWithCGEvent:c] atStart:NO];
         CFRelease(c);
     } else if ([w[0] isEqualToString:@"swipe"]) {
-        // Two fingers on the trackpad. AppKit has no function that makes this event for a window, so the window goes in the private fields.
+        // Two fingers on the trackpad.
         CGEventRef c = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, w.count > 4 ? w[4].intValue : 0, w[3].intValue);
-        void (*place)(CGEventRef, CGPoint) = dlsym(RTLD_DEFAULT, "CGEventSetWindowLocation");
-        CGEventSetIntegerValueField(c, (CGEventField)51, g_win.windowNumber);
-        if (place) place(c, CGPointMake(w[1].doubleValue, w[2].doubleValue));
-        NSEvent *e = [NSEvent eventWithCGEvent:c];
+        NSEvent *e = in_window(c, g_win, NSMakePoint(w[1].doubleValue, w[2].doubleValue));
         printf("swipe %ld %s\n", e.windowNumber, NSStringFromPoint(e.locationInWindow).UTF8String);
         [NSApp postEvent:e atStart:NO];
-        CFRelease(c);
+    } else if ([w[0] isEqualToString:@"trace"]) {
+        g_trace = rest.intValue;
+    } else if ([w[0] isEqualToString:@"post"] || [w[0] isEqualToString:@"wheel"]) {
+        NSWindow *to = g_front ?: g_win;
+        bool wheel = [w[0] isEqualToString:@"wheel"];
+        int x = wheel ? 1 : 2;
+        NSPoint at = NSMakePoint(w[x].doubleValue, to.contentView.bounds.size.height - w[x + 1].doubleValue);
+        NSEventType type = w[1].integerValue;
+        NSEvent *e;
+        if (wheel) {
+            CGEventRef c = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, w[4].intValue, w[3].intValue);
+            CGEventSetIntegerValueField(c, kCGScrollWheelEventScrollPhase, w[5].intValue);
+            CGEventSetIntegerValueField(c, kCGScrollWheelEventMomentumPhase, w[6].intValue);
+            e = in_window(c, to, NSMakePoint(w[1].doubleValue, w[2].doubleValue));
+        } else if (type == NSEventTypeOtherMouseDown || type == NSEventTypeOtherMouseUp || type == NSEventTypeOtherMouseDragged) {
+            // Only a CGEvent keeps the number of the button. CoreGraphics has the same numbers for these types.
+            CGEventRef c = CGEventCreateMouseEvent(NULL, (CGEventType)type, CGPointZero, w.count > 4 ? w[4].intValue : 2);
+            e = in_window(c, to, CGPointMake(w[2].doubleValue, w[3].doubleValue));
+        } else if (type == NSEventTypeMouseEntered || type == NSEventTypeMouseExited) {
+            e = [NSEvent enterExitEventWithType:type location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                windowNumber:to.windowNumber context:nil eventNumber:0 trackingNumber:0 userData:NULL];
+        } else {
+            e = [NSEvent mouseEventWithType:type location:at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                windowNumber:to.windowNumber context:nil eventNumber:0 clickCount:type != NSEventTypeMouseMoved pressure:0];
+        }
+        [NSApp postEvent:e atStart:NO];
+    } else if ([w[0] isEqualToString:@"mark"]) {
+        [(id<NSTextInputClient>)g_win.firstResponder setMarkedText:rest selectedRange:NSMakeRange(rest.length, 0) replacementRange:NSMakeRange(NSNotFound, 0)];
+    } else if ([w[0] isEqualToString:@"insert"]) {
+        [(id<NSTextInputClient>)g_win.firstResponder insertText:rest replacementRange:NSMakeRange(NSNotFound, 0)];
     } else if ([w[0] isEqualToString:@"look"]) {
         vein_appearance(rest.intValue);
     } else if ([w[0] isEqualToString:@"shot"]) {
@@ -430,11 +476,16 @@ void vein_background(void) {
         if (how != NSWindowOut) w.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
         order(w, @selector(orderWindow:relativeTo:), how, to);
     });
-    // A made event has no button number.
-    swap(NSEvent.class, @selector(buttonNumber), ^NSInteger(NSEvent *e) { return e.type == NSEventTypeOtherMouseDown || e.type == NSEventTypeOtherMouseUp ? 2 : e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeRightMouseUp; });
+    // A made event has no button number. `post` can give one.
+    swap(NSEvent.class, @selector(buttonNumber), ^NSInteger(NSEvent *e) {
+        if (e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeRightMouseUp) return 1;
+        if (e.type != NSEventTypeOtherMouseDown && e.type != NSEventTypeOtherMouseUp && e.type != NSEventTypeOtherMouseDragged) return 0;
+        return CGEventGetIntegerValueField(e.CGEvent, kCGMouseEventButtonNumber) ?: 2;
+    });
     // macOS gives a mouse press only to an app that can become active, so the view gets it here.
     void (*send)(id, SEL, NSEvent *) = (void *)class_getMethodImplementation(NSApp.class, @selector(sendEvent:));
     swap(NSApp.class, @selector(sendEvent:), ^(id a, NSEvent *e) {
+        if (g_trace) { printf("sent %lu\n", e.type); fflush(stdout); }
         NSView *hit = e.window == g_win ? [g_win.contentView hitTest:e.locationInWindow] : nil;
         if (hit && e.type == NSEventTypeLeftMouseDown) [hit mouseDown:e];
         else if (hit && e.type == NSEventTypeRightMouseDown) [hit rightMouseDown:e];
