@@ -1,0 +1,142 @@
+/// The part of the settings that shows the history of the profile on the screen.
+namespace vein
+
+/// shortcut: only the newest pages are drawn, draw only the rows in view when a user wants to scroll through all of them.
+priv const SHOWN: u64 = 200
+
+pub struct Past { pub url: str, pub title: str, pub when: str }
+
+pub struct History {
+    pub field: ui.TextField = ui.TextField {}
+    /// The newest pages that match the search.
+    pub rows: Vec<Past> = []
+    /// All pages that match, also the ones that are not drawn.
+    pub found: u64 = 0
+    /// The user asked one time to remove the found pages.
+    pub sure: bool = false
+    /// The profile and the size of the history that the rows are from.
+    pub profile: u64 = 0
+    pub private: bool = false
+    pub len: u64 = 0
+    /// A page changed the history after that. A full history keeps its size then.
+    pub stale: bool = false
+}
+
+pub enum HistoryMsg { Search { change: ui.FieldChange }, Open { url: str }, Forget { url: str }, ForgetFound }
+
+priv fn history_field() -> ui.Id { ui.key("app").child("set").child("mid").child("panel").child("body").child("history").child("find").child("q") }
+
+/// Finds the rows again. `draw` changes nothing and does not ask macOS, so this is here.
+pub fn App.read_history(mut s: App) needs { Web } {
+    let profile = s.b.profile(s.b.space)
+    let private = s.b.is_private(s.b.space)
+    let found = if private { [] } else { find_visits(s.past, profile, s.hist.field.value) }
+    let rows: Vec<Past> = []
+    let buf = Vec.filled<u8>(128, 0)
+    for k in 0..std.num.min(found.len(), SHOWN) {
+        let i = found[k]
+        let n = Web.when(s.past[i].last, mut buf)
+        rows.push(Past { url: s.past[i].url.clone(), title: s.past[i].title.clone(), when: std.text.from_utf8_lossy(buf.view_of()[0..n]) })
+    }
+    s.hist.rows = move rows
+    s.hist.found = found.len()
+    s.hist.sure = false
+    s.hist.profile = profile
+    s.hist.private = private
+    s.hist.len = s.past.len()
+    s.hist.stale = false
+}
+
+/// The part just opened: an empty search with the keyboard in it. Or the profile or the history changed below it.
+/// New rows also take back the first click of "Remove Found Pages": its count can be wrong now.
+pub fn App.watch_history(mut s: App, opened: bool, mut c: ui.Cmds<Msg>) needs { Web } {
+    if s.set != .Some(Pane.History) { return }
+    if opened {
+        s.hist = History {}
+        s.read_history()
+        c.focus(history_field())
+    } else if s.hist.profile != s.b.profile(s.b.space) || s.hist.private != s.b.is_private(s.b.space) || s.hist.len != s.past.len() || s.hist.stale {
+        s.read_history()
+    }
+}
+
+/// A removal changes only the history of Vein. Chromium keeps its own history, and this does not change it.
+pub fn App.history_msg(mut s: App, move m: HistoryMsg, mut c: ui.Cmds<Msg>) needs { Web } {
+    match move m {
+        .Search { change } => { let _ = s.hist.field.apply_change(change); s.read_history() }
+        .Open { url } => {
+            s.open_settings(.None)
+            let _ = s.b.open(url, url)
+            s.sync()
+            s.touch(mut c)
+        }
+        .Forget { url } => {
+            if s.b.is_private(s.b.space) || !forget_visit(mut s.past, s.b.profile(s.b.space), url) { return }
+            s.past_dirty = true
+            s.touch(mut c)
+            s.read_history()
+        }
+        .ForgetFound => {
+            if s.b.is_private(s.b.space) { return }
+            // Nobody can undo this, so the first click only asks.
+            if !s.hist.sure { s.hist.sure = true; return }
+            if forget_visits(mut s.past, s.b.profile(s.b.space), s.hist.field.value) == 0 { return }
+            s.past_dirty = true
+            s.touch(mut c)
+            s.read_history()
+        }
+    }
+}
+
+pub fn history(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
+    let soft = v.style(ui.Style { fade_enter: true })
+    let dim = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
+    v.col("history", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: soft, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 12.0 } }) { mut v =>
+        if s.hist.private {
+            note(mut v, "The private space has no history.", dim)
+            return
+        }
+        v.row("find", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
+            let f = s.hist.field
+            let st = v.style(ui.Style { font: font(13.0), bg: .Some(l.fill(0.06)), hover_bg: .Some(l.fill(0.09)), pressed_bg: .Some(l.fill(0.09)), radius: 9.0, squircle: true, color: .Some(l.typed(f)), pad: ui.Insets.xy(10.0, 7.0), caret_ink: .Some(l.accent) })
+            v.text_field("q", "Search the history", f, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 32.0 }, font: .Some(font(13.0)), style: st }) { move change => .History { msg: .Search { change: move change } } }
+            v.on_key(.Escape, NO_MODS, .Set { pane: .None })
+        }
+        v.scroll("list", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            if s.hist.rows.is_empty() { note(mut v, if s.hist.field.value.trim().is_empty() { "No history. Pages that you visit show here." } else { "No page matches." }, dim) }
+            for x in s.hist.rows { past_row(mut v, l, w, x) }
+            if s.hist.found > s.hist.rows.len() { note(mut v, "${s.hist.found - s.hist.rows.len()} more pages. Search to find them.", dim) }
+        }
+        if !s.hist.field.value.trim().is_empty() && s.hist.found > 0 {
+            v.row("all", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, gap: 12.0, align: .Center, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
+                let n = s.hist.found
+                let pages = if n == 1 { "1 Page" } else { "$n Pages" }
+                text_button(mut v, l, "drop", if s.hist.sure { "Remove $pages" } else { "Remove Found Pages" }, s.hist.sure, SMALL, .History { msg: .ForgetFound })
+                if s.hist.sure {
+                    v.text("ask", "Click again. You cannot undo this.", dim)
+                    v.describe_live_polite()
+                }
+            }
+        }
+    }
+}
+
+priv fn note(mut v: ui.View<Msg>, text: str, st: ui.StyleId) {
+    v.row("note", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(HANG, 0.0) }) { mut v => v.text("t", text, st) }
+}
+
+priv fn past_row(mut v: ui.View<Msg>, l: Look, w: f32, x: Past) {
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.fill(0.06)), radius: 9.0, squircle: true })
+    v.row(x.url, ui.Box { w: .Fill, h: .Fixed { pt: 44.0 }, gap: 12.0, align: .Center, style: st, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
+        v.on_click(.History { msg: .Open { url: x.url.clone() } })
+        v.describe_click_label("Open ${x.title}")
+        let dim = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
+        v.col("text", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+            let a = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(MAIN)) })
+            v.text("title", fit(mut v, x.title, font(13.0), w - 150.0), a)
+            v.text("site", fit_link(mut v, x.url, font(12.0), w - 150.0), dim)
+        }
+        v.text("when", x.when, dim)
+        icon_button(mut v, l, "drop", "trash", "Remove ${x.title} from the history", true, .History { msg: .Forget { url: x.url.clone() } })
+    }
+}

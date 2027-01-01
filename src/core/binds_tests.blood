@@ -3,7 +3,7 @@ namespace vein
 test "the default file has no errors" {
     let b = Binds.load("")
     assert b.errors.is_empty()
-    assert b.words.len() == 9 && b.keys.len() == 42
+    assert b.words.len() == 9 && b.keys.len() == 43
 }
 
 test "gh opens GitHub" {
@@ -77,8 +77,8 @@ test "a dropped word stays away" {
 fn k(s: str) -> Chord { Chord.parse(s) ?? Chord {} }
 
 test "an action gets one shortcut" {
-    let text = "key cmd+y  reload # no\nkey cmd+y  reload\n# end\n"
-    assert set_key(text, .Reload, k("cmd+u")) == "key cmd+y  reload # no\nkey cmd+u reload\nkey cmd+r off\n# end\n"
+    let text = "key cmd+e  reload # no\nkey cmd+e  reload\n# end\n"
+    assert set_key(text, .Reload, k("cmd+u")) == "key cmd+e  reload # no\nkey cmd+u reload\nkey cmd+r off\n# end\n"
     // The shortcut leaves close-tab. The other shortcut of zoom-in goes away.
     let b = Binds.load(set_key("", .ZoomIn, k("shift+cmd+W")))
     assert b.action(k("cmd+shift+w")) == .Some(Action.ZoomIn)

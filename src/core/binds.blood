@@ -38,6 +38,7 @@ key cmd+s            toggle-sidebar
 key cmd+r            reload
 key cmd+[            back
 key cmd+]            forward
+key cmd+y            history
 key cmd+shift+c      copy-address
 key cmd+,            settings
 key cmd+f            find
@@ -68,7 +69,7 @@ pub enum Action {
     CommandBar, EditAddress, CloseTab, ReopenTab, PinTab, NewGroup, Ungroup, NewSpace, NewPrivateSpace, DeleteSpace, NextTab, PreviousTab
     NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds, Settings
     Find, FindNext, FindPrevious, ZoomIn, ZoomOut, ZoomReset, Print, HardReload, Stop, ViewSource, DevTools
-    MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking, Update, ClearData, SwitchTab, SwitchTabBack, SplitView, NewProfile, ImportChrome, ExportTabs, Extensions, InstallApp, AddPlugin, Report
+    MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking, Update, ClearData, SwitchTab, SwitchTabBack, SplitView, NewProfile, ImportChrome, ExportTabs, Extensions, InstallApp, AddPlugin, Report, History
     /// The tab at this place in the sidebar. 9 = the last one.
     Tab { n: u64 }
 }
@@ -82,7 +83,7 @@ pub fn actions() -> Vec<(str, Action, str)> {
         ("delete-space", .DeleteSpace, "Delete Space"), ("next-tab", .NextTab, "Next Tab"), ("previous-tab", .PreviousTab, "Previous Tab")
         ("switch-tab", .SwitchTab, "Switch to Recent Tab"), ("switch-tab-back", .SwitchTabBack, "Switch to Recent Tab, Backward"), ("split-view", .SplitView, "Split View")
         ("next-space", .NextSpace, "Next Space"), ("previous-space", .PreviousSpace, "Previous Space"), ("toggle-sidebar", .ToggleSidebar, "Toggle Sidebar")
-        ("reload", .Reload, "Reload Page"), ("back", .Back, "Back"), ("forward", .Forward, "Forward")
+        ("reload", .Reload, "Reload Page"), ("back", .Back, "Back"), ("forward", .Forward, "Forward"), ("history", .History, "History")
         ("copy-address", .CopyAddress, "Copy Page Address"), ("edit-binds", .EditBinds, "Edit Quick Words and Shortcuts as Text"), ("settings", .Settings, "Settings")
         ("find", .Find, "Find"), ("find-next", .FindNext, "Find Next"), ("find-previous", .FindPrevious, "Find Previous")
         ("zoom-in", .ZoomIn, "Zoom In"), ("zoom-out", .ZoomOut, "Zoom Out"), ("zoom-reset", .ZoomReset, "Actual Size")

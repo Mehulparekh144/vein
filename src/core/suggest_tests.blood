@@ -146,3 +146,25 @@ test "an open tab is found by its name and by the title of its page" {
         assert h[1].act == (Act.Show { tab: id }) && h[1].title == "Money"
     }
 }
+
+test "find and remove pages of the history" {
+    let past: Vec<Visit> = []
+    visit(mut past, "https://a.dev/rust", "The Book", 2)
+    visit(mut past, "https://b.dev/", "Rust News", 3)
+    visit(mut past, "https://c.dev/", "Cooking", 1)
+    visit(mut past, "https://a.dev/rust", "The Book", 9, 7)
+    assert find_visits(past, 0, "") == [1, 0, 2] && find_visits(past, 0, "  ") == [1, 0, 2]
+    assert find_visits(past, 0, "RUST") == [1, 0]
+    // Each word, in the address or in the title.
+    assert find_visits(past, 0, "book A.DEV") == [0]
+    assert find_visits(past, 0, "book news").is_empty() && find_visits(past, 5, "").is_empty()
+
+    assert forget_visits(mut past, 0, "") == 0 && forget_visits(mut past, 0, "  ") == 0 && forget_visits(mut past, 0, "zzz") == 0
+    assert past.len() == 4
+    assert forget_visit(mut past, 0, "https://a.dev/rust")
+    assert !forget_visit(mut past, 0, "https://a.dev/rust") && !forget_visit(mut past, 0, "https://no.dev/")
+    assert past.len() == 3 && find_visits(past, 7, "").len() == 1
+    visit(mut past, "https://a.dev/rust", "The Book", 4)
+    assert forget_visits(mut past, 0, "rust") == 2
+    assert past.len() == 2 && past[0].url == "https://c.dev/" && past[1].profile == 7
+}
