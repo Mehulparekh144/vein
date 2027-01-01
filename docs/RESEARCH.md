@@ -203,3 +203,204 @@ Size: S below 100 lines, M 100 to 300, L above 300. Sizes are estimates [J].
 | 16 | Later: import, split view, link preview | Easier move, power use | L | Scope |
 
 Stop line for tonight: items 1 to 9 at full quality are better than 16 items at half quality.
+
+## Arc data
+
+For the reader that imports spaces, folders, tabs and history. The Arc app was not started.
+
+Source marks:
+- **[Mac]** seen in Arc files on a Mac.
+- **[F]** Firefox: [Arc parser](https://github.com/mozilla-firefox/firefox/blob/6b4e2e59c19c560044e27e6b558019cc48126a40/browser/components/migration/ArcMigrationUtils.sys.mjs), [migrator](https://github.com/mozilla-firefox/firefox/blob/6b4e2e59c19c560044e27e6b558019cc48126a40/browser/components/migration/ChromeProfileMigrator.sys.mjs) and [test data](https://github.com/mozilla-firefox/firefox/blob/6b4e2e59c19c560044e27e6b558019cc48126a40/browser/components/migration/tests/unit/test_Arc_spaces.js). The best public source.
+- **[Z]** [Zen importer](https://github.com/zen-browser/desktop/blob/92cef25e3f5617df0cbec2c9d063d387f9b4ba7b/src/zen/migration/ZenMigrationUtils.sys.mjs). Almost the same parser as [F], so the two are not independent.
+- **[N]** [Nook importer](https://github.com/nook-browser/Nook/blob/861b0dfeccdd27bbe922fcd62cd2f18e28337dbb/Nook/Managers/ImportManager/Arc.swift).
+- **[C]** Cra: [notes on Arc's format](https://github.com/crabrowser/cra/blob/c756cc3f86aaa1d213ac96c50b21390534d0ad26/docs/arc-reverse-engineering.md) and [importer](https://github.com/crabrowser/cra/blob/c756cc3f86aaa1d213ac96c50b21390534d0ad26/Sources/Cra/Services/Import/Importers.swift). Its authors read a real file with 21 split views.
+- **[A]** [arcaeologist parser](https://github.com/plainspace/arcaeologist/blob/e0988674716e2f5b54c583fbe0bfd5d4caf0a1c3/src/parser.js).
+- **[?]** unknown.
+
+### Paths
+
+All in `~/Library/Application Support/Arc/`. The folder can stay after the user removes the app. [Mac] So look for the file, not for the app.
+
+| Path | Content | Source |
+|---|---|---|
+| `StorableSidebar.json` | Spaces, folders, tabs, favorites. It is **not** in `User Data/`. | [Mac] [F] [Z] [N] |
+| `StorableSidebar.<time>.json` | Older copies. Do not read them. | [Mac] |
+| `User Data/Local State` | `profile.info_cache.<folder>.name` is the profile name | [Mac] [C] |
+| `User Data/<folder>/History` | History of one profile. `<folder>` is `Default`, `Profile 1` and so on. | [Mac] [F] |
+| `User Data/<folder>/Bookmarks` | **Not there**, and no `AccountBookmarks`. Arc has no normal bookmarks. If the file is there, ignore it, as Firefox does. | [Mac] [F] |
+| `SidebarItemsFaviconCache/<md5>` | Site icon of a tab, PNG, no file extension. The name is the MD5 of the item `id`, in lower-case hex. | [Mac] [C] |
+| `StorableArchiveItems.json` | Tabs that Arc archived: `items` is `[id, entry, …]`. An entry has `archivedAt`, `reason`, `source` and `sidebarItem` (an item as below). Optional. | [Mac] [N] [C] |
+| `StorableLinkRouting.json` | Rules that open a site in a given space. Optional. | [Mac] [N] |
+
+### Lists with keys
+
+Arc writes a Swift dictionary as one flat list: `[key, value, key, value]`. Walk each list in steps of two. [Mac] [F] [Z] [C]
+
+| List | Key | Value |
+|---|---|---|
+| `sidebar.containers` | `{"global":{}}` or `{"littleBrowser":{"_0":"…"}}` | A sidebar object |
+| `spaces`, `items` | id string | Object with the same `id` |
+| `containerIDs` | `"pinned"` or `"unpinned"` | Item id |
+| `newContainerIDs` | `{"pinned":{}}` or `{"unpinned":{"_0":{"shared":{}}}}` | The same item ids |
+| `topAppsContainerIDs` | A profile object | Item id |
+| `itemWidthFactors` | Item id of a pane | Number |
+
+- The order of the keys changes from file to file: `unpinned` can be before `pinned`. [Mac]
+- The lists mix strings and objects. A decoder that wants one type for each list fails.
+
+### Top level
+
+- **Take the sidebar object that comes after `{"global":{}}`.** Do not take the first object that has `spaces`. [F] [Z]
+  - A `littleBrowser` object is a Little Arc window. It also has `spaces` and `items`, and it can come first. [F] [Z] Cra saw a file with a wrong first object too. [C]
+  - Only the `global` pair is in the [Mac] files.
+- The sidebar object has `spaces`, `items` and `topAppsContainerIDs`. [Mac]
+- Some ids are not UUIDs. The default space and its two sections have fixed names that start with `thebrowser.company.`. Treat an id as an opaque string. [Mac]
+- `sidebarSyncState` and `firebaseSyncState` are for sync. Do not read them.
+  - `sidebarSyncState` has the same items, but each one is in `{"value": …}`. It does not always match the real list. [Mac]
+  - Nook reads favorites from it when the real list has none: `sidebarSyncState.container.value.topAppsContainerIDs`. [N] Not seen in the [Mac] files.
+
+### Space
+
+| Need | Where | Source |
+|---|---|---|
+| Order | Order in `spaces` | [Mac] [F] |
+| Name | `title`. The key can be absent. | [Mac] [F] [Z] |
+| Default space | `id` is `thebrowser.company.defaultPersonalSpaceID`. Zen names it "Personal" when it has no title. | [Mac] [Z] |
+| Main profile | `profile` is `{"default":true}`. Some files have `{"default":{}}`. Test that the key is there, not its value. | [Mac] both, [F] |
+| Other profile | `{"custom":{"_0":{"directoryBasename":"Profile 1","machineID":"…"}}}` | [F] [N] [C] [A], not [Mac] |
+| Pinned and open | `containerIDs`. `newContainerIDs` has the same ids. Use it only if `containerIDs` is absent. | [Mac] [N] |
+| Icon | `customInfo.iconType`. It can be absent. | [Mac] |
+| Icon, one of | `{"icon":"star"}` (a name from Arc's own set of 56) | [Mac], [list of names](https://github.com/crabrowser/cra/blob/c756cc3f86aaa1d213ac96c50b21390534d0ad26/Packages/CraCore/Sources/CraCore/ArcSpaceIcon.swift) |
+| | `{"emoji_v2":"🚀","emoji":128640}` (text, and the old form as a number) | [Z] [N] [C], not [Mac] |
+| Color | `customInfo.windowTheme.primaryColorPalette.midTone`: `red`, `green`, `blue` as numbers. `customInfo` can be `{}`: then there is no color. | [Mac] [N] |
+
+- Colors are extended sRGB. `midTone` is usually in 0 to 1, but other colors of the same palette were not. Limit each value to 0 to 1. [Mac] [N]
+- The id after `pinned` or `unpinned` is an item. It has `data.itemContainer.containerType.spaceItems._0` = the space id, and `parentID` null. Its `childrenIds` are the top rows, in order. [Mac]
+- `unpinned` holds the open tabs (Arc: "Today"). It is often empty, because Arc archives them. [Mac]
+
+### Items
+
+Each item has `id`, `parentID`, `childrenIds`, `title`, `createdAt`, `isUnread`, `originatingDevice` and `data`. `data` has one key, which is the kind. [Mac]
+
+- Use `childrenIds` for the tree and the order. The order in `items` is random. [Mac]
+- An item can be in `items` but in no `childrenIds`. Skip it. [Mac]
+- `createdAt`, `timeLastActiveAt` and `archivedAt` are seconds from 2001-01-01 UTC. Add 978307200 for Unix time. [Mac], [A]
+
+| `data` key | Meaning | Source |
+|---|---|---|
+| `tab` | A tab. It has no children. | [Mac] |
+| `list` | A folder. The name is the item `title`. A folder can be in a folder. An icon can be in `list.customInfo.iconType`. | [Mac] [F] [C] |
+| `list` with `automaticLiveFolderData` | A live folder (GitHub). Its tabs have `liveItemID`. Import it as a normal folder. | [C], not [Mac] |
+| `splitView` | Two or more tabs side by side | [F] [Z] [N] [C], not [Mac] |
+| `itemContainer` | Root of a space section or of the favorites. Not a row. | [Mac] |
+| `tabGroup` | Cra reads its children like a split. | [C], not [Mac] |
+| `easel`, `arcDocument` | Arc's own documents, not web pages. Skip the item, but read its children if it has some. | [C] [N], not [Mac] |
+
+**Tab: title and address.**
+- Address: `data.tab.savedURL`. [Mac] [F] Nook uses `data.tab.currentURL` if `savedURL` is empty. [N]
+- Title: the item `title` if it is not null and not empty, else `data.tab.savedTitle`. [Mac] [F]
+- Other keys of `tab` (`referrerID`, `savedMuteStatus`, `activeTabBeforeCreationID`) can be absent. [Mac]
+- Schemes: Firefox and Zen take only `http`, `https`, `file` and `ftp`. [F] [Z]
+
+### Split view
+
+Not seen in the [Mac] files. All of this comes from [C], and the first point also from [F], [Z] and [N].
+
+- It is an item like a folder. Its `childrenIds` are the panes: left to right, or top to bottom.
+- `data.splitView` has `layoutOrientation` (`horizontal` = side by side, `vertical` = one above the other), `itemWidthFactors`, `focusItemID`, `timeLastActiveAt` and `customInfo`.
+- A split that the user never resized has only one factor: `[first pane, 0.5]`. After a resize, all panes have one, and the sum is 1. Give the panes without a factor equal parts of the rest.
+- A split can have one pane or none. Then import the one tab, or nothing.
+- Cra's 21 splits were all directly in a space section, with two panes, horizontal. A split in a folder is possible [?].
+- Firefox, Zen and Nook keep the tabs and drop the split.
+
+### Favorites (top tiles)
+
+- A favorite is a tile at the top of the sidebar. It belongs to a profile, not to a space. All spaces of that profile show it. [C] [F]
+- `topAppsContainerIDs` has one pair for each profile. The profile has the same forms as in a space. [Mac] for one profile, [F] [N] [A] for more.
+- The id is an `itemContainer` item with `containerType.topApps._0` = the same profile. Its children are the tiles. [Mac]
+- A favorites list can belong to a profile that no space uses. [A]
+- Firefox makes a flat list if there is a folder in the favorites. [F]
+
+### Profiles
+
+1. Read the names from `User Data/Local State`: `profile.info_cache` is an object with the folder names as keys. [Mac]
+2. The main profile of the sidebar file is the folder `Default`. [F] [Z] [C]
+3. Another profile is the folder in `directoryBasename`. Check the folder name before you use it in a path: no `/`, no `.` at the start.
+4. That folder can be absent, because spaces sync between Macs and `machineID` names the Mac. [?] Then import the space without history.
+5. A profile can have no space and an empty history. [Mac] Do not make an empty profile for it.
+
+### History
+
+- `User Data/<folder>/History` is a normal Chromium SQLite file, not encrypted. [Mac]
+- Table `urls`: `url`, `title`, `visit_count`, `typed_count`, `last_visit_time`, `hidden`. Table `visits`: `url` (= `urls.id`), `visit_time`, `transition`. [Mac]
+- Times are microseconds from 1601-01-01 UTC. Subtract 11644473600000000 for Unix microseconds. [Mac] This is not the 2001 clock of the sidebar file.
+- History does not know spaces. It belongs to a profile. [Mac]
+- Copy `History`, `History-journal` and `History-wal` (if they are there) to a new folder, then open the copy. Arc locks the file while it runs.
+- `visits()` and `profiles()` in `native/mac/chrome.m` already do this for Chrome. Their query and keys work on the Arc files with no change. Only the folder is different. [Mac]
+
+### Example (invented)
+
+Only the keys that a reader needs. Real ids are mostly UUIDs. It has a Little Arc window first, a second profile, a nested folder and a split.
+
+```json
+{"version": 1, "sidebar": {"containers": [
+  {"littleBrowser": {"_0": "little-1"}},
+  {"spaces": ["space-9", {"id": "space-9", "profile": {"default": true}, "containerIDs": ["unpinned", "open-9", "pinned", "pin-9"]}],
+   "topAppsContainerIDs": [], "items": []},
+  {"global": {}},
+  {
+    "spaces": [
+      "space-1", {"id": "space-1", "title": "Example Work", "profile": {"default": true},
+                  "containerIDs": ["unpinned", "open-1", "pinned", "pin-1"]},
+      "space-2", {"id": "space-2", "title": "Example Home",
+                  "profile": {"custom": {"_0": {"directoryBasename": "Profile 1", "machineID": "mac-1"}}},
+                  "containerIDs": ["pinned", "pin-2", "unpinned", "open-2"]}
+    ],
+    "topAppsContainerIDs": [{"default": {}}, "top-1"],
+    "items": [
+      "top-1", {"id": "top-1", "parentID": null, "childrenIds": ["tab-1"], "title": null,
+                "data": {"itemContainer": {"containerType": {"topApps": {"_0": {"default": {}}}}}}},
+      "tab-1", {"id": "tab-1", "parentID": "top-1", "childrenIds": [], "title": null,
+                "data": {"tab": {"savedTitle": "Fake Mail", "savedURL": "https://example.com/mail"}}},
+      "pin-1", {"id": "pin-1", "parentID": null, "childrenIds": ["folder-1", "split-1"], "title": null,
+                "data": {"itemContainer": {"containerType": {"spaceItems": {"_0": "space-1"}}}}},
+      "folder-1", {"id": "folder-1", "parentID": "pin-1", "childrenIds": ["tab-2", "folder-2"], "title": "Sample Folder",
+                   "data": {"list": {}}},
+      "tab-2", {"id": "tab-2", "parentID": "folder-1", "childrenIds": [], "title": "My Name For It",
+                "data": {"tab": {"savedTitle": "Fake Page", "savedURL": "https://example.com/page"}}},
+      "folder-2", {"id": "folder-2", "parentID": "folder-1", "childrenIds": ["tab-5"], "title": "Inner Folder",
+                   "data": {"list": {"customInfo": {"iconType": {"icon": "star"}}}}},
+      "tab-5", {"id": "tab-5", "parentID": "folder-2", "childrenIds": [], "title": null,
+                "data": {"tab": {"savedTitle": "Inner Page", "savedURL": "https://example.com/inner"}}},
+      "split-1", {"id": "split-1", "parentID": "pin-1", "childrenIds": ["tab-3", "tab-4"], "title": null,
+                  "data": {"splitView": {"layoutOrientation": "horizontal", "itemWidthFactors": ["tab-3", 0.5]}}},
+      "tab-3", {"id": "tab-3", "parentID": "split-1", "childrenIds": [], "title": null,
+                "data": {"tab": {"savedTitle": "Left", "savedURL": "https://example.com/left"}}},
+      "tab-4", {"id": "tab-4", "parentID": "split-1", "childrenIds": [], "title": null,
+                "data": {"tab": {"savedTitle": "Right", "savedURL": "https://example.com/right"}}},
+      "open-1", {"id": "open-1", "parentID": null, "childrenIds": ["tab-6"], "title": null,
+                 "data": {"itemContainer": {"containerType": {"spaceItems": {"_0": "space-1"}}}}},
+      "tab-6", {"id": "tab-6", "parentID": "open-1", "childrenIds": [], "title": null,
+                "data": {"tab": {"savedTitle": "Open Page", "savedURL": "https://example.com/open"}}},
+      "pin-2", {"id": "pin-2", "parentID": null, "childrenIds": [], "title": null,
+                "data": {"itemContainer": {"containerType": {"spaceItems": {"_0": "space-2"}}}}},
+      "open-2", {"id": "open-2", "parentID": null, "childrenIds": [], "title": null,
+                 "data": {"itemContainer": {"containerType": {"spaceItems": {"_0": "space-2"}}}}}
+    ]
+  }
+]}}
+```
+
+A correct reader gives: space "Example Work" (folder with a tab and an inner folder, one split, one open tab), space "Example Home" (empty, `Profile 1`), and one favorite for `Default`. Nothing comes from `space-9`.
+
+### Reader rules
+
+- The file is input from outside. Check each type. Keep a visited set and a depth limit, so a loop in `childrenIds` cannot hang the reader. Firefox stops at 32 levels. [F] [N]
+- Skip a pair or an item that is wrong, and read the rest. An id that is not in `items` is not an error. [F]
+- Only read. Do not change the Arc folder.
+- In Vein, a group cannot be in a group, and a split has exactly two tabs. So nested folders and splits with three panes need a decision in T-14.
+- Arc could also write `Arc Data Export.md`, a list of all spaces and tabs. [C] The reader does not need it.
+
+Unknown [?]: other values of `version`, and if the last Arc release changes or removes these files.
+
+Verdict: confirmed on real data: file location, lists with keys, spaces, pinned and open sections, nested folders, favorites of the main profile, both forms of the default profile, ids that are not UUIDs, the 2001 clock, no `Bookmarks` file, profile names, history. Not confirmed on real data, public sources only: split view, spaces and favorites of a second profile, Little Arc windows, emoji icons, live folders, `tabGroup`.
