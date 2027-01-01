@@ -1,0 +1,74 @@
+/// The part of the settings that shows what the sites of a profile may do.
+namespace vein
+
+/// The rights of the profile `home`, as "origin, kind" lines with a tab character between them. `runs` = false: Vein does not know them.
+pub struct Rights { pub home: u64 = 0, pub runs: bool = false, pub lines: Vec<str> = [] }
+
+pub fn App.read_rights(mut s: App) needs { Web } {
+    let home = s.b.home(s.b.space)
+    let buf = Vec.filled<u8>(65536, 0)
+    let n = Web.rights(home, mut buf)
+    // Lines that do not fit are left out. A line is shorter than 4096 bytes.
+    while n + 4096 > buf.len() {
+        buf = Vec.filled<u8>(buf.len() * 2, 0)
+        n = Web.rights(home, mut buf)
+    }
+    let text = std.text.from_utf8_lossy(buf.view_of()[0..n])
+    s.rights = Rights { home, runs: Web.runs(home) != 0, lines: [x.clone() for x in text.split("\n") if !x.is_empty()] }
+}
+
+/// The text of an empty list. A profile that does not run can have rights, so the text must not say that it has none.
+pub fn rights_note(home: u64, runs: bool) -> str {
+    // The private space keeps nothing when it does not run.
+    if home == 1 { "No site has a permission in the private space." }
+    else if runs { "No site has a permission in this profile." }
+    else { "This profile is not running. Open a page in it to see its permissions." }
+}
+
+/// A right in short words, and the text of its button. One click takes all "other" rights of a site back.
+pub fn right_words(kind: str) -> (str, str) {
+    let what = match kind {
+        "location" => "Location", "notifications" => "Notifications", "clipboard" => "Clipboard", "downloads" => "More downloads"
+        "network" => "Local network", "this mac" => "Apps on this Mac", "files" => "Change files", "cookies" => "Cookies in other sites"
+        "keys" => "All keys", "pointer" => "Hold the pointer", "windows" => "Windows on your screens"
+        _ => return ("Other permissions", "Remove All")
+    }
+    (what, "Remove")
+}
+
+pub fn rights(s: App, l: Look, w: f32, mut v: ui.View<Msg>) {
+    let soft = v.style(ui.Style { fade_enter: true })
+    let dim = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
+    v.col("rights", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: soft, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 12.0 } }) { mut v =>
+        v.scroll("list", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            if s.rights.lines.is_empty() {
+                v.row("none", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(HANG, 0.0) }) { mut v => v.text("t", rights_note(s.rights.home, s.rights.runs), dim) }
+            }
+            for line in s.rights.lines {
+                if (try line.split_once("\t")) is .Ok(p) { right_row(mut v, l, w, line, p.before, p.after) }
+            }
+        }
+        v.row("help", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
+            v.text("t", "Camera, microphone and screen are not in this list.\nThese permissions end with the page.\nAn open page can keep a permission until it loads again.", dim)
+        }
+    }
+}
+
+priv fn right_row(mut v: ui.View<Msg>, l: Look, w: f32, line: str, origin: str, kind: str) {
+    let (what, button) = right_words(kind)
+    v.row(line, ui.Box { w: .Fill, h: .Fixed { pt: 44.0 }, gap: 12.0, align: .Center, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
+        v.col("text", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+            let a = v.style(ui.Style { font: font(13.0), color: .Some(l.ink(MAIN)) })
+            v.text("site", fit_origin(mut v, origin, font(13.0), w - 130.0), a)
+            let b = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(DIM)) })
+            v.text("what", what, b)
+        }
+        let st = v.style(ui.Style { bg: .Some(l.fill(0.09)), hover_bg: .Some(l.fill(0.14)), pressed_bg: .Some(l.fill(0.2)), radius: 8.0, squircle: true })
+        v.row("drop", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, style: st, pad: ui.Insets.xy(13.0, 0.0) }) { mut v =>
+            v.on_click(.Revoke { line: line.clone() })
+            v.describe_click_label(if button == "Remove All" { "Remove all other permissions of $origin" } else { "Remove the permission of $origin: $what" })
+            let t = v.style(ui.Style { font: bold(12.5), color: .Some(l.ink(MAIN)) })
+            v.text("t", button, t)
+        }
+    }
+}

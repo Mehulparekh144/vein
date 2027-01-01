@@ -202,6 +202,74 @@ const checks = {
     await launch(home);
   },
 
+  async "rights in the settings"() {
+    // Run with SHOTS=prefix and look at the pictures: a test cannot read the text that Vein draws.
+    const folder = join(home, "settings-rights");
+    mkdirSync(folder);
+    await quit();
+    await launch(folder);
+    const rights = async (who) => { await send(`rights ${who}`); await line(new RegExp(`^ok rights ${who}$`, "m")); return out.slice(mark).split("\n").filter((l) => /^(?!event|ok).*\t/.test(l)); };
+    /// Asks in the page and answers yes or no. This right asks nothing of macOS.
+    const fonts = async (path, allow) => {
+      mark = out.length;
+      const result = js(path, `new Promise((r) => setTimeout(r, 200)).then(() => queryLocalFonts()).then((f) => f.length > 0, (e) => e.name)`);
+      const [, n] = await event(26, "\\d+", "(\\d+)", `other\t${site}/`);
+      await send(`permit ${n} ${allow}`);
+      return result;
+    };
+    /// The window is not on the screen, so it draws only when an event comes.
+    const settle = async () => { for (let i = 0; i < 12; i++) await send(`move 640 ${30 + (i % 2)}`); };
+    // The window is 1280 x 820, so the panel is at 280, 119.
+    const part = async (name) => {
+      await send("menu Vein/Settings…");
+      await settle();
+      await send("click 370 332"); // Permissions
+      await settle();
+      if (process.env.SHOTS) { await send(`shot ${process.env.SHOTS}-rights-${name}.png`); await sleep(400); }
+    };
+    /// Clicks the button of the first row.
+    const remove = async () => { await send("click 950 204"); await settle(); };
+
+    await open("/words");
+    assert.equal(await fonts("/words", 1), true);
+    await part("list");
+    await remove();
+    assert.deepEqual(await rights(0), []);
+    await send("key escape");
+    assert.equal(await fonts("/words", 0), false, "the page did not ask again");
+
+    // A profile keeps running without pages.
+    await send("menu Spaces/New Profile…", "text Work", "key return");
+    const work = (await until("the profile", () => session(folder).profiles[0])).id;
+    await open("/words2");
+    assert.equal(await fonts("/words2", 1), true);
+    await send("key cmd+w");
+    await until("no page of Work", async () => !(await targets()).some((t) => t.url.endsWith("/words2")));
+    assert.deepEqual(await rights(work), [`${site}\tother`]);
+    await send(`revoke ${work} ${site} other`);
+    assert.deepEqual(await rights(work), []);
+    await open("/words2");
+    assert.equal(await fonts("/words2", 1), true);
+    await send("key cmd+w");
+    await until("the closed tab in the session", () => !session(folder).tabs.some((t) => t.url.endsWith("/words2")));
+
+    // Work is on the screen after the start, and it did not start: it has no page.
+    await quit();
+    await launch(folder);
+    await part("not-running"); // "This profile is not running."
+    assert.deepEqual(await rights(work), [], "the part started the profile");
+    await send("key escape");
+    await open("/words2");
+    await until("the right of Work", async () => (await rights(work)).length === 1);
+    await part("running");
+    await remove();
+    assert.deepEqual(await rights(work), [], "the list did not show the line");
+    if (process.env.SHOTS) { await send(`shot ${process.env.SHOTS}-rights-empty.png`); await sleep(400); }
+    await send("key escape");
+    await quit();
+    await launch(home);
+  },
+
   async "mouse: a game holds it, and Escape gives it back"() {
     await open("/words"); // a tab that nobody sees
     // Game sites show the game in a frame from another site.

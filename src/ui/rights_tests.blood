@@ -1,0 +1,14 @@
+namespace vein
+
+test "only a profile that runs says that no site has a permission" {
+    assert rights_note(0, true) == "No site has a permission in this profile."
+    assert rights_note(7, false) == "This profile is not running. Open a page in it to see its permissions."
+    // With and without a private context.
+    assert rights_note(1, false) == rights_note(1, true)
+}
+
+test "a kind without its own words takes all of them back" {
+    assert right_words("location") == ("Location", "Remove")
+    assert right_words("other") == ("Other permissions", "Remove All")
+    assert right_words("new") == ("Other permissions", "Remove All")
+}
