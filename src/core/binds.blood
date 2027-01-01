@@ -74,6 +74,14 @@ pub enum Action {
     Tab { n: u64 }
 }
 
+/// True = Vein takes the shortcut of this action before the page. A page must not keep the user in its tab. All others go to the page first, as in Chrome.
+pub fn Action.is_reserved(a: Action) -> bool {
+    match a {
+        .CommandBar | .CloseTab | .ReopenTab | .NewSpace | .NewPrivateSpace | .SwitchTab | .SwitchTabBack | .NextTab | .PreviousTab | .NextSpace | .PreviousSpace => true
+        _ => false
+    }
+}
+
 /// The name in the binds file, the action, and the title for people. The menus use the same titles.
 pub fn actions() -> Vec<(str, Action, str)> {
     [
@@ -306,6 +314,9 @@ pub fn Binds.keys_of(b: Binds, a: Action) -> str {
     for k in b.keys { if k.action == a { return k.chord.symbols() } }
     ""
 }
+
+/// One shortcut in each line for the native side, with `!` in front of a reserved one.
+pub fn Binds.chords(b: Binds) -> str { std.text.join(["${if k.action.is_reserved() { "!" } else { "" }}${k.chord.name()}" for k in b.keys], "\n") }
 
 pub fn Binds.action(b: Binds, c: Chord) -> Option<Action> {
     for k in b.keys { if k.chord == c { return .Some(k.action) } }

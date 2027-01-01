@@ -60,6 +60,8 @@ void copy_text(NSString *text);
 void sure(NSString *text, void (^yes)(void));
 bool testing(void);
 void quiet_forms(cef_request_context_t *c);
+bool chord_asks(NSEvent *e); // true = a shortcut of Vein that the page gets first
+void chord_unused(NSEvent *e, bool old);
 void drop_homes(void);
 
 // chrome.m and arc.m

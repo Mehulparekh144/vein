@@ -48,6 +48,15 @@ test "cmd and a digit go to a tab" {
     assert mine.action(k("cmd+2")) == .Some(Action.Reload) && mine.action(k("cmd+3")) == .Some(Action.Tab { n: 3 })
 }
 
+test "only the actions for tabs and spaces come before the page" {
+    let kept = [x.0.clone() for x in actions() if x.1.is_reserved()]
+    assert std.text.join(kept, " ") == "command-bar close-tab reopen-tab new-space new-private-space next-tab previous-tab switch-tab switch-tab-back next-space previous-space"
+    // The mark belongs to the action, also with a shortcut of the user.
+    let lines = Binds.load("key cmd+t off\nkey cmd+k command-bar\nkey cmd+w print").chords().split("\n")
+    for l in ["!cmd+k", "cmd+w", "cmd+s", "!ctrl+tab"] { assert lines.contains(l) }
+    for l in ["cmd+t", "!cmd+t", "!cmd+w", "!cmd+s"] { assert !lines.contains(l) }
+}
+
 test "off removes a default" {
     let b = Binds.load("gh off\nkey Shift+cmd+T off\n? off\nkey cmd+l off now")
     assert b.expand("gh x") is .None
