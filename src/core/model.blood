@@ -170,6 +170,9 @@ pub fn Browser.saved(b: Browser) -> Browser {
     c.closed.retain { t => !b.is_private(t.space) }
     c.splits.retain { p => b.tab_ix(p.left) is .Some(i) && !b.is_private(b.tabs[i].space) }
     c.unblocked_private = []
+    // The tab in memory keeps the password, so that it can sign in when it loads.
+    for t in mut c.tabs { t.url = without_user(t.url); t.title = without_user(t.title) }
+    for t in mut c.closed { t.url = without_user(t.url); t.title = without_user(t.title) }
     move c
 }
 
@@ -191,7 +194,7 @@ priv fn Browser.set_active(mut b: Browser, space: u64, tab: Option<u64>) {
 pub fn Browser.open(mut b: Browser, url: str, title: str) -> u64 {
     let id = b.take_id()
     let space = b.space
-    b.tabs.push(Tab { id, space, place: .Loose, url: url.clone(), title: title.clone() })
+    b.tabs.push(Tab { id, space, place: .Loose, url: url.clone(), title: without_user(title) })
     b.set_active(space, .Some(id))
     id
 }

@@ -504,3 +504,17 @@ test "a profile has its own extensions" {
     let _ = b.add_private()
     assert b.own_extensions().is_empty()
 }
+
+test "a password in an address does not go to the disk" {
+    let b = Browser.new()
+    let url = "http://me:pa55@a.dev/x"
+    let shut = b.open(url, url)
+    let _ = b.close(shut)
+    let open = b.open(url, url)
+    // The tab can still sign in.
+    assert b.tabs[b.tab_ix(open) ?? 0].url == url
+    assert b.tabs[b.tab_ix(open) ?? 0].title == "http://a.dev/x"
+    let c = b.saved()
+    assert c.tabs.len() == 1 && c.closed.len() == 1
+    assert !std.json.encode(c).contains("pa55")
+}

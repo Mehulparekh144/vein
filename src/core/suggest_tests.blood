@@ -120,3 +120,19 @@ test "site names" {
     assert short("https://www.a.dev/x/") == "a.dev/x"
     assert short("https://") == ""
 }
+
+test "an address without the user" {
+    assert without_user("https://a.dev/x") == "https://a.dev/x"
+    assert without_user("http://me@a.dev/") == "http://a.dev/"
+    assert without_user("https://me:pa55@a.dev:8/x") == "https://a.dev:8/x"
+    assert without_user("http://me:p@ss@a.dev") == "http://a.dev"
+    assert without_user("https://a.dev/@me?to=a@b.c#@x") == "https://a.dev/@me?to=a@b.c#@x"
+    assert without_user("https://a.dev\\@evil.example") == "https://a.dev\\@evil.example"
+    assert without_user("view-source:http://me:pa55@a.dev/x") == "view-source:http://a.dev/x"
+    assert without_user("HTTP://me:pa55@a.dev/") == "HTTP://a.dev/"
+    assert without_user("https:///me:pa55@a.dev/x") == "https:///a.dev/x"
+    assert without_user("HTTP: ask me@a.dev") == "HTTP: ask me@a.dev"
+    assert without_user("mail me@a.dev") == "mail me@a.dev"
+    assert without_user("mailto:me@a.dev") == "mailto:me@a.dev"
+    assert without_user("") == ""
+}
