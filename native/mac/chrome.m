@@ -33,7 +33,7 @@ static NSArray<NSArray<NSString *> *> *profiles(void) {
 }
 
 /// Only pages of the web come in: no scripts and no files. Without the user name and the password.
-static NSString *page_url(id url) {
+NSString *page_url(id url) {
     if (![url isKindOfClass:NSString.class] || [url length] > 2048) return nil;
     return [url hasPrefix:@"https://"] || [url hasPrefix:@"http://"] ? without_user(url) : nil;
 }
@@ -100,7 +100,8 @@ int32_t vein_import(const uint8_t *file, size_t n) {
     NSAlert *a = [NSAlert new];
     a.messageText = @"Import from Another Browser";
     a.informativeText = @"Bookmarks become tabs in a new space, and folders become groups. Vein reads copies and changes nothing in the other browser. Passwords and cookies stay there.";
-    NSButton *marks = box(@"Bookmarks"), *past = box(@"History");
+    bool arc = [[all valueForKey:@"lastObject"] containsObject:@"Arc"];
+    NSButton *marks = box(arc ? @"Bookmarks and tabs" : @"Bookmarks"), *past = box(@"History");
     NSMutableArray<NSButton *> *who = [NSMutableArray new];
     bool several = ![all.firstObject[2] isEqualToString:all.lastObject[2]];
     for (NSArray *p in all) [who addObject:box(several ? [NSString stringWithFormat:@"%@: %@", p[2], p[1]] : all.count == 1 ? p[1] : [NSString stringWithFormat:@"Profile “%@”", p[1]])];
@@ -115,13 +116,26 @@ int32_t vein_import(const uint8_t *file, size_t n) {
     [a beginSheetModalForWindow:g_host.window completionHandler:^(NSModalResponse r) {
         if (r != NSAlertFirstButtonReturn) return;
         NSMutableArray *out = [NSMutableArray new];
+        NSMutableDictionary<NSString *, NSDictionary *> *arcs = [NSMutableDictionary new]; // the selected profiles of Arc, by folder
+        NSString *arc_root = nil;
+        NSMutableSet<NSString *> *known = [NSMutableSet new]; // all profiles of Arc in Local State
         for (NSUInteger i = 0; i < all.count; i++) {
-            if (!who[i].state) continue;
             NSString *dir = all[i][0], *profile = all[i][1], *browser = all[i][2];
+            if ([browser isEqualToString:@"Arc"]) [known addObject:dir.lastPathComponent];
+            if (!who[i].state) continue;
             bool first = !i || ![all[i - 1][2] isEqualToString:browser];
             // Chrome keeps the names of its profiles. Another browser says where they come from.
             NSString *name = [browser isEqualToString:@"Chrome"] ? profile : first ? browser : [NSString stringWithFormat:@"%@ %@", browser, profile];
             [out addObject:@{@"name": name, @"first": @(first), @"links": marks.state ? links(dir) : @[], @"visits": past.state ? visits(dir) : @[]}];
+            if (marks.state && [browser isEqualToString:@"Arc"]) {
+                arcs[dir.lastPathComponent] = @{@"name": name, @"first": @(first)};
+                arc_root = dir.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+            }
+        }
+        for (NSDictionary *s in arc_root ? arc_spaces(arc_root) : @[]) {
+            // A space can have a profile that Local State does not have. It comes in too.
+            NSDictionary *p = arcs[s[@"dir"]] ?: ([known containsObject:s[@"dir"]] ? nil : @{@"name": [@"Arc " stringByAppendingString:s[@"dir"]], @"first": @NO});
+            if (p) [out addObject:@{@"name": p[@"name"], @"first": p[@"first"], @"space": s[@"space"], @"links": s[@"links"], @"visits": @[]}];
         }
         [[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] writeToFile:to options:NSDataWritingAtomic error:nil];
         push(EV_CHROME, 0, 0, nil);

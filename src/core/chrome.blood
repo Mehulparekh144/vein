@@ -5,17 +5,35 @@ namespace vein
 @derive(std.Json)
 pub struct Link { pub folder: str, pub title: str, pub url: str }
 
-/// What `native/mac/chrome.m` read from one profile of a browser. `first` = the first profile of that browser: it goes to Personal.
+/// What `native/mac/chrome.m` read from one profile of a browser. `first` = the first profile of that browser: it goes to Personal. `space` = the name of a space of Arc, and "" for all else.
 @derive(std.Json)
-pub struct Chrome { pub name: str, pub first: bool, pub links: Vec<Link>, pub visits: Vec<Visit> }
+pub struct Chrome { pub name: str, pub first: bool, pub space: str = "", pub links: Vec<Link>, pub visits: Vec<Visit> }
 
-/// Links become tabs of the space `name`, and folders become closed groups. Links that the profile has already stay out, so a second import adds only what is new. The answer is the number of new tabs.
-pub fn Browser.take_links(mut b: Browser, name: str, profile: u64, links: Vec<Link>) -> u64 {
+/// The space that gets the links.
+pub fn Chrome.target(c: Chrome) -> str { if c.space.is_empty() { c.name.clone() } else { c.space.clone() } }
+
+/// A line break or a tab in a name moves the rows of a menu.
+pub fn Chrome.clean(mut c: Chrome) {
+    c.name = one_line(c.name)
+    c.space = one_line(c.space)
+    for l in mut c.links {
+        l.folder = one_line(l.folder)
+        l.title = one_line(l.title)
+    }
+}
+
+priv fn one_line(s: str) -> str { s.replace("\r", " ").replace("\n", " ").replace("\t", " ") }
+
+/// Links become tabs of the space `name`, and folders become closed groups. Links that the profile has already stay out, or with `own` only the links that the space has: two spaces of Arc can have the same link. So a second import adds only what is new. The answer is the number of new tabs.
+pub fn Browser.take_links(mut b: Browser, name: str, profile: u64, links: Vec<Link>, own: bool = false) -> u64 {
+    let at = b.spaces.find_index({ s => s.name == name && !s.private && s.profile == profile })
+    // 0 is no space.
+    let to = if at is .Some(i) { b.spaces[i].id } else { 0 }
     let seen = Set.new<str>()
-    for t in b.tabs { if b.home(t.space) == profile { let _ = seen.insert(t.url.clone()) } }
+    for t in b.tabs { if if own { t.space == to } else { b.home(t.space) == profile } { let _ = seen.insert(t.url.clone()) } }
     let fresh = [l.clone() for l in links if seen.insert(l.url.clone())]
     if fresh.is_empty() { return 0 }
-    if b.spaces.find_index({ s => s.name == name && !s.private && s.profile == profile }) is .Some(i) { b.space = b.spaces[i].id } else {
+    if to != 0 { b.space = to } else {
         let id = b.add_space(name)
         let _ = b.set_profile(id, profile)
     }
@@ -66,9 +84,10 @@ pub fn App.take_chrome(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs 
     } catch { std.sys.IoError { .. } => [] }
     let (tabs, pages) = (0u64, 0u64)
     let first = s.b.space
-    for p in all {
+    for p in mut all {
+        p.clean()
         let profile = if p.first { 0 } else if s.b.profiles.find_index({ x => x.name == p.name }) is .Some(i) { s.b.profiles[i].id } else { s.b.add_profile(p.name) }
-        let n = s.b.take_links(p.name, profile, p.links)
+        let n = s.b.take_links(p.target(), profile, p.links, !p.space.is_empty())
         if tabs == 0 && n > 0 { first = s.b.space }
         tabs += n
         pages += take_visits(mut s.past, profile, p.visits)

@@ -950,6 +950,58 @@ const checks = {
     await app.quit();
   },
 
+  async "import from Arc"() {
+    // An invented file, after the example in docs/RESEARCH.md. The format was never read from a real file here.
+    const home = mkdtempSync(join(tmpdir(), "vein-daily-")), arc = join(home, "Library/Application Support/Arc");
+    for (const dir of ["Default", "Profile 1"]) mkdirSync(join(arc, "User Data", dir), { recursive: true });
+    writeFileSync(join(arc, "User Data/Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Me" }, "Profile 1": { name: "Side" } } } }));
+    const pairs = (...items) => items.flatMap((x) => [x.id, x]);
+    const row = (id, data, childrenIds = [], title = null) => ({ id, childrenIds, title, data });
+    const tab = (id, title, url = `https://${id}.test/`) => row(id, { tab: { savedTitle: title, savedURL: url } });
+    const section = (id, ...children) => row(id, { itemContainer: {} }, children);
+    const work = { id: "s1", title: "Example Work", profile: { default: true }, containerIDs: ["unpinned", "open-1", "pinned", "pin-1"] };
+    const side = { id: "s2", title: "Example Home", profile: { custom: { _0: { directoryBasename: "Profile 1" } } }, containerIDs: ["pinned", "pin-2", "unpinned", "open-2"] };
+    // A second space of the first profile, with a link of the first space.
+    const play = { id: "s3", title: "Example Play", profile: { default: true }, containerIDs: ["pinned", "pin-3"] };
+    const write = (items) => writeFileSync(join(arc, "StorableSidebar.json"), JSON.stringify({ version: 1, sidebar: { containers: [
+      { littleBrowser: { _0: "little" } }, { spaces: pairs({ ...work, id: "s9", title: "Little" }), items: [] },
+      { global: {} }, { spaces: pairs(work, side, play), topAppsContainerIDs: [{ default: {} }, "top"], items }] } }));
+    write([...pairs(
+      section("top", "mail"), tab("mail", "Fake Mail"),
+      section("pin-1", "folder", "split", "script"), row("folder", { list: {} }, ["page", "inner"], "Sample"), tab("page", "Fake Page"),
+      row("inner", { list: {} }, ["deep"], "Inner"), tab("deep", "Deep Page"),
+      row("split", { splitView: {} }, ["left", "right"]), tab("left", "Left"), tab("right", "Right"), tab("script", "Bad", "javascript:alert(1)"),
+      section("open-1", "open"), tab("open", "Open Page"), section("pin-2", "home"), tab("home", "Home Page"), section("open-2"),
+      section("pin-3", "same"), tab("same", "Same Page", "https://page.test/")), 7, null, "x", []]);
+    const app = await start(home);
+    const take = async () => {
+      await app.send("menu File/Import from Another Browser…");
+      await app.sheet(/Import from Another Browser/);
+      await app.send("button Import");
+      await app.sheet(/^$/);
+    };
+    const rows = () => app.state().tabs.map((t) => [app.state().spaces.find((x) => x.id === t.space).name, app.state().groups.find((g) => g.id === t.place.Group?.id)?.name, t.title]);
+    await take();
+    await until("the tabs", () => app.state().tabs.length === 8);
+    assert.deepEqual(rows(), [["Arc", undefined, "Fake Mail"], ["Example Work", "Sample", "Fake Page"], ["Example Work", "Sample / Inner", "Deep Page"],
+      ["Example Work", undefined, "Left"], ["Example Work", undefined, "Right"], ["Example Work", undefined, "Open Page"], ["Example Home", undefined, "Home Page"], ["Example Play", undefined, "Same Page"]]);
+    assert.equal(app.state().spaces.find((x) => x.name === "Example Home").profile, app.state().profiles.find((p) => p.name === "Arc Side").id);
+    // The second time there is nothing new.
+    await take();
+    await sleep(1500);
+    assert.equal(app.state().tabs.length, 8);
+    // A broken file with a loop ends, and wrong parts give nothing.
+    write(pairs(section("pin-1", "a"), row("a", { list: {} }, ["a", "pin-1", 3, "gone", "new"], "Loop"), tab("new", "New"), section("open-1"), { id: "pin-2", data: 5 }));
+    await take();
+    await until("the new tab", () => app.state().tabs.length === 9);
+    assert.deepEqual(rows().at(-1), ["Example Work", "Loop", "New"]);
+    writeFileSync(join(arc, "StorableSidebar.json"), "{broken");
+    await take();
+    await sleep(1500);
+    assert.equal(app.state().tabs.length, 9);
+    await app.quit();
+  },
+
   async "extensions"() {
     // The folder of Chromium is on another disk. The extensions stay with Vein.
     const { home, data } = linked();

@@ -62,6 +62,11 @@ bool testing(void);
 void quiet_forms(cef_request_context_t *c);
 void drop_homes(void);
 
+// chrome.m and arc.m
+NSString *page_url(id url); // nil = not a page of the web
+/// The favorites (`space` = "") and the spaces of Arc: `dir` (folder of the profile), `space` and `links`. `root` = the folder of Arc.
+NSArray<NSDictionary *> *arc_spaces(NSString *root);
+
 // look.m
 /// The corner of the window minus the space around the page, so both corners have the same center. macOS 26 makes a window with a toolbar 26 pt round.
 static inline CGFloat page_radius(void) { if (@available(macOS 26, *)) return 18; return 12; }
