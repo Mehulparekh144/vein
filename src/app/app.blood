@@ -403,7 +403,10 @@ pub fn App.hits(s: App, bar: Bar) -> Vec<Hit> {
             act: if text.is_empty() { .Nothing } else { .NewSpace { name: text.clone() } } }]
         .Profile { .. } => [Hit { title: if text.is_empty() { "Type a name for the profile" } else { "New profile $text" }, detail: "Its own sign-ins, cookies and history"
             act: if text.is_empty() { .Nothing } else { .NewProfile { name: text.clone() } } }]
-        .Rename { .. } => [Hit { title: if text.is_empty() { "Type a new name" } else { "Rename to $text" }, detail: "", act: if text.is_empty() { .Nothing } else { .Rename { name: text.clone() } } }]
+        // A tab without a name shows the title of its page, so an empty text is an answer.
+        .Rename { of } => if text.is_empty() && of is .Tab { .. } { [Hit { title: "Use the page title", detail: "", act: .Rename { name: "" } }] } else {
+            [Hit { title: if text.is_empty() { "Type a new name" } else { "Rename to $text" }, detail: "", act: if text.is_empty() { .Nothing } else { .Rename { name: text.clone() } } }]
+        }
         .Group { .. } => {
             let low = std.text.lower(text)
             let out = [Hit { title: g.name.clone(), detail: "Move the tab to this group", act: .Join { group: g.id } }

@@ -458,6 +458,15 @@ test "bookmarks of Chrome become tabs and closed groups, one time only" {
     assert b.profile(b.space) == p
 }
 
+test "the title of the page as a tab name is not stored" {
+    let b = Browser.new()
+    let t = b.open("https://a.com/", "Title ")
+    b.name_tab(t, "Mine")
+    assert b.tabs[0].name == "Mine"
+    b.name_tab(t, "Title")
+    assert b.tabs[0].name == ""
+}
+
 test "history of Chrome comes in without a change of the own history" {
     let past: Vec<Visit> = [Visit { url: "https://a.com/", title: "Own", count: 7, last: 50 }]
     let new: Vec<Visit> = [Visit { url: "https://a.com/", title: "A", count: 1, last: 90 }, Visit { url: "https://b.com/", title: "", count: 2, last: 60 }]
@@ -552,4 +561,16 @@ test "an old file and a password get a safe pinned address" {
     let c = b.saved()
     assert c.tabs[0].pin_url == "http://a.dev/x" && c.closed[0].pin_url == "http://a.dev/x"
     assert !std.json.encode(c).contains("pa55")
+}
+
+test "a tab shows its own name, and an old file has none" {
+    let old = "{\"id\":5,\"space\":1,\"place\":\"Loose\",\"url\":\"https://a.dev/\",\"title\":\"Page\"}"
+    let t: Tab = std.json.decode(old)?
+    assert t.name == "" && t.label() == "Page"
+    t.name = "Mine"
+    assert t.label() == "Mine"
+    let b = Browser.new()
+    t.name = "http://me:pa55@a.dev/"
+    b.tabs.push(t)
+    assert !std.json.encode(b.saved()).contains("pa55")
 }

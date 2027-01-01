@@ -16,6 +16,16 @@ pub struct Tab {
     pub profile: Option<u64> = .None
     /// The address that the tab had when the user pinned it. "" = none.
     pub pin_url: str = ""
+    /// The name that the user gave the tab. "" = none, then the title of the page shows.
+    pub name: str = ""
+}
+
+/// The text that stands for the tab.
+pub fn Tab.label(t: Tab) -> str { if t.name.is_empty() { t.title.clone() } else { t.name.clone() } }
+
+/// The title of the page as a name is no name: the title can change later.
+pub fn Browser.name_tab(mut b: Browser, id: u64, name: str) {
+    if b.tab_ix(id) is .Some(i) { b.tabs[i].name = if name == b.tabs[i].title.trim() { "" } else { name.clone() } }
 }
 
 @derive(Eq, std.Json)
@@ -174,8 +184,8 @@ pub fn Browser.saved(b: Browser) -> Browser {
     c.splits.retain { p => b.tab_ix(p.left) is .Some(i) && !b.is_private(b.tabs[i].space) }
     c.unblocked_private = []
     // The tab in memory keeps the password, so that it can sign in when it loads.
-    for t in mut c.tabs { t.url = without_user(t.url); t.title = without_user(t.title); t.pin_url = without_user(t.pin_url) }
-    for t in mut c.closed { t.url = without_user(t.url); t.title = without_user(t.title); t.pin_url = without_user(t.pin_url) }
+    for t in mut c.tabs { t.url = without_user(t.url); t.title = without_user(t.title); t.pin_url = without_user(t.pin_url); t.name = without_user(t.name) }
+    for t in mut c.closed { t.url = without_user(t.url); t.title = without_user(t.title); t.pin_url = without_user(t.pin_url); t.name = without_user(t.name) }
     move c
 }
 

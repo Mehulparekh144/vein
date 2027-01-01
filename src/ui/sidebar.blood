@@ -281,7 +281,7 @@ priv fn pins(s: App, l: Look, mut v: ui.View<Msg>) {
                     let t = s.b.tab_ix(id) ?? return
                     v.on_click(.Show { id })
                     v.on_drag({ ev => .Some(.Drag { row: .Tab { id }, ev }) })
-                    v.describe_click_label(s.b.tabs[t].title)
+                    v.describe_click_label(s.b.tabs[t].label())
                     site_icon(s, l, mut v, s.b.tabs[t].url, s.busy.contains(id), 20.0, 1.0)
                     if s.live.has_sound_sign(id) { sound_sign(s, l, id, mut v) }
                 }
@@ -344,7 +344,7 @@ priv fn tab_row(s: App, l: Look, id: u64, mut v: ui.View<Msg>) {
             let f = if on { bold(13.0) } else { font(13.0) }
             let text = v.style(ui.Style { font: f, color: .Some(l.ink(if on { MAIN } else { BODY })) })
             let room = IN - inset - 33.0 - (if over { 36.0 } else { 10.0 }) - (if mark.is_empty() { 0.0 } else { 25.0 }) - (if sound { 27.0 } else { 0.0 })
-            v.text_box("title", fit(mut v, s.b.tabs[i].title, f, room), .Fill, .Hug, text)
+            v.text_box("title", fit(mut v, s.b.tabs[i].label(), f, room), .Fill, .Hug, text)
             if !mark.is_empty() { symbol(mut v, "mark", mark, 16.0, 11.0, if mark.starts_with("rect") { l.ink(DIM) } else { l.accent }) }
             if over { icon_button(mut v, l, "close", "xmark", "Close the tab", true, .Close { id }) }
         }

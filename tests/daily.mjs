@@ -1845,6 +1845,42 @@ const checks = {
     await next.quit();
   },
 
+  async "a tab with its own name"() {
+    const app = await start();
+    await app.open("/type");
+    await app.open("/next");
+    const tab = (a) => a.state().tabs.find((t) => t.url === site + "/type");
+    const active = (a) => a.state().tabs.find((t) => t.id === a.state().spaces[0].active).url.replace(site, "");
+    // The menu of the first row of the list.
+    const rename = async (a, ...keys) => {
+      await a.send("choose Rename Tab…");
+      assert.match(await a.send("rclick 100 111"), /^item Rename Tab…\|/m);
+      for (const c of [...keys, "key return"]) await a.send(c);
+    };
+    /// The command bar goes to the other tab with this text. The first line is the search.
+    const find = async (a, text) => {
+      for (const c of ["key cmd+t", `text ${text}`, "key down", "key return"]) await a.send(c);
+      await until(`the tab for ${text}`, () => active(a) === "/type");
+      await a.send("key ctrl+tab");
+      await until("the other tab", () => active(a) === "/next");
+    };
+    await rename(app, "text   Quokka  ");
+    await until("the name", () => tab(app).name === "Quokka");
+    await app.js("/type", `document.title = "Walrus", 1`);
+    await until("the new title", () => tab(app).title === "Walrus");
+    assert.equal(tab(app).name, "Quokka");
+    await find(app, "quokka");
+    await find(app, "walrus");
+    await app.quit();
+
+    const next = await start(app.home);
+    assert.equal(tab(next).name, "Quokka");
+    await find(next, "quokka");
+    await rename(next, "key delete");
+    await until("no name", () => tab(next).name === "");
+    await next.quit();
+  },
+
   async "many tabs"() {
     const home = mkdtempSync(join(tmpdir(), "vein-daily-"));
     const file = join(home, "Library/Application Support/Vein/session.json");

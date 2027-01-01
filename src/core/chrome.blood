@@ -101,5 +101,5 @@ pub fn Browser.bookmarks(b: Browser) -> str {
     std.text.join(out, "\n")
 }
 
-priv fn anchor(t: Tab) -> str { "<DT><A HREF=\"${plain(t.url)}\">${plain(t.title)}</A>" }
+priv fn anchor(t: Tab) -> str { "<DT><A HREF=\"${plain(t.url)}\">${plain(t.label())}</A>" }
 priv fn plain(s: str) -> str { s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;") }
