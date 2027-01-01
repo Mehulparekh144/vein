@@ -114,10 +114,11 @@ static NSEvent *g_paged; // the modifier event that the page has already
     if (take && g_switching && e.type == NSEventTypeFlagsChanged && !(e.modifierFlags & held)) { g_switching = false; push(EV_SWITCH, 0, 0, nil); }
     bool ended = take && popup_ends(e);
     // Blood keeps this event from the window, so the page gets it here. Loops in other modes send it on themselves.
-    if (take && e.type == NSEventTypeFlagsChanged && e.window == g_host.window && [mode isEqual:NSDefaultRunLoopMode] && vein_typing()) {
+    // Another window (popup, web app, DevTools) has no Blood UI, so its first responder always gets it.
+    if (take && e.type == NSEventTypeFlagsChanged && [mode isEqual:NSDefaultRunLoopMode] && e.window && (e.window != g_host.window || vein_typing())) {
         BOOL was = self.handlingSendEvent;
         self.handlingSendEvent = YES;
-        [g_host.window.firstResponder flagsChanged:e];
+        [e.window.firstResponder flagsChanged:e];
         self.handlingSendEvent = was;
         g_paged = e;
     }
