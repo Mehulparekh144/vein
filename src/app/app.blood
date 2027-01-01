@@ -83,7 +83,7 @@ pub extern service Web {
     fn report() = "vein_report";
     /// Asks before something that nobody can undo: "question, text, button" with tab characters between them. A yes is event 49 with this id.
     fn sure(ident: u64, text: [u8]) = "vein_sure";
-    /// Asks what to take from Google Chrome and writes it to a file for `App.take_chrome`. Then event 50 comes. 1 = no Chrome on this Mac.
+    /// Asks what to take from other browsers and writes it to a file for `App.take_chrome`. Then event 50 comes. 1 = no browser with data on this Mac.
     fn import_chrome(file: [u8]) -> i32 = "vein_import";
     /// Asks where to save a file with bookmarks.
     fn export(text: [u8]) = "vein_export";
@@ -558,7 +558,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .EditBinds => Web.edit(s.paths.binds)
         .Report => Web.report()
         .ClearData => Web.sure(0, "Clear all browsing data?\tVein removes the history, cookies, saved page data, permission answers and extensions. Sites sign you out.\n\nYour tabs, spaces, Quick Words and settings stay.\tClear and Quit")
-        .ImportChrome => if Web.import_chrome(s.import_file()) != 0 { s.say("questionmark.circle", "Google Chrome has no data on this Mac", .None, mut c) }
+        .ImportChrome => if Web.import_chrome(s.import_file()) != 0 { s.say("questionmark.circle", "No other browser has data on this Mac", .None, mut c) }
         .ExportTabs => Web.export(s.b.bookmarks())
         .Update => {
             let how = Web.update()

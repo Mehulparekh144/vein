@@ -853,18 +853,18 @@ const checks = {
     rmSync(app.home, { recursive: true });
   },
 
-  async "google chrome"() {
-    const home = mkdtempSync(join(tmpdir(), "vein-daily-")), chrome = join(home, "Library/Application Support/Google/Chrome");
+  async "import from another browser"() {
+    const home = mkdtempSync(join(tmpdir(), "vein-daily-")), apps = join(home, "Library/Application Support"), chrome = join(apps, "Google/Chrome");
     const link = (name, url) => ({ type: "url", name, url }), folder = (name, ...children) => ({ type: "folder", name, children });
-    const profile = (dir, bar, other, rows) => {
+    const profile = (dir, bar, other, rows, chrome = join(apps, "Google/Chrome")) => {
       mkdirSync(join(chrome, dir), { recursive: true });
       writeFileSync(join(chrome, dir, "Bookmarks"), JSON.stringify({ roots: { bookmark_bar: folder("Bookmarks bar", ...bar), other: folder("Other", ...other), synced: folder("Mobile") } }));
       const sql = "CREATE TABLE urls(id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, last_visit_time INTEGER, hidden INTEGER);" + rows.map((r) => `INSERT INTO urls(url, title, visit_count, last_visit_time, hidden) VALUES(${r});`).join("");
       assert.equal(spawnSync("/usr/bin/sqlite3", [join(chrome, dir, "History"), sql]).status, 0);
     };
     const app = await start(home), data = join(home, "Library/Application Support/Vein"), menu = (x) => app.send(`menu File/${x}`);
-    // Without Chrome, Vein tells it.
-    await menu("Import from Google Chrome…");
+    // Without another browser, there is no sheet.
+    await menu("Import from Another Browser…");
     assert.match((await app.send("sheet")).match(/^sheet(.*)$/m)[1], /^$/);
     const at = 13400000000000000;
     profile("Default", [link("One", `${site}/next`), link("Bad", "javascript:alert(1)"), link("File", "file:///etc/passwd"), folder("Work", link("Two", "https://me:pw@two.test/"), folder("Deep", link("Three", "https://three.test/")))], [link("Four", "https://four.test/")],
@@ -873,8 +873,8 @@ const checks = {
     writeFileSync(join(chrome, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Me" }, "Profile 1": { name: "Job" }, "../x": { name: "Bad" } } } }));
     const files = () => ["Local State", "Default/Bookmarks", "Default/History", "Profile 1/History"].map((f) => readFileSync(join(chrome, f), "base64")).join();
     const before = files();
-    await menu("Import from Google Chrome…");
-    await app.sheet(/Import from Google Chrome.*Passwords and cookies stay in Chrome/);
+    await menu("Import from Another Browser…");
+    await app.sheet(/Import from Another Browser.*changes nothing in the other browser/);
     await app.send("button Import");
     await until("the tabs", () => app.state().tabs.length === 5);
     const b = app.state(), space = (id) => b.spaces.find((x) => x.id === id), group = (t) => b.groups.find((g) => g.id === t.place.Group?.id)?.name;
@@ -889,11 +889,57 @@ const checks = {
     assert.equal(files(), before);
     assert.ok(!existsSync(join(data, "import.json")));
     // The second time there is nothing new.
-    await menu("Import from Google Chrome…");
-    await app.sheet(/Import from Google Chrome/);
+    await menu("Import from Another Browser…");
+    await app.sheet(/Import from Another Browser/);
     await app.send("button Import");
     await sleep(1500);
     assert.equal(app.state().tabs.length, 5);
+
+    // Other browsers with the same files. A broken one does not show.
+    const states = (dir, names) => writeFileSync(join(apps, dir, "Local State"), JSON.stringify({ profile: { info_cache: Object.fromEntries(Object.entries(names).map(([k, name]) => [k, { name }])) } }));
+    const arc = join(apps, "Arc/User Data"), brave = join(apps, "BraveSoftware/Brave-Browser");
+    const visit = (name) => [`'https://${name}.test/seen', '${name}', 1, ${at}, 0`];
+    profile("Default", [link("A", "https://a.test/")], [], visit("a"), arc);
+    profile("Profile 1", [link("Side", "https://side.test/")], [], visit("side"), arc);
+    profile("Default", [link("B", "https://b.test/")], [], visit("b"), brave);
+    states("Arc/User Data", { Default: "Me", "Profile 1": "Side" });
+    states("BraveSoftware/Brave-Browser", { Default: "Bee" });
+    mkdirSync(join(apps, "Microsoft Edge"));
+    writeFileSync(join(apps, "Microsoft Edge/Local State"), "{broken");
+    const take = async (...off) => {
+      await menu("Import from Another Browser…");
+      await app.sheet(/Import from Another Browser/);
+      for (const name of off) await app.send(`button ${name}`);
+      await app.send("button Import");
+      await app.sheet(/^$/);
+    };
+    const added = () => app.state().tabs.slice(5).map((t) => [app.state().spaces.find((x) => x.id === t.space).name, t.title]);
+    const pages = () => JSON.parse(readFileSync(join(data, "history.json"), "utf8")).length;
+    // One profile.
+    await take("Chrome: Me", "Chrome: Job", "Arc: Side", "Brave: Bee");
+    await until("one more tab", () => app.state().tabs.length === 6);
+    assert.deepEqual(added(), [["Arc", "A"]]);
+    await until("its history", () => pages() === 3);
+    assert.deepEqual(app.state().profiles.map((p) => p.name), ["Job"]);
+    // All profiles. The first one of each browser goes to Personal.
+    await take();
+    await until("all tabs", () => app.state().tabs.length === 8);
+    assert.deepEqual(added(), [["Arc", "A"], ["Arc Side", "Side"], ["Brave", "B"]]);
+    await until("all history", () => pages() === 5);
+    const all = app.state(), of = (name) => all.spaces.find((x) => x.name === name).profile;
+    assert.deepEqual(all.profiles.map((p) => p.name), ["Job", "Arc Side"]);
+    assert.deepEqual([of("Arc"), of("Arc Side"), of("Brave")], [0, all.profiles[1].id, 0]);
+    // The second time there is nothing new.
+    await take();
+    await sleep(1500);
+    assert.deepEqual([app.state().tabs.length, app.state().profiles.length, pages()], [8, 2, 5]);
+    // The first browser breaks, and the others still come in.
+    writeFileSync(join(chrome, "Local State"), "{broken");
+    profile("Default", [link("B", "https://b.test/"), link("New", "https://new.test/")], [], [], join(apps, "Vivaldi"));
+    states("Vivaldi", { Default: "V" });
+    await take();
+    await until("a tab from the last one", () => app.state().tabs.length === 9);
+    assert.deepEqual(added().at(-1), ["Vivaldi", "New"]);
 
     const out = join(home, "tabs.html");
     await app.send(`choose ${out}`);
