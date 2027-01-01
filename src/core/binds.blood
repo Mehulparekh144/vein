@@ -52,6 +52,15 @@ key cmd+shift+r      hard-reload
 key cmd+.            stop
 key cmd+alt+u        view-source
 key cmd+alt+i        devtools
+key cmd+1            tab-1
+key cmd+2            tab-2
+key cmd+3            tab-3
+key cmd+4            tab-4
+key cmd+5            tab-5
+key cmd+6            tab-6
+key cmd+7            tab-7
+key cmd+8            tab-8
+key cmd+9            tab-9
 "#
 
 @derive(Copy, Eq, Show)
@@ -60,6 +69,8 @@ pub enum Action {
     NextSpace, PreviousSpace, ToggleSidebar, Reload, Back, Forward, CopyAddress, EditBinds, Settings
     Find, FindNext, FindPrevious, ZoomIn, ZoomOut, ZoomReset, Print, HardReload, Stop, ViewSource, DevTools
     MuteTab, PictureInPicture, OpenElsewhere, ToggleBlocker, ToggleAllBlocking, Update, ClearData, SwitchTab, SwitchTabBack, SplitView, NewProfile, ImportChrome, ExportTabs, Extensions, InstallApp, AddPlugin, Report
+    /// The tab at this place in the sidebar. 9 = the last one.
+    Tab { n: u64 }
 }
 
 /// The name in the binds file, the action, and the title for people. The menus use the same titles.
@@ -80,6 +91,9 @@ pub fn actions() -> Vec<(str, Action, str)> {
         ("picture-in-picture", .PictureInPicture, "Picture in Picture"), ("open-elsewhere", .OpenElsewhere, "Open in Another Browser"), ("toggle-blocker", .ToggleBlocker, "Block or Allow Ads on This Site")
         ("toggle-all-blocking", .ToggleAllBlocking, "Block or Allow Ads on All Sites"), ("update", .Update, "Update Vein"), ("clear-data", .ClearData, "Clear Browsing Data")
         ("import-chrome", .ImportChrome, "Import from Google Chrome"), ("export-tabs", .ExportTabs, "Export Tabs to Google Chrome"), ("extensions", .Extensions, "Get Extensions"), ("install-app", .InstallApp, "Install as App"), ("add-plugin", .AddPlugin, "Add Plugin"), ("report", .Report, "Report a Problem")
+        ("tab-1", .Tab { n: 1 }, "Go to Tab 1"), ("tab-2", .Tab { n: 2 }, "Go to Tab 2"), ("tab-3", .Tab { n: 3 }, "Go to Tab 3")
+        ("tab-4", .Tab { n: 4 }, "Go to Tab 4"), ("tab-5", .Tab { n: 5 }, "Go to Tab 5"), ("tab-6", .Tab { n: 6 }, "Go to Tab 6")
+        ("tab-7", .Tab { n: 7 }, "Go to Tab 7"), ("tab-8", .Tab { n: 8 }, "Go to Tab 8"), ("tab-9", .Tab { n: 9 }, "Go to Last Tab")
     ]
 }
 

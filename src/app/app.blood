@@ -530,6 +530,11 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .DeleteSpace => s.delete_space(s.b.space)
         .NextTab => { s.hops += 1; s.b.step(true); s.sync() }
         .PreviousTab => { s.hops += 1; s.b.step(false); s.sync() }
+        .Tab { n } => {
+            let ids = s.b.visible()
+            let i = if n == 9 && !ids.is_empty() { ids.len() - 1 } else { n - 1 }
+            if i < ids.len() { s.hops += 1; s.b.activate(ids[i]); s.sync() }
+        }
         .SwitchTab => { s.hops += 1; s.turn_on(true, mut c); s.land(mut c) }
         .SwitchTabBack => { s.hops += 1; s.turn_on(false, mut c); s.land(mut c) }
         .NextSpace => { s.b.step_space(true); s.sync() }
