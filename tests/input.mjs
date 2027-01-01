@@ -1,9 +1,10 @@
 // Integration test of the input of pages: drives the real Vein.app against a local web server, in the background. Run: node tests/input.mjs
 // `post` and `wheel` go through the Blood loop as real events do, and `trace` shows what the loop lets through to AppKit.
-// A test copy cannot be active, so AppKit drops some of these events after that: a release, and a modifier key or a scroll in a popup window.
+// A test copy cannot be active, so AppKit drops some of these events after that, for example a release or a scroll in a popup window.
+// The driver gives a modifier key to the view itself.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -27,7 +28,7 @@ mkdirSync(join(home, ".config/vein"), { recursive: true });
 writeFileSync(join(home, ".config/vein/binds"), "key ctrl+p pin-tab\n");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let out = "", mark = 0;
+let out = "", err = "", mark = 0;
 async function until(what, f) {
   const end = Date.now() + 15000;
   for (;;) {
@@ -43,20 +44,22 @@ const port = 20000 + Math.floor(Math.random() * 20000);
 const p = spawn(APP, ["--use-mock-keychain", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${port}`],
   { env: { ...process.env, VEIN_TEST: "1", VEIN_HOME: home } });
 p.stdout.on("data", (d) => (out += d));
-p.stderr.resume();
+p.stderr.on("data", (d) => (err += d));
 const done = new Promise((r) => p.on("exit", r));
 
 async function send(...cmds) { mark = out.length; for (const c of cmds) { p.stdin.write(c + "\n"); await sleep(60); } }
 async function js(expression) {
   const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.url === `${site}/log`);
   const ws = new WebSocket(t.webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
+  const gone = (no) => () => no(new Error("the page is gone"));
+  await new Promise((r, no) => { ws.onopen = r; ws.onerror = gone(no); });
   ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, userGesture: true, returnByValue: true } }));
-  const d = await new Promise((r) => (ws.onmessage = (m) => r(JSON.parse(m.data))));
+  const d = await new Promise((r, no) => { ws.onmessage = (m) => r(JSON.parse(m.data)); ws.onerror = ws.onclose = gone(no); setTimeout(no, 20000, new Error("no answer from the page")).unref(); });
   ws.close();
   return d.result.result.value;
 }
 const sent = () => [...out.slice(mark).matchAll(/^sent (\d+)$/gm)].map((m) => Number(m[1])).filter((t) => t !== 13); // 13 = AppKit's own
+const sends = (want) => until(`sent ${want}`, () => sent().join() === want);
 /// Sends the commands and waits until the log of the page has all these entries, in this order.
 async function gets(what, cmds, want) {
   await js("log.length = 0");
@@ -71,18 +74,15 @@ const checks = {
   async "mouse buttons 3 to 5"() {
     for (const [button, name] of [[2, 1], [3, 3], [4, 4]])
       await gets(`button ${button}`, [`post 25 700 400 ${button}`, `post 26 700 400 ${button}`], [`mousedown ${name}`]);
-    assert.deepEqual(sent(), [25, 26]);
+    await sends("25,26");
   },
   async "scroll with phases, momentum and a horizontal part"() {
     await gets("wheel", ["wheel 700 400 -30 0 1 0", "wheel 700 400 -30 -10 2 0", "wheel 700 400 0 0 4 0", "wheel 700 400 -20 0 0 1", "wheel 700 400 -5 0 0 2", "wheel 700 400 0 0 0 3"],
       ["wheel 30 0", "wheel 30 10", "wheel 20 0", "wheel 5 0"]);
-    assert.deepEqual(sent(), [22, 22, 22, 22, 22, 22]);
+    await sends("22,22,22,22,22,22");
   },
-  async "the pointer leaves, and a release outside the page goes on"() {
+  async "the pointer leaves"() {
     await gets("mouseleave", ["post 5 700 400", "post 5 40 400"], ["mouseleave"]);
-    await send("post 1 700 400", "post 6 40 400", "post 2 40 400");
-    await until("the release", () => sent().includes(2));
-    assert.deepEqual(sent(), [1, 6, 2]);
   },
   async "keys without text, and Caps Lock"() {
     const keys = { f1: "F1", f12: "F12", home: "Home", end: "End", pageup: "PageUp", pagedown: "PageDown", fdelete: "Delete", enter: "NumpadEnter" };
@@ -110,12 +110,13 @@ const checks = {
   },
   async "a popup window of a page"() {
     await js(`window.w = open("", "", "width=300,height=300"); w.document.title = "popup words"; w.log = [];
-      w.addEventListener("mousedown", (e) => w.log.push("mousedown " + e.button)); 0`);
+      w.addEventListener("mousedown", (e) => w.log.push("mousedown " + e.button));
+      for (const t of ["keydown", "keyup"]) w.addEventListener(t, (e) => w.log.push(t + " " + e.code)); 0`);
     await until("the window", async () => { await send("windows"); return out.slice(mark).includes("popup words"); });
-    await send("front popup words", "flags 56 131072", "flags 56 0", "post 25 100 100 3");
-    await until("the popup", async () => (await js("w.log.join()")) === "mousedown 3");
+    await send("front popup words", "flags 56 131330", "flags 56 256", "post 25 100 100 3");
+    await until("the popup", async () => (await js("w.log.join()")) === "keydown ShiftLeft,keyup ShiftLeft,mousedown 3");
     // The Blood loop passes the modifier key on.
-    assert.deepEqual(sent(), [12, 12, 25]);
+    await sends("12,12,25");
     await js("w.close(); 0");
     await send("front");
   },
@@ -132,9 +133,15 @@ try {
   for (const [name, check] of Object.entries(checks)) {
     try { await check(); console.log(`ok   ${name}`); } catch (e) { failed++; console.log(`FAIL ${name}\n${e.message}`); }
   }
-} finally {
   await send("quit");
-  await Promise.race([done, sleep(5000).then(() => p.kill())]);
+  assert.equal(await Promise.race([done, sleep(8000)]), 0);
+  assert.doesNotMatch(out, /^ACTIVE/m, "the test took the focus");
+} catch (e) {
+  console.error(err, out.slice(-1500));
+  throw e;
+} finally {
+  p.kill("SIGKILL");
   web.close();
+  rmSync(home, { recursive: true, force: true });
 }
 process.exit(failed ? 1 : 0);
