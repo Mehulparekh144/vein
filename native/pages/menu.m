@@ -207,7 +207,11 @@ static int CEF_CALLBACK on_command(cef_context_menu_handler_t *s, cef_browser_t 
     else if (ident == SAVE_IMAGE) h->start_download(h, &image);
     else if (ident == COPY_IMAGE) h->download_image(h, &image, 0, 0, 0, &g_image);
     else if (ident == COPY_IMAGE_ADDRESS) copy_text(source);
-    else if (ident == SEARCH) push(EV_SEARCH, asker(b), mine, take(p->get_selection_text(p)));
+    else if (ident == SEARCH) {
+        uint64_t from = asker(b);
+        if (from & APART) main_front();
+        push(EV_SEARCH, from, mine, take(p->get_selection_text(p)));
+    }
     else if (ident == SOURCE) push(EV_OPEN, tab, mine, [@"view-source:" stringByAppendingString:take(p->get_page_url(p))]);
     else if (ident == INSPECT) inspect(h, &at);
     // Chromium would load the page of Vein again, not the address that it stands in for.

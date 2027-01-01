@@ -403,7 +403,11 @@ void vein_background(void) {
         [w orderBack:nil];
         [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:w];
     };
-    swap(NSWindow.class, @selector(makeKeyAndOrderFront:), show);
+    swap(NSWindow.class, @selector(makeKeyAndOrderFront:), ^(NSWindow *w, id from) {
+        // A test reads this: behind other windows, nothing else shows that the window was asked to come to the front.
+        if (w == g_win) { printf("main window to the front\n"); fflush(stdout); }
+        show(w, from);
+    });
     swap(NSWindow.class, @selector(orderFront:), show);
     swap(NSWindow.class, @selector(orderFrontRegardless), ^(NSWindow *w) { show(w, nil); });
     // Sheets, menus and tool windows come this way.

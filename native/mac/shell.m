@@ -60,6 +60,12 @@ void vein_menu(uint64_t id, const uint8_t *rows, size_t n, float x, float y) {
 static NSString *g_rows;
 static NSMenu *g_dock;
 
+void main_front(void) {
+    NSWindow *w = g_host.window; // nil before the first window
+    if (w.miniaturized) [w deminiaturize:nil];
+    [w makeKeyAndOrderFront:nil];
+}
+
 // The Blood UI makes the application delegate.
 @interface UiAppDelegate : NSObject
 @end
@@ -111,7 +117,7 @@ static NSMenu *g_dock;
     // Any app can send any address, for example javascript:.
     bool link = false;
     for (NSURL *u in urls) if (!webapp_open(u) && [@[@"http", @"https", @"file"] containsObject:u.scheme.lowercaseString]) { push(EV_URL, 0, 0, u.absoluteString); link = true; }
-    if (link && g_host && !g_host.window.visible) [g_host.window makeKeyAndOrderFront:nil];
+    if (link) main_front();
 }
 @end
 
