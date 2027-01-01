@@ -7,7 +7,7 @@
 // `nudge` moves the mouse by this distance, but not the pointer: this is what macOS sends while a page holds the mouse.
 // `click X Y cmd` holds the command key. `views` prints the size of the page container, its number of pages, the number of glass panels and who has the keyboard.
 // `dropfile` lets go of a file above the page. No open panel comes: `choose FILE` picks the file for the next one.
-// `key cmd+w repeat` is a repeat of a held key. `key ctrl+tab hold` does not let go of the modifiers. `letgo` does that.
+// `key cmd+w repeat` is a repeat of a held key. `key ctrl+tab hold` does not let go of the modifiers. `letgo` does that. `key cmd+0 early` lets go of them before the key.
 // `flags KEYCODE MODIFIERFLAGS` (decimal) presses or lets go of one modifier key in the front window.
 // `trace 1` prints `sent TYPE` (the number of NSEventType) for each event that reaches `sendEvent:`, so for each one that the Blood loop lets through. `trace 0` stops.
 // `post TYPE X Y [BUTTON]` posts one mouse event of this NSEventType to the front window, without the help of `click`. It goes the way of a real one.
@@ -121,11 +121,13 @@ static void flags(unsigned short code, NSEventModifierFlags mods) {
 }
 static void let_go(void) { flags(59, 0); }
 
-static void key(NSString *chars, unsigned short code, NSEventModifierFlags mods, bool again) {
-    for (int up = 0; up < 2; up++)
+static void key(NSString *chars, unsigned short code, NSEventModifierFlags mods, bool again, bool early) {
+    for (int up = 0; up < 2; up++) {
+        if (up && early) { let_go(); mods = 0; }
         [NSApp postEvent:[NSEvent keyEventWithType:up ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:mods
             timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:g_win.windowNumber context:nil characters:chars
             charactersIgnoringModifiers:chars isARepeat:again keyCode:code] atStart:NO];
+    }
 }
 
 static void wait_bar(double from) {
@@ -262,14 +264,15 @@ static void run(NSString *line) {
             @"left": @"\uF702", @"right": @"\uF703", @"down": @"\uF701", @"up": @"\uF700",
             @"f1": @"\uF704", @"f5": @"\uF708", @"f12": @"\uF70F", @"home": @"\uF729", @"end": @"\uF72B", @"pageup": @"\uF72C", @"pagedown": @"\uF72D", @"fdelete": @"\uF728", @"enter": @"\x03"};
         // A keyboard sends "L" with shift. For "l", the menu bar takes ⇧⌘L as ⌘L.
-        key(chars[p.lastObject] ?: (m & NSEventModifierFlagShift ? p.lastObject.uppercaseString : p.lastObject), code.unsignedShortValue, m, [w.lastObject isEqualToString:@"repeat"]);
-        if (m && ![w.lastObject isEqualToString:@"hold"]) let_go();
+        bool early = [w.lastObject isEqualToString:@"early"];
+        key(chars[p.lastObject] ?: (m & NSEventModifierFlagShift ? p.lastObject.uppercaseString : p.lastObject), code.unsignedShortValue, m, [w.lastObject isEqualToString:@"repeat"], early);
+        if (m && !early && ![w.lastObject isEqualToString:@"hold"]) let_go();
     } else if ([w[0] isEqualToString:@"flags"]) {
         flags(w[1].intValue, w[2].intValue);
     } else if ([w[0] isEqualToString:@"letgo"]) {
         let_go();
     } else if ([w[0] isEqualToString:@"text"]) {
-        for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0, false);
+        for (NSUInteger i = 0; i < rest.length; i++) key([rest substringWithRange:NSMakeRange(i, 1)], [rest characterAtIndex:i] == ' ' ? 49 : 0, 0, false, false);
     } else if (mouse_types(w[0])) {
         NSPoint at = NSMakePoint(w[1].doubleValue, g_win.contentView.bounds.size.height - w[2].doubleValue);
         // AppKit sends a drag to the view that got the press.

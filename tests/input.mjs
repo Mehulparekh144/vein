@@ -98,6 +98,10 @@ const checks = {
   async "input method"() {
     await js("document.querySelector('input').focus()"); // the presses above took it
     await gets("composition", ["mark n", "mark ni", "insert X"], ["compositionstart ", "compositionupdate n", "compositionupdate ni", "compositionend X"]);
+    // While the input method has a word in work, Vein takes its shortcut itself. Else it can get lost.
+    const log = await gets("a shortcut in a composition", ["mark n", "key cmd+0", "insert X"], ["compositionend X"]);
+    await until("the shortcut", () => /^event 4 0 0 cmd\+0$/m.test(out.slice(mark)));
+    assert.ok(!log.includes("keydown Digit0"), `${log}`);
   },
   async "focus and blur"() {
     for (const chord of ["cmd+t", "cmd+f"]) {

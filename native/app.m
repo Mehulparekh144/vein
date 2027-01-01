@@ -93,14 +93,19 @@ static bool recorded(NSEvent *e, NSString *chord) {
 
 static NSEvent *g_asked; // the shortcut that the page has now. All other keys wait, because it can open a field for them.
 
-/// 0 = not a shortcut of Vein, 1 = the page can use it, 2 = only Vein.
+enum { NOBODY, PAGE, PAGE_FIELD, VEIN }; // who gets a shortcut first. PAGE_FIELD = the page, and then Vein opens a field.
 static int owner(NSString *chord) {
-    return !chord ? 0 : [g_chords containsObject:chord] ? 1 : [g_chords containsObject:[@"!" stringByAppendingString:chord]] ? 2 : 0;
+    return !chord ? NOBODY : [g_chords containsObject:chord] ? PAGE : [g_chords containsObject:[@"?" stringByAppendingString:chord]] ? PAGE_FIELD
+         : [g_chords containsObject:[@"!" stringByAppendingString:chord]] ? VEIN : NOBODY;
 }
 /// A modifier key comes here too, and AppKit throws when somebody asks it for its characters.
-bool chord_asks(NSEvent *e) { return (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && e.window == g_host.window && owner(chord_of(e)) == 1; }
+bool chord_asks(NSEvent *e) {
+    if ((e.type != NSEventTypeKeyDown && e.type != NSEventTypeKeyUp) || e.window != g_host.window) return false;
+    int who = owner(chord_of(e));
+    return who == PAGE || who == PAGE_FIELD;
+}
 
-/// The page did not use this shortcut, so Vein runs it. A page that answers late can be off the screen: then it is `old` and nothing runs.
+/// The page did not use this shortcut, so Vein runs it. A page that answers late can have lost the keyboard: then it is `old` and nothing runs.
 void chord_unused(NSEvent *e, bool old) {
     if (e == g_asked) g_asked = nil;
     push(old ? 0 : EV_KEY, 0, e.isARepeat, chord_of(e));
@@ -108,14 +113,20 @@ void chord_unused(NSEvent *e, bool old) {
 }
 
 /// The page has the keyboard, and Vein will hear when it does not use a key. Chromium shows a page up to 1 s late after the window came to the front (each command of the menu bar does that), and tells nothing before.
-static bool page_can_answer(void) { return !g_switching && vein_typing() == 1 && !((NSView *)g_host.window.firstResponder).hiddenOrHasHiddenAncestor; }
+static bool page_can_answer(void) {
+    NSView *page = (NSView *)g_host.window.firstResponder;
+    if (g_switching || vein_typing() != 1 || page.hiddenOrHasHiddenAncestor) return false;
+    // An input method that has a word in work can take the key, and then Chromium tells nothing.
+    return ![page respondsToSelector:@selector(hasMarkedText)] || ![(id<NSTextInputClient>)page hasMarkedText];
+}
 
 /// Chromium tells only about the keys that the page did not use, so the wait for an answer needs an end.
-static void await_page(NSEvent *e) {
+static void await_page(NSEvent *e, bool field) {
     // A held key must not get slower, and its first press made the text wait already.
     if (e.isARepeat) return;
     g_asked = e;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    // The text after a shortcut that opens a field belongs there, so a busy page gets more time.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (field ? 300 : 50) * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         if (g_asked != e) return;
         g_asked = nil;
         push(0, 0, 0, nil); // The next turn takes the keys that waited.
@@ -178,8 +189,8 @@ static void no_commands(void) {
         NSString *command = who ? nil : ext_command(chord);
         if (command) { if (!e.isARepeat) push(EV_EXT, 0, 9, command); }
         else if (!who) return e;
-        else if (who == 1 && page_can_answer()) {
-            await_page(e);
+        else if (who != VEIN && page_can_answer()) {
+            await_page(e, who == PAGE_FIELD);
             if (![self page:e]) chord_unused(e, false);
         } else push(EV_KEY, 0, e.isARepeat, chord);
     }
@@ -377,7 +388,7 @@ int32_t vein_poll(VeinEvent *ev, uint8_t *buf, size_t cap) {
 }
 
 void vein_layout(float left, float seconds) { POOL; g_left = left; if (g_ready) slide(seconds); }
-/// One shortcut in each line. `!` in front = the page never gets it.
+/// One shortcut in each line. `!` in front = the page never gets it, `?` = it opens a field.
 void vein_chords(const uint8_t *p, size_t n) { POOL; g_chords = [NSSet setWithArray:[utf8(p, n) componentsSeparatedByString:@"\n"]]; }
 void vein_record(int32_t on) { g_record = on; }
 void vein_switching(int32_t on) { g_switching = on; }

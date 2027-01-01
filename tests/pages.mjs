@@ -22,7 +22,7 @@ const body = {
   // With `stop` it uses each shortcut. It needs `slow` milliseconds for a key, and tells the keys in its title too.
   "/chords": `<input id="i" autofocus>needle t needle t<script>window.log = []; window.stop = false; window.slow = 0;
     addEventListener("keydown", (e) => { const end = Date.now() + slow; while (Date.now() < end); log.push(e.code); document.title = "got " + e.code; if (stop && (e.metaKey || e.ctrlKey)) e.preventDefault(); });</script>`,
-  "/shy": `<input id="i" autofocus onkeydown="this.dataset.got = event.code">`,
+  "/shy": `<input id="i" autofocus onkeydown="this.dataset.got = event.code" onkeyup="this.dataset.up = event.code">`,
   "/edit": `<input id="i" autofocus onkeydown="if (event.code === 'KeyS') { event.preventDefault(); this.value = 'edited'; }">`,
   "/field": `<input id="i" autofocus>`,
   "/leave": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
@@ -906,8 +906,10 @@ const checks = {
       assert.ok(await js("/chords", "document.hasFocus()"), `${chord} took the keyboard`);
     }
     // Nobody tells that the page used the key, and the text after it must still come.
-    await press(true, ["key cmd+s", "text abc"], "KeyS,KeyA,KeyA,KeyA", "");
-    assert.equal(await js("/chords", "i.value"), "abc");
+    for (const [chord, code] of [["cmd+s", "KeyS"], ["cmd+f", "KeyF"]]) {
+      await press(true, [`key ${chord}`, "text abc"], `${code},KeyA,KeyA,KeyA`, "");
+      assert.equal(await js("/chords", "i.value"), "abc");
+    }
     // The page does not use it.
     for (const [chord, x] of [["cmd+s", "8"], ["ctrl+k", "248"], ["cmd+s", "8"], ["cmd+s", "248"]]) {
       await press(false, [`key ${chord}`], all[chord], chord);
@@ -929,9 +931,9 @@ const checks = {
     }
     assert.equal(await side(), "248");
     await sleep(1500);
-    // The text must wait for the answer of the page, and then for the find bar.
-    await js("/chords", "slow = 20; 0");
-    for (let i = 0; i < 5; i++) {
+    // The text must wait for the answer of the page, and then for the find bar. A busy page gets more than 50 ms for that.
+    for (const ms of [20, 20, 20, 150, 150]) {
+      await js("/chords", `slow = ${ms}; 0`);
       await press(false, ["key cmd+f", "text needle t"], "KeyF", "cmd+f");
       await event(22, tab, "\\d+", "2");
       assert.equal(await js("/chords", "i.value"), "");
@@ -952,14 +954,23 @@ const checks = {
     const free = () => until("the page", async () => (await js("/chords", "log.join()")).startsWith("free,"));
     // The page cannot stop the command bar.
     await busy();
-    await send("key cmd+s", "key cmd+t");
-    await sleep(300);
-    assert.match(out.slice(mark), /^event 4 0 0 cmd\+t$/m);
-    assert.doesNotMatch(out.slice(mark), /^event 4 0 0 cmd\+s$/m);
+    const from = out.length;
+    await send("key cmd+s", "key cmd+l", "key cmd+t");
+    await sleep(400);
+    assert.match(out.slice(from), /^event 4 0 0 cmd\+t$/m);
+    // The user types in the bar while the page answers. The late answers must not take the keyboard or the text.
+    await send(`text ${site}/ne`);
     await free();
-    await event(4, 0, 0, "cmd\\+s");
-    await send("key escape", "key cmd+s");
-    await event(4, 0, 0, "cmd\\+s");
+    await sleep(200);
+    assert.doesNotMatch(out.slice(from), /^event 4 0 0 cmd\+[sl]$/m);
+    await send("text xt", "key return");
+    const next = (await line(/^event 1 (\d+) 0 T \/next$/m))[1];
+    await send("key cmd+w");
+    await event(6, next, 0);
+    await until("the page again", () => js("/chords", "document.hasFocus()"));
+    await sleep(300);
+    // Two times, so that the sidebar is open again.
+    for (let i = 0; i < 2; i++) { await send("key cmd+s"); await event(4, 0, 0, "cmd\\+s"); }
     // The user is in another tab at the time of the answer.
     await busy();
     await send("key cmd+r", "key cmd+alt+up");
@@ -969,6 +980,38 @@ const checks = {
     await send("key cmd+alt+down", "key cmd+w");
     await event(6, tab, 0);
     await send("key cmd+w");
+  },
+
+  async "shortcuts: two pages in a split view"() {
+    const left = await open("/chords");
+    await until("the field", () => js("/chords", "document.hasFocus()"));
+    await sleep(300);
+    await send("key ctrl+shift+=", `text ${site}/keys`, "key return");
+    const right = (await line(/^event 1 (\d+) 0 T \/keys$/m))[1];
+    await until("the page beside", () => js("/keys", "document.hasFocus()"));
+    await sleep(300);
+    for (const path of ["/chords", "/keys"]) await js(path, "window.kept = true");
+    // The left page answers when the user is in the right one. That page must not load again.
+    await send("click 500 400");
+    await event(47, left, 0);
+    await js("/chords", "log.length = 0; setTimeout(() => { const end = Date.now() + 1000; while (Date.now() < end); log.push('free') }); 0");
+    await send("key cmd+r", "click 1000 400");
+    await event(47, right, 0);
+    await until("the page", async () => (await js("/chords", "log.join()")) === "free,KeyR");
+    await sleep(300);
+    assert.doesNotMatch(out.slice(mark), /^event 4 0 0 cmd\+r$/m);
+    for (const path of ["/chords", "/keys"]) assert.equal(await js(path, "window.kept"), true, path);
+    // Without a pause after the click, the shortcut is for the page below the mouse.
+    mark = out.length;
+    p.stdin.write("click 500 400\nkey cmd+r\n");
+    await event(4, 0, 0, "cmd\\+r");
+    assert.match(out.slice(mark), new RegExp(`^event 47 ${left} 0 $[^]*^event 4 0 0 cmd\\+r$`, "m"));
+    await until("the left page is new", () => js("/chords", "!!window.log && !window.kept"));
+    assert.equal(await js("/keys", "window.kept"), true);
+    await send("key cmd+w");
+    await event(6, left, 0);
+    await send("key cmd+w");
+    await event(6, right, 0);
   },
 
   async "shortcuts: a page cannot take the ones for tabs"() {
@@ -982,6 +1025,11 @@ const checks = {
     await send("key escape");
     await until("the page again", () => js("/chords", "document.hasFocus()"));
     assert.equal(await js("/chords", "log.join()"), "");
+    // The same page stops a shortcut that is not for tabs.
+    await send("key cmd+s");
+    await until("the page stops it", async () => (await js("/chords", "log.join()")) === "KeyS");
+    await sleep(300);
+    assert.doesNotMatch(out.slice(mark), /^event 4 0 0 cmd\+s$/m);
     await send("key cmd+w");
     await event(6, tab, 0);
     assert.doesNotMatch(out.slice(mark), /got KeyW/);
@@ -994,8 +1042,9 @@ const checks = {
     await until("the field", () => js("/shy", "document.activeElement === i"));
     await send("flags 55 1048840", "flags 55 256");
     await until("the modifier", async () => (await js("/shy", "i.dataset.got")) === "MetaLeft");
-    await send("key cmd+0");
-    await until("the shortcut", async () => (await js("/shy", "i.dataset.got")) === "Digit0");
+    // The user lets go of Command first, so the release of the 0 is a key without a modifier.
+    await send("key cmd+0 early");
+    await until("the shortcut", async () => (await js("/shy", "i.dataset.got + i.dataset.up")) === "Digit0Digit0");
     await open("/edit");
     await until("the field", () => js("/edit", "document.hasFocus()"));
     await sleep(300);

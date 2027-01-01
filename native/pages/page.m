@@ -338,10 +338,11 @@ static int CEF_CALLBACK on_key(cef_input_handler_t *s, cef_browser_t *b, const c
     bool asks = chord_asks((__bridge NSEvent *)x->os_event);
     // Else Chromium types the character of the shortcut when the page does not use it, for example with Option.
     if (asks) *shortcut = 1;
-    // A lone modifier (the start of cmd+T) types nothing, so the tab can still sleep. A page can change its text with a shortcut: `on_unused` tells when it did not.
+    // A lone modifier (the start of cmd+T) types nothing, so the tab can still sleep. The release of a key types nothing too, and it is no shortcut any more when Command went first.
+    // A page can change its text with a shortcut: `on_unused` tells when it did not.
     int k = e->windows_key_code;
     bool modifier = (k >= 16 && k <= 18) || k == 20 || (k >= 91 && k <= 93), field = x->focus_on_editable_field;
-    if (!modifier && (!asks || e->type == KEYEVENT_RAWKEYDOWN)) {
+    if (!modifier && e->type != KEYEVENT_KEYUP && (!asks || e->type == KEYEVENT_RAWKEYDOWN)) {
         Page *p = page_with(b);
         p.guessed = asks && field && !p.typed;
         p.typed |= field;
@@ -351,6 +352,11 @@ static int CEF_CALLBACK on_key(cef_input_handler_t *s, cef_browser_t *b, const c
     REL(h); REL(b);
     return leave;
 }
+/// This page has the keyboard now. A click in the other page of a split view moves the keyboard at once, but `g_shown` only one turn later.
+static bool has_keyboard(cef_browser_t *b) {
+    NSView *v = page_with(b).view;
+    return v && vein_typing() == 1 && [(NSView *)g_host.window.firstResponder isDescendantOf:v];
+}
 /// The page did not use this key. The answer 1 stops CEF, which would run the shortcut again through the menu bar.
 static int CEF_CALLBACK on_unused(cef_input_handler_t *s, cef_browser_t *b, const cef_keyboard_input_event_t *e, const cef_input_event_context_t *x) {
     NSEvent *key = (__bridge NSEvent *)x->os_event;
@@ -358,7 +364,7 @@ static int CEF_CALLBACK on_unused(cef_input_handler_t *s, cef_browser_t *b, cons
     if (asks && e->type == KEYEVENT_RAWKEYDOWN) {
         Page *p = page_with(b);
         if (p.guessed) p.typed = p.guessed = false;
-        chord_unused(key, is_hidden(b));
+        chord_unused(key, !has_keyboard(b));
     }
     REL(b);
     return asks;
