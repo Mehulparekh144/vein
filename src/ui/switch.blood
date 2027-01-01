@@ -90,7 +90,7 @@ priv fn card(s: App, l: Look, id: u64, on: bool, mut v: ui.View<Msg>) {
             site_icon(s, l, mut v, s.b.tabs[ix].url, false, 28.0 + 2.0 * up, 1.0)
         }
         let st = v.style(ui.Style { font: font(12.0), color: .Some(l.ink(if on { MAIN } else { BODY })) })
-        v.text("title", fit(mut v, s.b.tabs[ix].title, font(12.0), CARD - 16.0), st)
+        v.text("title", fit(mut v, s.b.tabs[ix].label(), font(12.0), CARD - 16.0), st)
     }
     // The user holds ctrl, and ctrl+click is a right click.
     v.on_input({ move e => if e.kind is .Down { .. } { .Send(.Show { id }) } else { .Pass } })

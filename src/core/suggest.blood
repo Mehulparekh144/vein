@@ -39,7 +39,7 @@ pub fn suggest(b: Browser, past: Vec<Visit>, binds: Binds, input: str, here: Vec
     let top: Vec<Ranked> = []
     for i in 0..b.tabs.len() {
         if b.hides(b.tabs[i]) { continue }
-        let s = score(b.tabs[i].url, b.tabs[i].title, terms)
+        let s = std.num.max(score(b.tabs[i].url, b.tabs[i].title, terms), score(b.tabs[i].url, b.tabs[i].name, terms))
         // An open tab is better than the same page in the history.
         if s > 0 { top.insert_top_k(Ranked { ix: i, kind: .Tab, score: s + 40, last: 0 }, MAX_HITS, better) }
     }
@@ -86,7 +86,7 @@ priv fn go(title: str, url: str) -> Hit { Hit { title: title.clone(), detail: ur
 
 priv fn tab_hit(b: Browser, id: u64) -> Hit {
     let i = b.tab_ix(id) ?? 0
-    Hit { title: b.tabs[i].title.clone(), detail: b.tabs[i].url.clone(), act: .Show { tab: id } }
+    Hit { title: b.tabs[i].label(), detail: b.tabs[i].url.clone(), act: .Show { tab: id } }
 }
 
 priv fn better(a: Ranked, b: Ranked) -> bool { a.score > b.score || (a.score == b.score && a.last > b.last) }

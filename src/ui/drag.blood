@@ -101,7 +101,7 @@ pub fn held(s: App, l: Look, mut v: ui.View<Msg>) {
     // The card starts where its row starts, so it lands on it.
     let inset = v.spring("in${d.n}", if d.row is .Tab { id } { s.b.tabs[s.b.tab_ix(id) ?? 0].place.inset() } else { Place.Loose.inset() }, motion.LEAD) * (1.0 - tile)
     let (name, url, ink) = match d.row {
-        .Tab { id } => { let t = s.b.tab_ix(id) ?? return; (s.b.tabs[t].title.clone(), s.b.tabs[t].url.clone(), l.ink(DIM)) }
+        .Tab { id } => { let t = s.b.tab_ix(id) ?? return; (s.b.tabs[t].label(), s.b.tabs[t].url.clone(), l.ink(DIM)) }
         .Group { id } => { let g = s.b.group_ix(id) ?? return; (s.b.groups[g].name.clone(), "", s.group_ink(l, id)) }
     }
     // Above the sound bars, which are a view of macOS.

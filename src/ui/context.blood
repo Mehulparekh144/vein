@@ -57,6 +57,7 @@ pub fn App.lines(s: App, of: Of) -> Vec<(str, Choice)> {
                 for x in s.b.spaces { if x.id != own && !x.private { out.push((">${x.name}\t${x.icon}", .Send { tab: id, space: x.id })) } }
             }
             out.push(("-", .None))
+            out.push(("Rename Tab…\tpencil", .Rename { of }))
             out.push(("Copy Link\tlink", .Copy { tab: id }))
             out.push(("Duplicate Tab\tplus.square.on.square", .Double { tab: id }))
             if s.live.page_ix(id) is .Some(_) && !s.b.is_private(own) && s.b.tabs[i].url.starts_with("http") { out.push(("Install as App…\tmacwindow.badge.plus", .Install { tab: id })) }
@@ -222,7 +223,8 @@ priv fn App.name(s: App, of: Of) -> str {
         .Group { id } => if s.b.group_ix(id) is .Some(i) { s.b.groups[i].name.clone() } else { "" }
         .Space { id } => if s.b.space_ix(id) is .Some(i) { s.b.spaces[i].name.clone() } else { "" }
         .Profile { id } => s.b.profile_name(id)
-        .Tab { .. } | .Extension { .. } | .Extensions | .Blocker => ""
+        .Tab { id } => if s.b.tab_ix(id) is .Some(i) { s.b.tabs[i].label() } else { "" }
+        .Extension { .. } | .Extensions | .Blocker => ""
     }
 }
 
@@ -231,6 +233,7 @@ pub fn App.rename(mut s: App, of: Of, name: str) {
         .Group { id } => if s.b.group_ix(id) is .Some(i) { s.b.groups[i].name = name.clone() }
         .Space { id } => if s.b.space_ix(id) is .Some(i) { s.b.spaces[i].name = name.clone() }
         .Profile { id } => for p in mut s.b.profiles { if p.id == id { p.name = name.clone() } }
-        .Tab { .. } | .Extension { .. } | .Extensions | .Blocker => {}
+        .Tab { id } => s.b.name_tab(id, name)
+        .Extension { .. } | .Extensions | .Blocker => {}
     }
 }

@@ -136,3 +136,13 @@ test "an address without the user" {
     assert without_user("mailto:me@a.dev") == "mailto:me@a.dev"
     assert without_user("") == ""
 }
+
+test "an open tab is found by its name and by the title of its page" {
+    let b = Browser.new()
+    let id = b.open("https://a.dev/", "Quarterly report")
+    b.tabs[0].name = "Money"
+    for q in ["money", "quarterly"] {
+        let h = suggest(b, [], Binds.load(""), q)
+        assert h[1].act == (Act.Show { tab: id }) && h[1].title == "Money"
+    }
+}
