@@ -363,8 +363,11 @@ void open_link(cef_browser_t *b, NSString *url, bool back) {
     NSString *kind = [url componentsSeparatedByString:@":"][0];
     NSArray<NSString *> *from = [f ? take(f->get_url(f)) : @"" componentsSeparatedByString:@"/"];
     REL(f);
-    if ([@[@"http", @"https", @"blob", @"about"] containsObject:kind] || ([@[@"file", @"chrome-extension"] containsObject:kind] && from.count > 2 && [url hasPrefix:[NSString stringWithFormat:@"%@//%@/", from[0], from[2]]]))
-        push(EV_OPEN, asker(b), back | (is_private(b) ? FROM_PRIVATE : 0), url);
+    if ([@[@"http", @"https", @"blob", @"about"] containsObject:kind] || ([@[@"file", @"chrome-extension"] containsObject:kind] && from.count > 2 && [url hasPrefix:[NSString stringWithFormat:@"%@//%@/", from[0], from[2]]])) {
+        uint64_t from_tab = asker(b);
+        if (!back && from_tab & APART) main_front();
+        push(EV_OPEN, from_tab, back | (is_private(b) ? FROM_PRIVATE : 0), url);
+    }
 }
 static int CEF_CALLBACK on_popup(cef_life_span_handler_t *s, cef_browser_t *b, cef_frame_t *f, int popup_id, const cef_string_t *url,
                                  const cef_string_t *name, cef_window_open_disposition_t how, int gesture, const cef_popup_features_t *pf,
@@ -407,7 +410,9 @@ static void CEF_CALLBACK on_created(cef_life_span_handler_t *s, cef_browser_t *b
     if (!p.view) { name_window(b); return; }
     cef_browser_host_t *h = b->get_host(b);
     // The page that opened it can write in the empty page. So it gets the address of the site only when the site is there.
-    push(EV_OPEN, tab_with(h->get_opener_identifier(h)) ?: APART | home_of(b), p.ident << 2 | (is_private(b) ? FROM_PRIVATE : 0), @"about:blank");
+    uint64_t opener = tab_with(h->get_opener_identifier(h)) ?: APART | home_of(b);
+    if (opener & APART) main_front();
+    push(EV_OPEN, opener, p.ident << 2 | (is_private(b) ? FROM_PRIVATE : 0), @"about:blank");
     REL(h);
 }
 /// The page leaves its tab: the user agreed, or a script closed it.

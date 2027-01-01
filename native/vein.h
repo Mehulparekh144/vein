@@ -224,6 +224,7 @@ void pointer_forget(int page);
 cef_context_menu_handler_t *CEF_CALLBACK get_menu(cef_client_t *s);
 
 // shell.m
+void main_front(void); // A link opens a tab: the main window can be hidden, in the Dock or behind other windows.
 void menu_bar(void);
 bool menu_has(NSString *chord);
 void window_rules(NSWindow *win, NSString *file);

@@ -149,6 +149,16 @@ async function start(home = mkdtempSync(join(tmpdir(), "vein-daily-")), ready = 
       ws.close();
       return d.result.result.value;
     },
+    /// A click with the command key. `click` of the driver reaches only the main window.
+    async cmdClick(path, x, y) {
+      const ws = new WebSocket((await app.pages()).find((t) => t.url === site + path).webSocketDebuggerUrl);
+      await new Promise((r) => (ws.onopen = r));
+      for (const [id, type] of ["mousePressed", "mouseReleased"].entries()) {
+        ws.send(JSON.stringify({ id, method: "Input.dispatchMouseEvent", params: { type, x, y, button: "left", clickCount: 1, modifiers: 4 } }));
+        await new Promise((r) => (ws.onmessage = r));
+      }
+      ws.close();
+    },
     /// Where the page is in the window, as "x y w h". The window has 1280 x 820 points.
     async place() { return (await app.send("views")).match(/^views \{\{(.*?), (.*?)\}, \{(.*?), (.*?)\}\}/m).slice(1).join(" "); },
     /// Waits until the text of the sheet on the window fits. No sheet = no text.
@@ -1012,6 +1022,24 @@ const checks = {
     await until("the window", async () => (await titles(late)).includes("T /app/mail"));
     await late.js("/app/mail", `document.cookie = "first=1; path=/", 1`);
     await until("the cookie of the first profile", async () => /first=1/.test(await late.js("/new", "document.cookie")));
+    // A new tab from outside the tabs brings the main window to the front: when it is closed and when it is behind.
+    const front = /^main window to the front$/m, said = async (done, link) => {
+      const from = late.out.length;
+      await link();
+      await until(String(done), () => done.test(late.out.slice(from)));
+      await sleep(300);
+      return front.test(late.out.slice(from));
+    };
+    await late.send("front"); await late.send("close");
+    assert.equal((await titles(late)).length, 1);
+    assert.ok(await said(/^event 1 \d+ 0 T \/shut$/m, () => late.js("/app/mail", `open("/shut"), 1`)), "closed");
+    await until("the main window", async () => (await titles(late)).length === 2);
+    assert.ok(await said(/^event 1 \d+ 0 T \/behind$/m, () => late.js("/app/mail", `open("/behind"), 1`)), "behind");
+    assert.ok(!(await said(/^event 3 \d+ 1 \S+\/later$/m, async () => {
+      await late.js("/app/mail", `document.body.innerHTML = '<a href="/later" style="position:fixed;inset:0">link</a>', 1`);
+      await late.cmdClick("/app/mail", 100, 100);
+    })), "a background tab");
+    assert.ok(await said(/^event 1 \d+ 0 T \/other$/m, () => late.send(`openurl ${site}/other`)), "another app");
     await late.quit();
     assert.ok(!existsSync(folder));
     // An app that starts Vein opens without the window of the browser.
