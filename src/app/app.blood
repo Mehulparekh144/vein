@@ -65,6 +65,8 @@ pub extern service Web {
     fn copy(text: [u8]) = "vein_copy";
     fn edit(path: [u8]) = "vein_edit";
     fn look() -> u32 = "vein_look";
+    /// The day of a moment in the words of macOS, or the time when it is today. `ns` = since 1970.
+    fn when(ns: u64, mut out: [u8]) -> u64 = "vein_when";
     /// 0 = as macOS, 1 = light, 2 = dark. Pages follow it too.
     fn appearance(mode: u32) = "vein_appearance";
     /// An RGBA picture of the app: the logo or a site icon. The answer is 0 without the file.
@@ -176,6 +178,8 @@ pub struct App {
     /// What the settings show under Permissions.
     pub rights: Rights = Rights {}
     pub edit: Edit = Edit {}
+    /// What the settings show under History.
+    pub hist: History = History {}
     /// The tab switcher is open.
     pub turn: Option<Switch> = .None
     /// The used tabs, the last one first.
@@ -232,6 +236,7 @@ pub enum Msg {
     Press { ix: u64, id: str, value: Option<f32>, end: bool }
     Player, Tone { to: Tone, end: bool }
     Revoke { line: str }
+    History { msg: HistoryMsg }
 }
 
 pub const SIDE_W: f32 = 248.0
@@ -298,11 +303,13 @@ pub fn App.touch(mut s: App, mut c: ui.Cmds<Msg>) {
 
 pub fn update(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs, std.sys.Clock } {
     let now = std.sys.Clock.now()
+    let was = s.set
     if !s.stolen(m, now) { s.take(move m, mut c) }
     // An answer that is still in the queue comes first. Without this, the same question comes again.
     if s.change is .Some(_) { s.drain(mut c); s.settle(mut c) }
     // The space can change while the permissions are on the screen.
     if s.set == .Some(Pane.Rights) && s.rights.home != s.b.home(s.b.space) { s.read_rights() }
+    s.watch_history(s.set != was, mut c)
     s.remember()
     s.see(now)
     s.watch(now)
@@ -365,6 +372,7 @@ priv fn App.take(mut s: App, move m: Msg, mut c: ui.Cmds<Msg>) needs { Web, std.
         .Press { ix, id, value, end } => s.press(ix, id, value, end)
         .Tone { to, end } => { s.tone(to, end); s.touch(mut c) }
         .Revoke { line } => { Web.revoke(s.rights.home, line); s.read_rights() }
+        .History { msg } => s.history_msg(move msg, mut c)
         .Player => { s.b.player = !s.b.player; s.hear(); s.touch(mut c) }
         .Engine { url } => s.edit_binds({ t => set_word(t, "?", url) })
         .Live { msg } => s.live_msg(move msg, mut c)
@@ -580,6 +588,7 @@ pub fn App.run(mut s: App, a: Action, mut c: ui.Cmds<Msg>) needs { Web } {
         .Extensions => { let _ = s.b.open("https://chromewebstore.google.com/", "Chrome Web Store"); s.sync() }
         .AddPlugin => if s.b.is_private(s.b.space) { s.say("puzzlepiece.extension", "The private space has no plugins", .None, mut c) } else { Web.plugin(s.b.home(s.b.space)) }
         .Settings => s.open_settings(if s.set is .Some(_) { .None } else { .Some(.General) })
+        .History => s.open_settings(if s.set == .Some(Pane.History) { .None } else { .Some(.History) })
         _ => s.run_page(a, id, mut c)
     }
     s.touch(mut c)
@@ -621,7 +630,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             if new { s.b.tabs[i].title = title.clone() }
             if s.b.is_private(s.b.tabs[i].space) { return }
             // The history can have an older title than the tab: two pages of a site can have the same one.
-            let old = if s.past.find_index({ v => v.url == s.b.tabs[i].url && v.profile == s.b.profile(s.b.tabs[i].space) }) is .Some(p) && s.past[p].title != s.b.tabs[i].title { s.past[p].title = s.b.tabs[i].title.clone(); s.past_dirty = true; true } else { false }
+            let old = if s.past.find_index({ v => v.url == s.b.tabs[i].url && v.profile == s.b.profile(s.b.tabs[i].space) }) is .Some(p) && s.past[p].title != s.b.tabs[i].title { s.past[p].title = s.b.tabs[i].title.clone(); s.past_dirty = true; s.hist.stale = true; true } else { false }
             // A page can change its title all the time. Such a change waits longer, and the next one does not push the save away.
             if (new || old) && !s.late { s.late = true; c.after(std.time.seconds(4), .Late) }
         }
@@ -631,7 +640,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
             }
             if s.held_back.contains(ev.tab) { s.held_back.retain { t => t != ev.tab }; s.begun = std.sys.Clock.now() }
             // Flag 1 = the site did not open.
-            if ev.flag & 1 == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.wall().ns.to_u64(), s.b.profile(s.b.tabs[i].space)); s.past_dirty = true }
+            if ev.flag & 1 == 0 && !s.b.is_private(s.b.tabs[i].space) { visit(mut s.past, s.b.tabs[i].url, "", std.sys.Clock.wall().ns.to_u64(), s.b.profile(s.b.tabs[i].space)); s.past_dirty = true; s.hist.stale = true }
             s.touch(mut c)
         }
         // From flag 4 on, the page is there already. Its script can also close it at once.

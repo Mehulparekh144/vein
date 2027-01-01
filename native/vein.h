@@ -71,6 +71,7 @@ NSArray<NSDictionary *> *arc_spaces(NSString *root);
 /// The corner of the window minus the space around the page, so both corners have the same center. macOS 26 makes a window with a toolbar 26 pt round.
 static inline CGFloat page_radius(void) { if (@available(macOS 26, *)) return 18; return 12; }
 uint32_t vein_look(void);
+uint64_t vein_when(uint64_t ns, uint8_t *out, size_t n); // "Yesterday", or the time when it is today
 void icon_dir(NSString *dir);
 bool save_icon(CGImageRef in, NSString *path);
 void CEF_CALLBACK on_icons(cef_display_handler_t *s, cef_browser_t *b, cef_string_list_t list);

@@ -2082,6 +2082,85 @@ const checks = {
     await app.quit();
   },
 
+  async "history view"() {
+    // The search is a local page, so the command bar shows without the network what the history has.
+    const home = mkdtempSync(join(tmpdir(), "vein-daily-"));
+    mkdirSync(join(home, ".config/vein"), { recursive: true });
+    writeFileSync(join(home, ".config/vein/binds"), `? ${site}/q?{q}\n`);
+    let app = await start(home);
+    const file = join(home, "Library/Application Support/Vein/history.json");
+    const past = (profile = 0) => JSON.parse(readFileSync(file, "utf8")).filter((v) => v.profile === profile).map((v) => v.url.replace(site, "")).sort();
+    const saved = (paths, profile) => until(`history ${paths}`, () => String(past(profile)) === String(paths));
+    const tab = (path) => until(`tab ${path}`, () => app.state().tabs.some((t) => t.url.replace(site, "").startsWith(path) && t.title.startsWith("T /")));
+    const send = async (...commands) => { for (const c of commands) await app.send(c); };
+    // The settings are in the middle of the window: the first row of the list, its button to remove it, and the button below the list.
+    const FIRST = "click 600 245", DROP = "click 958 245", ALL = "click 540 673";
+    // The command bar opens the page that is second in its list: one of the history, or the search again when there is none.
+    const bar = async (text, path) => { await send("key cmd+t", `text ${text}`, "key down", "key return"); await tab(path); await send("key cmd+w"); };
+
+    await send("menu Spaces/New Profile…", "text Work", "key return");
+    const work = (await until("the profile", () => app.state().profiles[0])).id;
+    await app.open("/docs/work"); await send("key cmd+w", "key cmd+alt+left");
+    for (const path of ["/docs/one", "/docs/two", "/other"]) await app.open(path);
+    await send("key cmd+w", "key cmd+w", "key cmd+w");
+    await saved(["/docs/one", "/docs/two", "/other"]);
+    await saved(["/docs/work"], work);
+
+    // The newest page is first.
+    await send("key cmd+y", "text docs", DROP);
+    await saved(["/docs/one", "/other"]);
+    await bar("two", "/q?two");
+    await bar("one", "/docs/one");
+
+    // A click opens the page in a new tab and closes the panel.
+    await send("key cmd+y", "text docs", FIRST);
+    await tab("/docs/one");
+    await send("key cmd+w");
+
+    await app.open("/docs/two"); await send("key cmd+w");
+    await saved(["/docs/one", "/docs/two", "/other", "/q?two"]);
+    await app.open("/other");
+    await send("key cmd+y", "text docs", ALL);
+    await sleep(1500);
+    assert.deepEqual(past(), ["/docs/one", "/docs/two", "/other", "/q?two"], "one click removes nothing");
+    // A new title adds a match, so the next click asks again.
+    await app.js("/other", `document.title = "docs now"`);
+    await sleep(1500);
+    await send(ALL);
+    await sleep(1500);
+    assert.deepEqual(past(), ["/docs/one", "/docs/two", "/other", "/q?two"], "a changed history asks again");
+    // The old title back, so that the removal leaves this page.
+    await app.js("/other", `document.title = "T /other"`);
+    await sleep(1500);
+    await send(ALL);
+    await sleep(1500);
+    assert.deepEqual(past(), ["/docs/one", "/docs/two", "/other", "/q?two"]);
+    await send(ALL);
+    await saved(["/other", "/q?two"]);
+    assert.deepEqual(past(work), ["/docs/work"]);
+
+    // The other profile shows its own pages.
+    await send("key escape", "key cmd+w", "key cmd+alt+right", "key cmd+y", FIRST);
+    await tab("/docs/work");
+    await send("key cmd+w", "key cmd+alt+left");
+
+    // The private space shows none, so the place of a row opens no page.
+    await send("menu File/New Private Space", "key cmd+y", FIRST);
+    await sleep(1500);
+    assert.deepEqual(await app.paths(), []);
+    assert.deepEqual(past(), ["/other", "/q?two"]);
+    await send("key escape", "key cmd+alt+left", "key cmd+alt+left");
+    await app.quit();
+
+    app = await start(home);
+    assert.deepEqual([past(), past(work)], [["/other", "/q?two"], ["/docs/work"]]);
+    await bar("one", "/q?one");
+    await send("key cmd+y", "text docs", FIRST);
+    await sleep(1500);
+    assert.deepEqual(await app.paths(), []);
+    await app.quit();
+  },
+
   async "a file with a long name"() {
     const app = await start();
     for (const n of [1, 2]) {

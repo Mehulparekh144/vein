@@ -33,6 +33,23 @@ void vein_appearance(uint32_t mode) {
     NSApp.appearance = mode == 0 ? nil : [NSAppearance appearanceNamed:mode == 1 ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
 }
 
+uint64_t vein_when(uint64_t ns, uint8_t *out, size_t n) {
+    POOL;
+    static NSDateFormatter *day, *time;
+    if (!day) {
+        day = [NSDateFormatter new];
+        day.dateStyle = NSDateFormatterMediumStyle;
+        day.doesRelativeDateFormatting = YES;
+        time = [NSDateFormatter new];
+        time.timeStyle = NSDateFormatterShortStyle;
+    }
+    NSDate *d = [NSDate dateWithTimeIntervalSince1970:ns / 1e9];
+    NSString *text = [([NSCalendar.currentCalendar isDateInToday:d] ? time : day) stringFromDate:d];
+    NSUInteger used = 0;
+    [text getBytes:out maxLength:n usedLength:&used encoding:NSUTF8StringEncoding options:0 range:NSMakeRange(0, text.length) remainingRange:NULL];
+    return used;
+}
+
 int32_t vein_picture(const uint8_t *name, size_t len, uint8_t *px, size_t n) {
     POOL;
     NSData *d = [NSData dataWithContentsOfFile:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:utf8(name, len)]];

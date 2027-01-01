@@ -35,7 +35,7 @@ pub fn suggest(b: Browser, past: Vec<Visit>, binds: Binds, input: str, here: Vec
     if direct is .Some(u) { out.push(go(text, u)) }
     if address is .Some(u) { out.push(go(text, u)) }
 
-    let terms = [std.text.lower(w.to_owned()) for w in std.text.words_views(text)]
+    let terms = terms_of(text)
     let top: Vec<Ranked> = []
     for i in 0..b.tabs.len() {
         if b.hides(b.tabs[i]) { continue }
@@ -187,6 +187,40 @@ pub fn visit(mut past: Vec<Visit>, url: str, title: str, now: u64, profile: u64 
         let _ = past.remove(old) ?? return
     }
 }
+
+/// The pages of this profile that have each word of `text`, the newest first. Gives indexes into `past`.
+pub fn find_visits(past: Vec<Visit>, profile: u64, text: str) -> Vec<u64> {
+    let terms = terms_of(text)
+    let out = [i for i in 0..past.len() if found(past[i], profile, terms)]
+    out.sort_by({ a, b => past[b].last.cmp(past[a].last) })
+    move out
+}
+
+/// true = the page was there.
+pub fn forget_visit(mut past: Vec<Visit>, profile: u64, url: str) -> bool {
+    let i = past.find_index({ v => v.url == url && v.profile == profile }) ?? return false
+    let _ = past.remove(i) ?? return false
+    true
+}
+
+/// Removes the pages that `find_visits` gives. Text without a word removes nothing, so that a mistake cannot remove all.
+pub fn forget_visits(mut past: Vec<Visit>, profile: u64, text: str) -> u64 {
+    let terms = terms_of(text)
+    if terms.is_empty() { return 0 }
+    let before = past.len()
+    // From the end, so that a removal does not move the rows that are left to check.
+    let i = before
+    while i > 0 {
+        i -= 1
+        if found(past[i], profile, terms) { let _ = past.remove(i) ?? continue }
+    }
+    before - past.len()
+}
+
+priv fn found(v: Visit, profile: u64, terms: Vec<str>) -> bool { v.profile == profile && terms.all({ t => has(v.url, t) || has(v.title, t) }) }
+
+/// The words of `text` in lower case, for `has`.
+priv fn terms_of(text: str) -> Vec<str> { [std.text.lower(w.to_owned()) for w in std.text.words_views(text)] }
 
 /// Where the site name starts and ends. The text before `@` is a user name, and a page can write any site there. `.None` = the address has no site.
 pub fn site_at(url: str) -> Option<(u64, u64)> {

@@ -1,9 +1,9 @@
-/// The settings: a panel above the page with six parts.
+/// The settings: a panel above the page with seven parts.
 namespace vein
 
 @derive(Copy, Eq)
-pub enum Pane { General, Colors, Words, Keys, Plugins, Rights }
-priv fn panes() -> Vec<(Pane, str, str)> { [(.General, "General", "gearshape"), (.Colors, "Colors", "paintpalette"), (.Words, "Quick Words", "text.word.spacing"), (.Keys, "Shortcuts", "command"), (.Plugins, "Plugins", "puzzlepiece.extension"), (.Rights, "Permissions", "hand.raised")] }
+pub enum Pane { General, Colors, Words, Keys, Plugins, Rights, History }
+priv fn panes() -> Vec<(Pane, str, str)> { [(.General, "General", "gearshape"), (.Colors, "Colors", "paintpalette"), (.Words, "Quick Words", "text.word.spacing"), (.Keys, "Shortcuts", "command"), (.Plugins, "Plugins", "puzzlepiece.extension"), (.Rights, "Permissions", "hand.raised"), (.History, "History", "clock.arrow.circlepath")] }
 
 /// Where the settings are, for the native glass below them.
 pub fn settings_panel(size: ui.Size) -> Panel {
@@ -44,9 +44,9 @@ pub fn settings(s: App, pane: Pane, l: Look, mut v: ui.View<Msg>) {
                 v.col("body", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(PAD - HANG, 0.0) }) { mut v =>
                     v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 64.0 }, align: .Center, pad: ui.Insets.xy(HANG, 0.0) }) { mut v =>
                         let t = v.style(ui.Style { font: bold(17.0), color: .Some(l.ink(MAIN)) })
-                        v.text_box("t", match pane { .General => "General", .Colors => "Colors", .Words => "Quick Words", .Keys => "Shortcuts", .Plugins => "Plugins", .Rights => "Permissions" }, .Fill, .Hug, t)
+                        v.text_box("t", match pane { .General => "General", .Colors => "Colors", .Words => "Quick Words", .Keys => "Shortcuts", .Plugins => "Plugins", .Rights => "Permissions", .History => "History" }, .Fill, .Hug, t)
                         if pane == Pane.Colors { text_button(mut v, l, "plain", "Reset", false, SMALL, .Tone { to: .Plain, end: true }); v.spacer("gap", .Fixed { pt: 6.0 }, .Hug) }
-                        else if pane != Pane.General && pane != Pane.Rights {
+                        else if pane != Pane.General && pane != Pane.Rights && pane != Pane.History {
                             if pane == Pane.Plugins { text_button(mut v, l, "add", "Add Plugin…", false, SMALL, .Do { action: .AddPlugin }) } else { text_button(mut v, l, "text", "Edit as Text", false, SMALL, .Do { action: .EditBinds }) }
                             v.spacer("gap", .Fixed { pt: 6.0 }, .Hug)
                         }
@@ -59,6 +59,7 @@ pub fn settings(s: App, pane: Pane, l: Look, mut v: ui.View<Msg>) {
                         .Keys => keys(s, l, w, mut v)
                         .Plugins => plugins(s, l, w, mut v)
                         .Rights => rights(s, l, w, mut v)
+                        .History => history(s, l, w, mut v)
                     }
                 }
             }

@@ -26,7 +26,7 @@ priv fn menus() -> Vec<(str, str, str, str)> {
         ("View", "Enter Full Screen", "toggleFullScreen:", "cmd+ctrl+f"), ("View", "-", "", "")
         ("View", "Block or Allow Ads on This Site", "toggle-blocker", ""), ("View", "Block or Allow Ads on All Sites", "toggle-all-blocking", ""), ("View", "Mute or Unmute Tab", "mute-tab", ""), ("View", "Picture in Picture", "picture-in-picture", ""), ("View", "-", "", "")
         ("View", "View Source", "view-source", ""), ("View", "Developer Tools", "devtools", "")
-        ("History", "Back", "back", ""), ("History", "Forward", "forward", ""), ("History", "-", "", "")
+        ("History", "Back", "back", ""), ("History", "Forward", "forward", ""), ("History", "History", "history", ""), ("History", "-", "", "")
         ("History", "Reopen Closed Tab", "reopen-tab", "")
         ("Spaces", "New Space…", "new-space", ""), ("Spaces", "New Profile…", "new-profile", ""), ("Spaces", "Delete Space", "delete-space", ""), ("Spaces", "-", "", "")
         ("Spaces", "Next Space", "next-space", ""), ("Spaces", "Previous Space", "previous-space", "")
