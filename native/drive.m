@@ -8,6 +8,7 @@
 // `click X Y cmd` holds the command key. `views` prints the size of the page container, its number of pages, the number of glass panels and who has the keyboard.
 // `dropfile` lets go of a file above the page. No open panel comes: `choose FILE` picks the file for the next one.
 // `key cmd+w repeat` is a repeat of a held key. `key ctrl+tab hold` does not let go of the modifiers. `letgo` does that.
+// `flags KEYCODE MODIFIERFLAGS` (decimal) presses or lets go of one modifier key.
 // `front` gives the keyboard to the window with this text in its title, and without a text to the main window.
 // `panel` prints the text of the last window that is not the main window, and makes a picture of it.
 // VEIN_TEST_URL=URL sends one address at the start of the app, before Chromium runs.
@@ -107,10 +108,11 @@ static void draw_menus(NSArray<NSMenu *> *menus, NSString *file) {
     [[r representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:file atomically:YES];
 }
 
-static void let_go(void) {
-    [NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeFlagsChanged location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
-        windowNumber:g_win.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:59] atStart:NO];
+static void flags(unsigned short code, NSEventModifierFlags mods) {
+    [NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeFlagsChanged location:NSZeroPoint modifierFlags:mods timestamp:NSProcessInfo.processInfo.systemUptime
+        windowNumber:g_win.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:code] atStart:NO];
 }
+static void let_go(void) { flags(59, 0); }
 
 static void key(NSString *chars, unsigned short code, NSEventModifierFlags mods, bool again) {
     for (int up = 0; up < 2; up++)
@@ -242,6 +244,8 @@ static void run(NSString *line) {
         // A keyboard sends "L" with shift. For "l", the menu bar takes ⇧⌘L as ⌘L.
         key(chars[p.lastObject] ?: (m & NSEventModifierFlagShift ? p.lastObject.uppercaseString : p.lastObject), code.unsignedShortValue, m, [w.lastObject isEqualToString:@"repeat"]);
         if (m && ![w.lastObject isEqualToString:@"hold"]) let_go();
+    } else if ([w[0] isEqualToString:@"flags"]) {
+        flags(w[1].intValue, w[2].intValue);
     } else if ([w[0] isEqualToString:@"letgo"]) {
         let_go();
     } else if ([w[0] isEqualToString:@"text"]) {

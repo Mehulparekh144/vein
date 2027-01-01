@@ -163,6 +163,7 @@ void popup_gone(int ident);
 void popup_drop(void);
 bool popup_open(void);
 bool popup_ends(NSEvent *e);
+int32_t vein_typing(void); // 1 = a tab has the keyboard, 2 = the popup of an extension, 0 = the Blood UI
 
 // tools.m
 enum { EV_MUTE = 28 }; // 1 = the page has no sound

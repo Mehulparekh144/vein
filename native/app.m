@@ -89,12 +89,14 @@ static bool recorded(NSEvent *e, NSString *chord) {
     return true;
 }
 
+static NSEvent *g_paged; // the modifier event that the page has already
+
 @interface VeinApp : NSApplication <CefAppProtocol>
 @property (getter=isHandlingSendEvent) BOOL handlingSendEvent;
 @end
 @implementation VeinApp
 - (void)sendEvent:(NSEvent *)e {
-    if (pointer_moves(e)) return;
+    if (pointer_moves(e) || e == g_paged) return;
     BOOL was = self.handlingSendEvent;
     self.handlingSendEvent = YES;
     [super sendEvent:e];
@@ -111,6 +113,14 @@ static bool recorded(NSEvent *e, NSString *chord) {
     NSEventModifierFlags held = NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption;
     if (take && g_switching && e.type == NSEventTypeFlagsChanged && !(e.modifierFlags & held)) { g_switching = false; push(EV_SWITCH, 0, 0, nil); }
     bool ended = take && popup_ends(e);
+    // Blood keeps this event from the window, so the page gets it here. Loops in other modes send it on themselves.
+    if (take && e.type == NSEventTypeFlagsChanged && e.window == g_host.window && [mode isEqual:NSDefaultRunLoopMode] && vein_typing()) {
+        BOOL was = self.handlingSendEvent;
+        self.handlingSendEvent = YES;
+        [g_host.window.firstResponder flagsChanged:e];
+        self.handlingSendEvent = was;
+        g_paged = e;
+    }
     if (!take || e.type != NSEventTypeKeyDown) return e;
     NSString *chord = chord_of(e);
     if (g_switching && e.keyCode == 53) push(EV_SWITCH, 0, 1, nil);
