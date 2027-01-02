@@ -176,7 +176,7 @@ A tab of Vein is not in a window of Chrome, so the functions of Chromium for tab
 | `…/lock` | The running copy of Vein holds it. A second copy removes no files |
 | `~/Applications/Vein Apps/` | Web apps |
 
-`App.touch` marks a change, and `App.save` writes the files one second later. It writes `history.json` only when `past_dirty` is set. A new title alone waits 5 seconds. A failed write tries again. `Browser.saved` and the titles drop the user name and password of a link (`without_user`). A file that Vein cannot read becomes `<name>.bad`. Vein does not write over it.
+`App.touch` marks a change, and `App.save` writes the files one second later. It writes `history.json` only when `past_dirty` is set. A new title alone waits 5 seconds. A failed write tries again. `Browser.saved` and the titles drop the user name and password of a link (`without_user`, and `clean_title` for text). A file that Vein cannot read becomes `<name>.bad`. Vein does not write over it.
 
 ## Build
 

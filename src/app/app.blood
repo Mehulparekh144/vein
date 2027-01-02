@@ -626,7 +626,7 @@ pub fn App.web(mut s: App, ev: WebEvent, text: str, mut c: ui.Cmds<Msg>) needs {
     match ev.kind {
         1 => if at is .Some(i) {
             // A page can put its own address in the title, with the password.
-            let title = without_user(text)
+            let title = clean_title(text)
             let new = !title.is_empty() && s.b.tabs[i].title != title
             if new { s.b.tabs[i].title = title.clone() }
             if s.b.is_private(s.b.tabs[i].space) { return }

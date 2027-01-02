@@ -137,6 +137,22 @@ test "an address without the user" {
     assert without_user("") == ""
 }
 
+test "the addresses in a title" {
+    assert clean_title("http://me:pa55@a.dev/x") == "http://a.dev/x"
+    assert clean_title("Error at http://me:pa55@a.dev/x now") == "Error at http://a.dev/x now"
+    assert clean_title("Error (http://me:pa55@a.dev)") == "Error (http://a.dev)"
+    assert clean_title("http://me:pa55@a.dev/x\tand https://ann:pa55@b.dev") == "http://a.dev/x\tand https://b.dev"
+    assert clean_title("At HTTPS://me:pa55@a.dev/") == "At HTTPS://a.dev/"
+    assert clean_title("http://a.dev/x,http://me:pa55@b.dev/y") == "http://a.dev/x,http://b.dev/y"
+    assert clean_title("(http://a.dev/)(http://me:pa55@b.dev/)") == "(http://a.dev/)(http://b.dev/)"
+    assert clean_title("http://me:pa55@a.dev/,http://me:pa55@b.dev/") == "http://a.dev/,http://b.dev/"
+    assert clean_title("HTTP:http://me:pa55@a.dev/x") == "HTTP:http://a.dev/x"
+    assert clean_title("view-source:http://me:pa55@a.dev/x") == "view-source:http://a.dev/x"
+    assert clean_title("é 🦊 http://me:pa55@a.dev/é 🦊 é") == "é 🦊 http://a.dev/é 🦊 é"
+    assert clean_title("é🦊http://mé:pa🦊55@a.dev") == "é🦊http://a.dev"
+    for same in ["https://example.com - contact ann@corp.org", "HTTP: ask me@a.dev", "mail me@a.dev", "  two  spaces http://a.dev/  ", "http:", "é", ""] { assert clean_title(same) == same }
+}
+
 test "an open tab is found by its name and by the title of its page" {
     let b = Browser.new()
     let id = b.open("https://a.dev/", "Quarterly report")

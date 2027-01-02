@@ -474,6 +474,18 @@ test "names of an import have no line break and no tab" {
     assert c.name == "a b" && c.space == "c d" && c.links[0].folder == "e  f" && c.links[0].title == "g h"
 }
 
+test "the titles of an import are clean" {
+    let (url, title) = ("http://me:pa55@a.dev/x", "Error at http://me:pa55@a.dev/y")
+    let b = Browser.new()
+    let links: Vec<Link> = [Link { folder: "", title: title.clone(), url: "https://a.com/" }, Link { folder: "", title: "", url: url.clone() }]
+    assert b.take_links("Chrome", 0, links) == 2
+    assert [t.title.clone() for t in b.tabs] == ["Error at http://a.dev/y", "http://a.dev/x"]
+    let past: Vec<Visit> = []
+    let new: Vec<Visit> = [Visit { url: "https://a.com/", title: title.clone(), count: 1, last: 2 }, Visit { url: url.clone(), title: "", count: 1, last: 1 }]
+    assert take_visits(mut past, new) == 2
+    assert [v.title.clone() for v in past] == ["Error at http://a.dev/y", "http://a.dev/x"]
+}
+
 test "the title of the page as a tab name is not stored" {
     let b = Browser.new()
     let t = b.open("https://a.com/", "Title ")
@@ -617,6 +629,7 @@ test "a tab shows its own name, and an old file has none" {
     assert t.label() == "Mine"
     let b = Browser.new()
     t.name = "http://me:pa55@a.dev/"
+    t.title = "Error at http://me:pa55@a.dev/"
     b.tabs.push(t)
     assert !std.json.encode(b.saved()).contains("pa55")
 }

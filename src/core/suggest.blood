@@ -248,6 +248,21 @@ pub fn without_user(url: str) -> str {
     "${url[0..i]}${url[host..]}"
 }
 
+/// Each web address in the text goes through `without_user`. All other text stays as it is.
+pub fn clean_title(title: str) -> str {
+    let out = title.clone()
+    let i = 0u64
+    while i < out.len() {
+        if has_at(out, i, "http:") || has_at(out, i, "https:") {
+            let end = std.text.find_byte_from(out, i, std.text.is_ascii_space) ?? out.len()
+            out = "${out[0..i]}${without_user(out[i..end].clone())}${out[end..]}"
+        }
+        // Not to `end`: the next address can follow without a space.
+        i += 1
+    }
+    move out
+}
+
 /// `https://www.github.com/x` -> `github.com`. Also the name of the icon file. An address without a site stays as it is.
 pub fn site(url: str) -> str {
     if site_at(url) is .Some(s) { url[s.0..s.1].clone() } else { url[0..url.floor_char_boundary(100)].clone() }

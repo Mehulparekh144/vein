@@ -53,7 +53,7 @@ pub fn Browser.take_links(mut b: Browser, name: str, profile: u64, links: Vec<Li
             place = .Group { id }
         }
         let id = b.take_id()
-        b.tabs.push(Tab { id, space, place, title: if l.title.is_empty() { l.url.clone() } else { l.title.clone() }, url: l.url.clone() })
+        b.tabs.push(Tab { id, space, place, title: clean_title(if l.title.is_empty() { l.url } else { l.title }), url: l.url.clone() })
     }
     n
 }
@@ -68,7 +68,7 @@ pub fn take_visits(mut past: Vec<Visit>, new: Vec<Visit>) -> u64 {
     sorted.sort_by({ a, b => b.last.cmp(a.last) })
     for v in sorted {
         if !seen.insert("${v.profile} ${v.url}") { continue }
-        fresh.push(Visit { url: v.url.clone(), title: if v.title.is_empty() { v.url.clone() } else { v.title.clone() }, count: v.count, last: v.last, profile: v.profile })
+        fresh.push(Visit { url: v.url.clone(), title: clean_title(if v.title.is_empty() { v.url } else { v.title }), count: v.count, last: v.last, profile: v.profile })
     }
     fresh.truncate(if past.len() < MAX_VISITS { MAX_VISITS - past.len() } else { 0 })
     let n = fresh.len()
