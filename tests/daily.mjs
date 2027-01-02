@@ -40,6 +40,7 @@ const probe = {
     "background": { "service_worker": "sw.js" }, "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["page.js"] }] }`,
   "_locales/en/messages.json": `{ "Name": { "message": "Probe" } }`, "_metadata/verified_contents.json": "[]",
   "sw.js": `chrome.runtime.onMessage.addListener((m, from, reply) => {
+    if (m.open) return void chrome.tabs.create({ url: m.open });
     if (m !== "active") return reply("worker " + m);
     chrome.tabs.query({ active: true, currentWindow: true }, (t) => reply(t[0].url));
     return true;
@@ -199,6 +200,19 @@ async function changes(other) {
       if (button === "Stay") { await app.send("move 100 602"); await app.sheet(/^$/); }
     },
   };
+}
+
+/// Vein with the extension "Probe". `small` = the address of its popup, `open` opens it, and `shows` tells if it is there.
+async function popups() {
+  const app = await start(), good = crx(probe), small = `chrome-extension://${good.id}/popup.html`;
+  shop[good.id] = good.file;
+  await app.open("/store/item");
+  await app.js("/store/item", `add("${good.id}"); 1`);
+  await app.sheet(/Add “Probe”/);
+  await app.send("button Add Extension");
+  await until("the extension", () => app.state().extensions[0]);
+  const shows = async () => (await app.paths()).includes(small) && /glass 1/.test(await app.send("views"));
+  return { app, small, shows, open: async () => { await app.send("choose Probe"); await app.send(MENU); await until("the popup", shows); } };
 }
 
 const SMALL = "248 8 1024 804", FULL = "0 0 1280 820";
@@ -1118,6 +1132,108 @@ const checks = {
     assert.deepEqual(readdirSync(files), [good.id]);
     await app.quit();
     assert.deepEqual(readdirSync(files), []);
+  },
+
+  async "keyboard of an extension popup"() {
+    const { app, small, shows, open } = await popups();
+    /// `UiMetalView` is Vein, and each other class is a page.
+    const keyboard = async () => (await app.send("views")).match(/ keyboard (\S+)$/m)[1];
+
+    // A dialog of the page waits until the user closes the popup.
+    await app.open("/type");
+    await open();
+    await app.js("/type", `setTimeout(() => prompt("Now?"), 300), 1`);
+    await sleep(800);
+    await app.sheet(/^$/);
+    assert.ok(await shows(), "the popup closed");
+    await app.send("key escape");
+    await app.sheet(/Now\?/);
+    await app.send("key escape"); await app.sheet(/^$/);
+
+    // The tab below the popup goes away. Vein has the keyboard, and the dialog of the next page waits a moment.
+    await app.js("/type", `document.onvisibilitychange = () => document.hidden || prompt("Later?"), w = open("/next"), 1`);
+    await until("the second tab", () => /^event 1 \d+ 0 T \/next$/m.test(app.out));
+    await sleep(700);
+    await open();
+    const from = Date.now();
+    await app.js("/type", "w.close(), 1");
+    await until("no popup", async () => !(await shows()));
+    assert.equal(await keyboard(), "UiMetalView");
+    await sleep(500);
+    assert.equal(await keyboard(), "UiMetalView");
+    await app.sheet(/^$/);
+    await app.sheet(/Later\?/);
+    assert.ok(Date.now() - from > 1000, "the dialog did not wait");
+    await app.send("key escape"); await app.sheet(/^$/);
+
+    // Without a popup, the page of the next tab gets the keyboard at once.
+    await app.send("key cmd+alt+up");
+    assert.notEqual(await keyboard(), "UiMetalView");
+
+    // A tab in the background does not close the popup.
+    await sleep(700);
+    await open();
+    await app.js(small, `chrome.tabs.create({ url: "${site}/mail", active: false }).then(() => 1)`);
+    await until("the tab in the background", () => app.state().tabs.some((t) => t.url === `${site}/mail`));
+    assert.ok(await shows(), "the popup closed");
+    await app.send("key escape");
+    // The page of a tab that the popup opens gets the keyboard. Vein keeps it when the worker of the extension opens the tab.
+    for (const [path, code, vein] of [["/links", (x) => `open("${x}")`], ["/call", (x) => `chrome.tabs.create({ url: "${x}" })`], ["/form", (x) => `chrome.runtime.sendMessage({ open: "${x}" })`, true]]) {
+      await sleep(1200);
+      await open();
+      app.js(small, `${code(site + path)}, 1`).catch(() => {});
+      await until(path, async () => (await app.paths()).includes(path) && !(await shows()));
+      await sleep(400);
+      assert.equal((await keyboard()) === "UiMetalView", !!vein, path);
+    }
+    await app.quit();
+  },
+
+  async "keyboard of an extension popup that shows a tab"() {
+    const { app, small, shows, open } = await popups();
+    await app.open("/type");
+    await app.open("/next");
+    // This tab is on the screen already, so the popup stays and keeps the keyboard.
+    await open();
+    await app.js(small, `heard = [], addEventListener("keydown", (e) => heard.push(e.code)), 1`);
+    await app.js(small, `chrome.tabs.query({ url: "*://*/next" }).then(([t]) => chrome.tabs.update(t.id, { active: true, url: "${site}/form" })).then(() => 1)`);
+    await until("the new page", async () => (await app.paths()).some((p) => p.endsWith("/form")));
+    await sleep(500);
+    assert.ok(await shows(), "the popup closed");
+    await app.send("flags 56 131330"); await app.send("flags 56 256");
+    await until("a key in the popup", async () => (await app.js(small, "heard.join()")) === "ShiftLeft");
+    // The page of another tab gets the keyboard.
+    app.js(small, `chrome.tabs.query({ url: "*://*/type" }).then(([t]) => chrome.tabs.update(t.id, { active: true })), 1`).catch(() => {});
+    await until("no popup", async () => !(await shows()));
+    await sleep(500);
+    await app.send("text a");
+    await until("a key in the page", async () => (await app.js("/type", "i.value")) === "a");
+    await app.quit();
+  },
+
+  async "a dialog below an extension popup"() {
+    const { app, small, shows, open } = await popups(), active = () => { const b = app.state(); return b.spaces.find((x) => x.id === b.space).active; };
+    for (const path of ["/a", "/b", "/c", "/d", "/e", "/f", "/type"]) await app.open(path);
+    // The user clicks another tab in the sidebar, or the popup opens one or shows one. The dialog stays with its own tab.
+    for (const [leave, back] of [
+      [async () => { await app.send("press 100 290"); await sleep(80); await app.send("release 100 290"); }, "key cmd+9"],
+      [() => { app.js(small, `chrome.tabs.create({ url: "${site}/next" }), 1`).catch(() => {}); }, "menu File/Close Tab"],
+      [() => { app.js(small, `chrome.tabs.query({ url: "*://*/a" }).then(([t]) => chrome.tabs.update(t.id, { active: true })), 1`).catch(() => {}); }, "key cmd+9"],
+    ]) {
+      await sleep(700);
+      await app.js("/type", `setTimeout(() => prompt("Held?"), 300), 1`);
+      await open();
+      await sleep(400);
+      const was = active();
+      await leave();
+      await until("another tab", async () => active() !== was && !(await shows()));
+      await sleep(1000);
+      await app.sheet(/^$/);
+      await app.send(back);
+      await app.sheet(/Held\?/);
+      await app.send("key escape"); await app.sheet(/^$/);
+    }
+    await app.quit();
   },
 
   async "plugin from a folder"() {

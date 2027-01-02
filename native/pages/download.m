@@ -71,6 +71,8 @@ static void CEF_CALLBACK on_updated(cef_download_handler_t *s, cef_browser_t *b,
         d.last = now;
         if (state >= 2 && !d.over) {
             d.over = true;
+            // The notice has a button, so the user needs the pointer.
+            if (state == 2) pointer_escape();
             int page = d.page;
             dispatch_async(dispatch_get_main_queue(), ^{ page_done(page); });
         }

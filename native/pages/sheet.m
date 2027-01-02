@@ -2,13 +2,37 @@
 // A password goes from the field to Chromium only: never to Blood, a log or an event.
 #import "vein.h"
 
+void vein_focus(int32_t page);
+
 static NSMutableDictionary<NSNumber *, NSAlert *> *g_sheets; // by CEF identifier
 static NSMutableSet<NSNumber *> *g_tried;                    // pages that got a password since they last opened
 
-static NSMutableDictionary<NSNumber *, NSArray *> *g_held;   // by CEF identifier: how a sheet of a hidden tab opens, and how it ends
+static NSMutableDictionary<NSNumber *, NSArray *> *g_held;   // by CEF identifier: how a sheet that waits opens, and how it ends
+
+@interface SignIn : NSAlert
+@end
+@implementation SignIn
+@end
+static bool signs_in(int page) { return [g_sheets[@(page)] isKindOfClass:SignIn.class]; }
+
+static double g_cut; // when a page closed the place where the user typed
+
+/// The user can still type for a moment, and no page may get these keys.
+// shortcut: one second is a guess, too short for a user who types on without a look at the screen. Wait for a pause in the typing when users need more.
+void keys_cut(void) {
+    g_cut = NSProcessInfo.processInfo.systemUptime;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 11 * NSEC_PER_SEC / 10), dispatch_get_main_queue(), ^{ sheets_shown(); });
+}
+bool keys_rest(void) { return popup_open() || NSProcessInfo.processInfo.systemUptime - g_cut < 1; }
 
 static void end(int page) {
     NSWindow *w = g_sheets[@(page)].window;
+    if (w.sheetParent && signs_in(page)) {
+        [w.sheetParent makeFirstResponder:nil];
+        keys_cut();
+        // Also for a window of its own: when it goes away, the main window gets the keyboard, and the page there is often the one that closed it.
+        vein_focus(0);
+    }
     [w.sheetParent endSheet:w returnCode:NSModalResponseCancel];
     void (^done)(bool) = g_held[@(page)][1];
     if (!done) return;
@@ -35,12 +59,13 @@ static NSString *who(cef_browser_t *b, NSString *origin) {
 }
 
 /// Shows a sheet on the window of the page. `done` gets false for "Cancel", and when the page goes away.
-/// A page in a hidden tab waits: its sheet would take the keys that the user types in another page. `now` = the user closes that tab.
+/// A page in a hidden tab waits, and each page while `keys_rest`: its sheet would take the keys that the user types at another place. `now` = the user closes that tab.
 static void show(cef_browser_t *b, NSAlert *a, NSView *first, bool now, void (^done)(bool ok)) {
     if (!g_sheets) { g_sheets = [NSMutableDictionary new]; g_held = [NSMutableDictionary new]; }
     // A new sheet would answer "Stay" for the user to "Leave this page?", which has `now`.
-    if (!now && is_leaving(b)) { done(false); return; }
+    // A sign-in stays too: the user can be in the middle of the password. Only a new sign-in takes its place, for example after a reload.
     int page = b->get_identifier(b);
+    if (!now && (is_leaving(b) || (signs_in(page) && ![a isKindOfClass:SignIn.class]))) { done(false); return; }
     end(page);
     NSWindow *w = window_of(b);
     if (!w) { done(false); return; }
@@ -51,12 +76,16 @@ static void show(cef_browser_t *b, NSAlert *a, NSView *first, bool now, void (^d
     if (first) a.window.initialFirstResponder = first;
     g_sheets[@(page)] = a;
     dispatch_block_t begin = ^{
+        // The time starts here, because the sheet can wait.
+        if (!a.buttons[0].enabled) wake(a.buttons[0]);
         [a beginSheetModalForWindow:w completionHandler:^(NSModalResponse r) {
             if (g_sheets[@(page)] == a) [g_sheets removeObjectForKey:@(page)];
             done(r == NSAlertFirstButtonReturn);
         }];
     };
-    if (is_hidden(b) && !now) g_held[@(page)] = @[begin, done]; else begin();
+    // The popup of an extension has no tab, and its own dialogs must open at once.
+    bool rests = keys_rest() && (tab_of(b) || !popup_open());
+    if (!now && (is_hidden(b) || rests)) g_held[@(page)] = @[begin, done]; else begin();
 }
 
 /// The page went away: its sheet closes.
@@ -108,8 +137,7 @@ bool ask_app(cef_browser_t *b, NSString *address, bool click) {
     NSButton *yes = [a addButtonWithTitle:@"Open"];
     // The user can type at the moment when the question comes. A page can also ask at the moment of a click.
     if (!click) yes.keyEquivalent = @"";
-    yes.enabled = NO;
-    wake(yes);
+    yes.enabled = NO; // `show` turns it on
     [a addButtonWithTitle:@"Cancel"];
     show_page(b, a, nil, ^(bool ok) { if (ok) [NSWorkspace.sharedWorkspace openURL:url]; });
     return true;
@@ -121,7 +149,7 @@ static void sign_in(cef_browser_t *b, bool proxy, NSString *host, NSString *real
     if (is_gone(b)) { cb->cancel(cb); REL(cb); return; }
     if (!g_tried) g_tried = [NSMutableSet new];
     NSNumber *page = @(b->get_identifier(b));
-    NSAlert *a = [NSAlert new];
+    NSAlert *a = [SignIn new];
     a.messageText = [NSString stringWithFormat:proxy ? @"Sign in to the proxy %@" : @"Sign in to %@", host];
     NSMutableArray *lines = [NSMutableArray new];
     if ([g_tried containsObject:page]) [lines addObject:@"The user name or the password was not correct."];
@@ -215,8 +243,8 @@ static int CEF_CALLBACK on_leave(cef_jsdialog_handler_t *s, cef_browser_t *b, co
     REL(b);
     return 1;
 }
-// Chromium also calls this after a dialog that got no sheet. "Leave this page?" must stay then. A new page closes it in `on_start`.
-static void CEF_CALLBACK on_reset(cef_jsdialog_handler_t *s, cef_browser_t *b) { if (!is_leaving(b)) end(b->get_identifier(b)); REL(b); }
+// Chromium also calls this after a dialog that got no sheet. "Leave this page?" and a sign-in must stay then. A new page closes them in `on_start`.
+static void CEF_CALLBACK on_reset(cef_jsdialog_handler_t *s, cef_browser_t *b) { if (!is_leaving(b) && !signs_in(b->get_identifier(b))) end(b->get_identifier(b)); REL(b); }
 
 static cef_jsdialog_handler_t g_dialog = {.base = BASE(cef_jsdialog_handler_t), .on_jsdialog = on_dialog, .on_before_unload_dialog = on_leave, .on_reset_dialog_state = on_reset};
 cef_jsdialog_handler_t *CEF_CALLBACK get_dialog(cef_client_t *s) { return &g_dialog; }

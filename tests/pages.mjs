@@ -25,6 +25,8 @@ const body = {
   "/shy": `<input id="i" autofocus onkeydown="this.dataset.got = event.code" onkeyup="this.dataset.up = event.code">`,
   "/edit": `<input id="i" autofocus onkeydown="if (event.code === 'KeyS') { event.preventDefault(); this.value = 'edited'; }">`,
   "/field": `<input id="i" autofocus>`,
+  "/asks": `<script>prompt("Name?")</script>`,
+  "/mails": `<script>setTimeout(() => (location = "mailto:a@b.c"), 100)</script>`,
   "/leave": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
   // The small video plays first. The big one must win.
   "/video": `<canvas></canvas><video id="small" width="50" height="50"></video><video id="big" width="300" height="200"></video><script>
@@ -132,6 +134,15 @@ async function js(path, expression) {
   const d = await devtools(path, ["Runtime.evaluate", { expression, userGesture: true, awaitPromise: true, returnByValue: true }]);
   d.close();
   return d.result.result.value;
+}
+/// The class of the view that has the keyboard. `UiMetalView` is Vein, and each other one is a page.
+const keyboard = async () => { await send("views"); return (await line(/^views .* keyboard (\S+)$/m))[1]; };
+/// A server that wants the user name "me" and the password "word". Each check has its own, because Chromium remembers the password of a server.
+async function locked() {
+  const server = createServer((q, r) => q.headers.authorization === `Basic ${btoa("me:word")}` ? r.writeHead(200, { "content-type": "text/html" }).end("<title>T inside</title>")
+    : r.writeHead(401, { "www-authenticate": 'Basic realm="Other"', "content-type": "text/html" }).end("<title>T denied</title>")).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  return { vault: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() };
 }
 /// Waits until the text of the sheet on the window fits. No sheet = no text.
 const sheet = (re) => until(`sheet ${re}`, async () => { await send("sheet"); return re.test(out.slice(mark).match(/^sheet(.*)$/m)[1]); });
@@ -305,6 +316,18 @@ const checks = {
       await send("key cmd+t");
       await until("the mouse for the command bar", async () => /pointerlockchange false/.test(await log()));
       await send("key escape");
+      if (path === "/aim") {
+        // A question and the notice of a finished download have a button above the page.
+        await next("pointerlockchange true,yes", "click 700 400");
+        await js(game, `log.length = 0; navigator.mediaDevices.getUserMedia({ video: true }).catch(() => 0); 0`);
+        const [, n] = await event(26, tab, "(\\d+)", `camera\t${site}/`);
+        await until("the mouse for the question", async () => (await log()) === "pointerlockchange false");
+        await send(`permit ${n} 0`);
+        await next("pointerlockchange true,yes", "click 700 400");
+        await js(game, `log.length = 0; Object.assign(document.createElement("a"), { href: "/file?name=aim.bin" }).click(); 0`);
+        await event(25, "\\d+", 2, ".*/aim\\.bin");
+        await until("the mouse for the notice", async () => (await log()) === "pointerlockchange false");
+      }
       if (path === "/arcade") {
         // At the end of the last round, because the driver cannot give the keyboard back to the window.
         await next("pointerlockchange true,yes", "click 700 400");
@@ -525,11 +548,13 @@ const checks = {
     await until("no file after cancel", () => !existsSync(join(dir, "a b 3.bin")));
 
     // A download goes on when its tab closes. The page then goes away.
-    const before = (await targets()).length;
+    // Only pages: the worker of an extension stops by itself.
+    const count = async () => (await targets()).filter((t) => t.type === "page").length;
+    const before = await count();
     d = await start("/file?slow&3");
     await send("key cmd+w");
     await event(25, d, 2, ".*");
-    await until("page gone", async () => (await targets()).length === before - 1);
+    await until("page gone", async () => await count() === before - 1);
 
     // A tab that opens only for a file closes. The file can start before the tab has its page, or after that.
     await event(5, await open("/files"), 0);
@@ -537,7 +562,7 @@ const checks = {
     for (const path of ["/file?now", "/file?late"]) {
       await start(path);
       await event(25, "\\d+", 2, ".*");
-      await until("empty tab gone", async () => (await targets()).length === before);
+      await until("empty tab gone", async () => await count() === before);
     }
     await sleep(1200);
     assert.ok(!session().tabs.some((t) => t.url.includes("/file?")), "an empty tab stays");
@@ -675,6 +700,128 @@ const checks = {
     await event(1, "\\d+", 0, "T denied");
     await send("key cmd+w");
     other.close();
+  },
+  async "keyboard: sign-in"() {
+    const { vault, close } = await locked();
+    // A dialog of the page does not take the place of the sign-in. DevTools gives no answer while the page waits for the password, so timers do the rest.
+    const id = await open("/words");
+    await js("/words", `setTimeout(() => (document.title = "T " + prompt("Now?")), 1500); setTimeout(() => (location = "/asks"), 4000); location = "${vault}"; 0`);
+    await sheet(/Sign in/);
+    await event(1, id, 0, "T null");
+    await sheet(/Sign in/);
+
+    // A new page closes the sign-in. Vein then has the keyboard, and the dialog of the new page waits a moment.
+    await sheet(/^$/);
+    const from = Date.now();
+    assert.equal(await keyboard(), "UiMetalView");
+    await sheet(/Name\?/);
+    assert.ok(Date.now() - from > 800, "the dialog did not wait");
+    await send("key escape");
+
+    // The same when the page closes the tab with the sign-in.
+    await open("/words");
+    await js("/words", `w = open("/words2"); 0`);
+    await event(1, "\\d+", 0, "T /words2");
+    await js("/words", `w.location = "${vault}"; 0`);
+    await sheet(/Sign in/);
+    await js("/words", "w.close(); 0");
+    await sheet(/^$/);
+    await sleep(300);
+    assert.equal(await keyboard(), "UiMetalView");
+
+    // The usual way still works, and the page gets the keyboard.
+    await sleep(1000);
+    await send("key cmd+t", `text ${vault}`, "key return");
+    await sheet(/Sign in/);
+    await send("text me", "key tab", "text word", "key return");
+    await event(1, "\\d+", 0, "T inside");
+    await sheet(/^$/);
+    assert.notEqual(await keyboard(), "UiMetalView");
+    await send("key cmd+w", "key cmd+w", "key cmd+w");
+    close();
+  },
+  async "keyboard: sign-in in a window of its own"() {
+    const { vault, close } = await locked();
+    await open("/words");
+    await js("/words", `w = open("/words2", "", "width=300,height=300"); 0`);
+    await until("the window", async () => { await send("windows"); return /^window .* — T \/words2/m.test(out.slice(mark)); });
+    await send("front T /words2");
+    await js("/words", `w.location = "${vault}"; 0`);
+    await sheet(/Sign in/);
+    // The dialog of the next page in this window waits a moment.
+    await js("/words", `w.location = "/asks"; 0`);
+    await sheet(/^$/);
+    let from = Date.now();
+    await sheet(/Name\?/);
+    assert.ok(Date.now() - from > 800, "the dialog did not wait");
+    await send("key escape");
+    await sheet(/^$/);
+
+    // The window goes away. Vein has the keyboard, and the dialog of the page in the main window waits.
+    await js("/words", `w.location = "${vault}"; 0`);
+    await sheet(/Sign in/);
+    from = Date.now();
+    await js("/words", `w.close(); setTimeout(() => prompt("Later?"), 100); 0`);
+    await send("front");
+    await sleep(400);
+    assert.equal(await keyboard(), "UiMetalView");
+    await sheet(/Later\?/);
+    assert.ok(Date.now() - from > 1000, "the dialog did not wait");
+    await send("key escape", "key cmd+w");
+    close();
+  },
+  async "keyboard: sign-in above a tab with a dialog"() {
+    const { vault, close } = await locked(), first = `${site.replace("127.0.0.1", "game.example")}/words`;
+    await send("key cmd+t", `text ${first}`, "key return");
+    await event(1, "\\d+", 0, "T /words");
+    await js(first, `open("${site}/words2"); 0`);
+    await event(1, "\\d+", 0, "T /words2");
+    // The end of the tab and the next tab race here, so one try does not show a wrong order.
+    for (let i = 0; i < 8; i++) {
+      await js("/words2", `setTimeout(() => prompt("Late?"), 400); 0`);
+      await js(first, `w = open("/words3?${i}"); 0`);
+      await event(1, "\\d+", 0, `T /words3\\?${i}`);
+      await sleep(600);
+      await js(first, `w.location = "${vault}"; 0`);
+      await sheet(/Sign in/);
+      // The tab with the dialog is the next one.
+      const from = Date.now();
+      await js(first, "w.close(); 0");
+      await sheet(/^$|Late/);
+      await sheet(/Late\?/);
+      assert.ok(Date.now() - from > 1000, `try ${i}: the dialog did not wait`);
+      await send("key escape");
+    }
+    await send("key cmd+w", "key cmd+w");
+    close();
+  },
+  async "keyboard: sign-in before a link for another app"() {
+    const { vault, close } = await locked();
+    await open("/words");
+    await js("/words", `setTimeout(() => (location = "/mails"), 1500); location = "${vault}"; 0`);
+    await sheet(/Sign in/);
+    await sheet(/Open this link/);
+    // A click at the moment when the question comes is not an answer, also when the question had to wait.
+    await send("button Open");
+    await sheet(/Open this link/);
+    await sleep(700);
+    await send("button Open");
+    await line(/^open mailto:a@b\.c/m);
+    await send("key cmd+w");
+    close();
+  },
+  async "keyboard: sign-in and reload"() {
+    const { vault, close } = await locked();
+    await send("key cmd+t", `text ${vault}`, "key return");
+    await sheet(/Sign in/);
+    await send("menu View/Reload Page");
+    await line(/^done$/m);
+    await sheet(/^$/);
+    await sheet(/Sign in/);
+    await send("text me", "key tab", "text word", "key return");
+    await event(1, "\\d+", 0, "T inside");
+    await send("key cmd+w");
+    close();
   },
   async "trust: password in an address"() {
     // After "sign in", because Chromium then knows the password of this server.

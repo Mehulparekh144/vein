@@ -22,6 +22,8 @@ static void ask(Ask *a, cef_browser_t *b, NSString *kind) {
     if (!g_asks) { g_asks = [NSMutableDictionary new]; g_allowed = [NSMutableDictionary new]; }
     a.page = b->get_identifier(b);
     g_asks[@(++g_last)] = a;
+    // The user needs the pointer for the answer.
+    if (!is_hidden(b)) pointer_escape();
     push(EV_ASK, a.tab ?: webapp_of(b), g_last, [NSString stringWithFormat:@"%@\t%@", kind, a.origin]);
 }
 
@@ -126,8 +128,7 @@ void vein_ask(uint64_t page, uint32_t ident, const uint8_t *p, size_t n) {
     // Return does not allow it: the user can type at the moment when the question comes.
     NSButton *yes = [a addButtonWithTitle:@"Allow"];
     yes.keyEquivalent = @"";
-    yes.enabled = NO;
-    wake(yes);
+    yes.enabled = NO; // `show` in sheet.m turns it on
     [a addButtonWithTitle:@"Don’t Allow"];
     sheet_show(b, a, ^(bool ok) { answer(@(ident), ok); });
     REL(b); REL(h);
