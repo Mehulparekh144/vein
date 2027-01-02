@@ -493,10 +493,33 @@ test "a space of Arc names its space, and a record without one uses the name of 
 test "history of Chrome comes in without a change of the own history" {
     let past: Vec<Visit> = [Visit { url: "https://a.com/", title: "Own", count: 7, last: 50 }]
     let new: Vec<Visit> = [Visit { url: "https://a.com/", title: "A", count: 1, last: 90 }, Visit { url: "https://b.com/", title: "", count: 2, last: 60 }]
-    assert take_visits(mut past, 0, new) == 1
+    assert take_visits(mut past, new) == 1
     assert [v.title.clone() for v in past] == ["https://b.com/", "Own"]
-    assert take_visits(mut past, 3, new) == 2
+    let work = [Visit { url: v.url.clone(), title: v.title.clone(), count: v.count, last: v.last, profile: 3 } for v in new]
+    assert take_visits(mut past, work) == 2
     assert past[0].profile == 3 && past.len() == 4
+}
+
+test "a long history of another browser does not push out the own pages" {
+    let past: Vec<Visit> = [Visit { url: "https://own$i.com/", title: "Own", count: 1, last: 1 + i } for i in 0..10]
+    let new: Vec<Visit> = [Visit { url: "https://new$i.com/", title: "New", count: 1, last: 100 + i, profile: i % 2 } for i in 0..6000]
+    assert take_visits(mut past, new) == MAX_VISITS - 10
+    assert past.len() == MAX_VISITS && [1u64 for v in past if v.title == "Own"].len() == 10
+    // The oldest new pages stay out.
+    assert past[MAX_VISITS - 11].last == 100 + 6000 - (MAX_VISITS - 10)
+    let more: Vec<Visit> = [Visit { url: "https://late.com/", title: "Late", count: 1, last: 9999 }]
+    assert take_visits(mut past, more) == 0
+    assert past.len() == MAX_VISITS && past[0].url == "https://new5999.com/"
+}
+
+test "of two browsers with the same page, the newer copy counts" {
+    let past: Vec<Visit> = [Visit { url: "https://own$i.com/", title: "Own", count: 1, last: 1 + i } for i in 0..1000]
+    let new: Vec<Visit> = [Visit { url: "https://a$i.com/", title: "A", count: 1, last: 10000 + i } for i in 0..4999]
+    new.push(Visit { url: "https://shared.test/", title: "Old copy", count: 1, last: 9999 })
+    for i in 0..4999 { new.push(Visit { url: "https://b$i.com/", title: "B", count: 1, last: 20000 + i }) }
+    new.push(Visit { url: "https://shared.test/", title: "New copy", count: 1, last: 90000 })
+    assert take_visits(mut past, new) == MAX_VISITS - 1000
+    assert past[0].url == "https://shared.test/" && past[0].title == "New copy"
 }
 
 test "the bookmarks file has no private tabs and no open HTML" {
