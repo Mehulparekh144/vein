@@ -42,3 +42,22 @@ One reader found each of these in the code. Confirm it before the fix.
 20. `tests/e2e.mjs:146`, `tests/shell.mjs:169`: the restart check can read the old file.
 21. `tests/settings.mjs:86`, `tests/start.mjs:67`: steps without a check of the result.
 22. `tests/pages.mjs:359`: the pattern also accepts a page without the explanation.
+
+## Input of pages
+
+A page must get input as in Chrome. `tests/input.mjs` asserts what works. `blood:N` = line N of `mac/shell_mac.m` in the Blood package.
+
+**How sure:** `test` = seen in a test copy. `read` = found in the code. A SUSPECTED row needs a person at the Mac.
+
+| Verdict | The page does not get | Place | Smallest fix | Fix in | How sure |
+|---|---|---|---|---|---|
+| GAP | `keydown` for a shortcut of Vein or of an extension (`cmd+F`, `cmd+S`, `cmd+D` …). Chrome gives most of them to the page first. By design today. | `native/app.m:129-131` | Give the page the key first. Run the command when the page does not call `preventDefault` (`on_key_event` of CEF). Keep `cmd+T/W/N/Q` before the page. | Vein | test |
+| GAP | Nothing goes wrong in the page, but a middle click outside an extension popup does not close it | `native/extensions/popup.m:82` | Add `NSEventTypeOtherMouseDown` | Vein | read |
+| GAP | Two-finger swipe for back and forward. There is no code for it. | `native/app.m:98` | Track a horizontal scroll that the page does not use (`trackSwipeEventWithOptions:`), then go back or forward | Vein | read |
+| GAP | While a game holds the mouse: a press and a scroll, when the pointer was outside the page | `native/pages/pointer.m:24` | Move the pointer into the page at the start of the hold | Vein | read |
+| SUSPECTED | `keydown` before the menu bar for `cmd+K`, `cmd+C/V/X/A/Z`. Seen with a direct call of `performKeyEquivalent:` on the window. A test copy has no key window, so AppKit skips this step there. **Person:** on a page that calls `preventDefault` on `cmd+A`, press `cmd+A`. No text must be selected. | `blood:3360` → `native/app.m:98` | None expected | — | test |
+| SUSPECTED | Back and forward with mouse buttons 4 and 5. The page gets `mousedown` 3 and 4. **Person:** press them on a page with a history. | `native/pages/page.m` (no code) | Go back or forward at the release, when the page does not stop it | Vein | read |
+| SUSPECTED | Pinch, smart zoom, force click, quick look. The Blood loop passes them on. **Person:** do each one on a page with text. | `blood:3468` | Unknown | — | read |
+| SUSPECTED | The cursor of the page. Blood resets its cursor when the pointer goes onto the page, and that can replace the cursor that the page just set. **Person:** go fast from a sidebar row to a text field of the page. The cursor must be the text cursor. | `blood:3191`, `blood:4255` | Do not reset the cursor rects when the pointer is over a hosted view | Blood | read |
+| SUSPECTED | It can get a `mouseup` with button 2 that it must not get. Vein posts one after each of its menus. **Person:** open a menu of the sidebar with a left click, pick a row with the pointer over the page, and log `mouseup`. | `native/mac/shell.m:53` | Post it only when a right press opened the menu | Vein | read |
+| SUSPECTED | A lone modifier key in a popup window or in the window of a web app. The Blood loop passes it to AppKit. A test copy is not active, so the driver does the last step of AppKit, and no test checks that step. **Person:** log `keydown` in such a window and press Shift. | `blood:3132` → `native/app.m`, `sendEvent:` | None expected | — | read |
