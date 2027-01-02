@@ -23,5 +23,5 @@ body:
     attributes:
       label: Version of Vein and of macOS
       description: Vein → About Vein, and Apple menu → About This Mac.
-      placeholder: Vein 1.1.6, macOS 26.2
+      placeholder: Vein 1.2.0, macOS 26.2
     validations: { required: true }

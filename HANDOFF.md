@@ -1,12 +1,12 @@
 # Handoff: Vein
 
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
 ## State
 
 Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `tools/cef.pin`). All work is in the public GitHub repository `Mehulparekh144/vein` (MIT license), branch `main`, as small PRs with before and after pictures.
 
-**Changes of 2026-12-31, not released and not yet in `main`** (branch `m3/vein-4-fixes-and-6-features-tabs-import-0826479b`):
+**1.2.0** is the release of this code. It goes out directly after the merge of the build `build/release-1.2.0` (issue 177): `gh release view v1.2.0` shows if it is out. New since 1.1.6:
 
 - Vein asks before a profile change closes a page with typed text.
 - A new foreground tab from a web app or another app brings the main window to the front.
@@ -16,14 +16,16 @@ Vein is a finished macOS browser: Blood UI, Chromium pages (the version is in `t
 - A pinned tab can go back to its pinned address. The user can rename a tab.
 - Import from Arc, Brave, Edge, Vivaldi and Chromium. From Arc also spaces, folders, pinned tabs, open tabs and favorites.
 - Settings → Permissions: see and take back permissions of sites.
-- `cmd+y`: find and remove pages of the history.
+- `cmd+y`: find and remove pages of the history. A double-click does not remove them.
+- An import keeps the pages of Vein's own history.
+- A dialog of a page waits while the user types in the popup of an extension or in a sign-in. A game gives the mouse back when Vein asks a question or a download ends.
 
 Key decisions:
 
 - A profile change asks all pages with typed text before the first page closes. So "Stay" keeps all text.
 - Vein removes a password only from disk and titles. The tab in memory keeps it, so the page can sign in.
 - A title alone saves after 5 seconds, because some pages change it all the time.
-- Arc tabs arrive as normal tabs in groups, not as pinned tabs. A group cannot hold a group, so the folder name is "A / B". Favorites go to a space named "Arc".
+- Pinned tabs of Arc arrive as normal tabs, and folders as groups. A group cannot hold a group, so the folder name is "A / B". Favorites go to a space named "Arc".
 - Permissions come from the preferences of Chromium, so Vein keeps no second list.
 - "Remove Found Pages" needs two clicks, because nobody can undo it.
 
@@ -47,7 +49,7 @@ Key decisions:
 - **A page that stops Vein:** after two crashes in a row in the first minute with the same tab on the screen, the next start shows "Vein stopped on this page" in this tab and does not load it. `App.guard` and `App.calm` in `src/core/store.blood` count in `tries.json`.
 - **Mac:** icon, menus, links from other apps, disk image.
 
-`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. They say "Make it yours" and make no claims: no numbers and no other browsers, see "Position" in `docs/PRODUCT.md`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. The newest version on the GitHub releases page is 1.1.6: a double-click on the empty top of the window works on macOS 26, a page that stops Vein at two starts does not load again, and the card of the Media Player does not cover the active tab. 1.1.5: features of Chromium that need a window of Chrome no longer stop it, and it opens sites without HTTPS. 1.1.4 works with password managers that are extensions, and a deleted profile ends at once. 1.1.3 is the first one that updates itself, and pinned tabs are tiles. 1.1.2 has passkeys of a phone, reports from Vein, and games that hold the mouse. 1.1.1 has the new logo. 1.1.0 is the first one with the smaller app, the cache limit and the sleeping tabs.
+`ARCHITECTURE.md` = how the code works: folders, main loop, pages, files, decisions. `README.md` and `site/` show the product to other people. Open `site/index.html` to see the website; it has no build and needs no server. They say "Make it yours" and make no claims: no numbers and no other browsers, see "Position" in `docs/PRODUCT.md`. `docs/PRODUCT.md` = for whom and why. `docs/DESIGN.md` = look and motion. `docs/SPEC.md` = features, speed, limits. `docs/RESEARCH.md` = sources and critique. `docs/AUDIT.md` = defects that a code audit found and that are still open. `docs/PERFORMANCE.md` = research on memory, disk and speed. 1.1.6: a double-click on the empty top of the window works on macOS 26, a page that stops Vein at two starts does not load again, and the card of the Media Player does not cover the active tab. 1.1.5: features of Chromium that need a window of Chrome no longer stop it, and it opens sites without HTTPS. 1.1.4 works with password managers that are extensions, and a deleted profile ends at once. 1.1.3 is the first one that updates itself, and pinned tabs are tiles. 1.1.2 has passkeys of a phone, reports from Vein, and games that hold the mouse. 1.1.1 has the new logo. 1.1.0 is the first one with the smaller app, the cache limit and the sleeping tabs.
 
 ## How to run
 
@@ -115,7 +117,14 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 - **Own colors:** the test proves a contrast of 4.5:1 with the glass off. With high transparency on a picture, text can have less.
 - **Web apps:** the window belongs to Vein in the Dock. No install button of a page (`beforeinstallprompt`), and a page cannot see that it runs as an app (`display-mode`). A moved Vein is found again by its identifier. To remove an app, move it to the Trash.
 - The tests in the repository install no real extension of the store. They have their own store with files that they sign.
-- **Window tests did not run on the final code of 2026-12-31.** The user does not want them for now.
+- The window tests ran on the code of 1.2.0 on 2027-01-02, and on the app of the image: all pass, except `sound of a tab` (next point). An update from 1.1.6 with made-up data lost nothing.
+- The check `sound of a tab` in `tests/daily.mjs` sometimes fails, on old and new code. It needs 7 of 8 pictures with moved bars. On 2027-01-02 it failed each time on an unused Mac, with 1.1.6 too. A possible repair: wait for a still picture before the count, and compare over a longer time.
+- The question before a profile change does not come after a reload or a Back, when Chromium put the typed text back into the form. Vein forgets at each load that the user typed (`on_start` in `native/pages/page.m`).
+- A page in another tab that changes its title all the time resets the first click of "Remove Found Pages". The next click asks again.
+- On a French keyboard, `cmd+1` to `cmd+9` do nothing, because these keys give other characters. The user can record other shortcuts.
+- When the background part of an extension opens a tab, when a popup closes the tab on the screen, or when the user changes the tab with `cmd+1` to `cmd+9` while a popup is open, the page needs one click before it gets keys. A tab that the popup itself opens gets keys at once.
+- A game gives the mouse back when a download ends or when the page asks for a right. One click returns it to the game.
+- When the next page does not open, an open sign-in window stays until the user cancels it.
 - The tests of the import use folders that they make, not the data of a real user. For Arc, they use only invented files. The format was checked against real Arc files on one Mac, see `docs/RESEARCH.md`.
 - The Arc import takes no split view, space icon or color. It has no real data for a second profile of Arc.
 - A removal in the history view changes only the history of Vein. The own history of Chromium stays.
@@ -147,11 +156,10 @@ Not tested, because it needs a person at the Mac: motion on a real screen, sign-
 
 Start with the first open item in "Known issues": the signs of a sound.
 
-- **First:** run the window tests on the final code: `tools/bundle.sh`, then `tests/e2e.mjs`, `daily.mjs`, `pages.mjs`, `settings.mjs`, `shell.mjs` and `sidebar.mjs` with `node`.
 - Try the Arc import with real Arc data.
 - `README.md` and `site/` now show the new features. Publish the site only after the release that has them.
 
-0. The security audit before 1.1.4 is done, with pull requests 129 to 131 and 142: 0 critical, 0 high, 0 medium and 72 low findings. `[keep 1/3]` to `[keep 3/3]` fix the most useful low ones, and the others are open. The audit did not read these three. A second agent reviewed them. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-5/FINAL-REPORT.md`. The next audit reads what changed: give it `run-5/report/baseline.json`. Use the copy of the skill in `run-1/skill`, because the normal one does not read `.blood` files. No audit read 1.1.5 and 1.1.6 (pull requests 148 to 155). A second agent reviewed them.
+0. The security audit before 1.1.4 is done, with pull requests 129 to 131 and 142: 0 critical, 0 high, 0 medium and 72 low findings. `[keep 1/3]` to `[keep 3/3]` fix the most useful low ones, and the others are open. The audit did not read these three. A second agent reviewed them. The report is not in this repository, on purpose: `~/security-audit-skill/vein/run-5/FINAL-REPORT.md`. The security audit before 1.2.0 (run 6) is done: 0 critical, 0 high, 6 medium and 66 low findings. It read `main` at `c27a181`, so not the later commits of 1.2.0. A second agent reviewed those. The report is `~/security-audit-skill/vein/run-6/FINAL-REPORT.md`. The next audit reads what changed: give it `run-6/report/baseline.json`. Use the copy of the skill in `run-6/skill`, because the normal one does not read `.blood` files.
 1. Less work for the processor: change 4 in `docs/PERFORMANCE.md` (a slower main loop at rest, frozen pages).
 2. Use the app for a day. Write down what is missing.
 3. Ask about changes in a form at `cmd+q` and at Delete Space. `vein_close` asks for one tab, but it also takes the tab out of the session.
