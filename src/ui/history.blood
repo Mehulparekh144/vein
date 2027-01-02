@@ -14,6 +14,8 @@ pub struct History {
     pub found: u64 = 0
     /// The user asked one time to remove the found pages.
     pub sure: bool = false
+    /// When the user last clicked "Remove Found Pages".
+    pub asked: u64 = 0
     /// The profile and the size of the history that the rows are from.
     pub profile: u64 = 0
     pub private: bool = false
@@ -61,7 +63,7 @@ pub fn App.watch_history(mut s: App, opened: bool, mut c: ui.Cmds<Msg>) needs { 
 }
 
 /// A removal changes only the history of Vein. Chromium keeps its own history, and this does not change it.
-pub fn App.history_msg(mut s: App, move m: HistoryMsg, mut c: ui.Cmds<Msg>) needs { Web } {
+pub fn App.history_msg(mut s: App, move m: HistoryMsg, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Clock } {
     match move m {
         .Search { change } => { let _ = s.hist.field.apply_change(change); s.read_history() }
         .Open { url } => {
@@ -78,8 +80,12 @@ pub fn App.history_msg(mut s: App, move m: HistoryMsg, mut c: ui.Cmds<Msg>) need
         }
         .ForgetFound => {
             if s.b.is_private(s.b.space) { return }
+            let now = std.sys.Clock.now()
+            // A double-click is not an answer: the click must come half a second after the last one.
+            let soon = now - s.hist.asked < 500_000_000
+            s.hist.asked = now
             // Nobody can undo this, so the first click only asks.
-            if !s.hist.sure { s.hist.sure = true; return }
+            if !s.hist.sure || soon { s.hist.sure = true; return }
             if forget_visits(mut s.past, s.b.profile(s.b.space), s.hist.field.value) == 0 { return }
             s.past_dirty = true
             s.touch(mut c)

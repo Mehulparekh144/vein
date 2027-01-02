@@ -2124,7 +2124,7 @@ const checks = {
     await app.open("/docs/two"); await send("key cmd+w");
     await saved(["/docs/one", "/docs/two", "/other", "/q?two"]);
     await app.open("/other");
-    await send("key cmd+y", "text docs", ALL);
+    await send("key cmd+y", "text docs", ALL, ALL);
     await sleep(1500);
     assert.deepEqual(past(), ["/docs/one", "/docs/two", "/other", "/q?two"], "one click removes nothing");
     // A new title adds a match, so the next click asks again.
