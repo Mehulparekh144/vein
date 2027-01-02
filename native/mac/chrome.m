@@ -100,7 +100,8 @@ int32_t vein_import(const uint8_t *file, size_t n) {
     NSAlert *a = [NSAlert new];
     a.messageText = @"Import from Another Browser";
     a.informativeText = @"Bookmarks become tabs in a new space, and folders become groups. Vein reads copies and changes nothing in the other browser. Passwords and cookies stay there.";
-    bool arc = [[all valueForKey:@"lastObject"] containsObject:@"Arc"];
+    bool arc = false;
+    for (NSArray *p in all) arc |= [p[2] isEqualToString:@"Arc"];
     NSButton *marks = box(arc ? @"Bookmarks and tabs" : @"Bookmarks"), *past = box(@"History");
     NSMutableArray<NSButton *> *who = [NSMutableArray new];
     bool several = ![all.firstObject[2] isEqualToString:all.lastObject[2]];
