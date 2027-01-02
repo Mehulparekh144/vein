@@ -58,18 +58,22 @@ pub fn Browser.take_links(mut b: Browser, name: str, profile: u64, links: Vec<Li
     n
 }
 
-/// Adds the pages that the profile does not have, and keeps the newest `MAX_VISITS`.
-pub fn take_visits(mut past: Vec<Visit>, profile: u64, visits: Vec<Visit>) -> u64 {
+/// Adds the pages that the history does not have, and never removes one. Only the newest of them come in, up to `MAX_VISITS` in total. The answer is the number of added pages.
+pub fn take_visits(mut past: Vec<Visit>, new: Vec<Visit>) -> u64 {
     let seen = Set.new<str>()
-    for v in past { if v.profile == profile { let _ = seen.insert(v.url.clone()) } }
-    let n = 0u64
-    for v in visits {
-        if !seen.insert(v.url.clone()) { continue }
-        past.push(Visit { url: v.url.clone(), title: if v.title.is_empty() { v.url.clone() } else { v.title.clone() }, count: v.count, last: v.last, profile })
-        n += 1
+    for v in past { let _ = seen.insert("${v.profile} ${v.url}") }
+    let fresh: Vec<Visit> = []
+    // The newest first: of two copies of a page, the newer one comes in.
+    let sorted = new.clone()
+    sorted.sort_by({ a, b => b.last.cmp(a.last) })
+    for v in sorted {
+        if !seen.insert("${v.profile} ${v.url}") { continue }
+        fresh.push(Visit { url: v.url.clone(), title: if v.title.is_empty() { v.url.clone() } else { v.title.clone() }, count: v.count, last: v.last, profile: v.profile })
     }
+    fresh.truncate(if past.len() < MAX_VISITS { MAX_VISITS - past.len() } else { 0 })
+    let n = fresh.len()
+    for v in fresh { past.push(v.clone()) }
     past.sort_by({ a, b => b.last.cmp(a.last) })
-    past.truncate(MAX_VISITS)
     n
 }
 
@@ -82,7 +86,8 @@ pub fn App.take_chrome(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs 
         std.sys.Fs.remove(s.import_file())?
         move x
     } catch { std.sys.IoError { .. } => [] }
-    let (tabs, pages) = (0u64, 0u64)
+    let tabs = 0u64
+    let visits: Vec<Visit> = []
     let first = s.b.space
     for p in mut all {
         p.clean()
@@ -90,14 +95,15 @@ pub fn App.take_chrome(mut s: App, mut c: ui.Cmds<Msg>) needs { Web, std.sys.Fs 
         let n = s.b.take_links(p.target(), profile, p.links, !p.space.is_empty())
         if tabs == 0 && n > 0 { first = s.b.space }
         tabs += n
-        pages += take_visits(mut s.past, profile, p.visits)
+        for v in mut p.visits { visits.push(Visit { url: v.url.clone(), title: v.title.clone(), count: v.count, last: v.last, profile }) }
     }
+    let pages = take_visits(mut s.past, visits)
     if pages > 0 { s.past_dirty = true }
     s.b.space = first
     s.open_settings(.None)
     s.sync()
     s.touch(mut c)
-    s.say("square.and.arrow.down", if tabs + pages == 0 { "Nothing new to import" } else { "Imported: $tabs new tabs, $pages pages of history" }, .None, mut c)
+    s.say("square.and.arrow.down", if tabs + pages == 0 && !visits.is_empty() && s.past.len() >= MAX_VISITS { "No new tabs, and the history is full" } else if tabs + pages == 0 { "Nothing new to import" } else { "Imported: $tabs new tabs, $pages pages of history" }, .None, mut c)
 }
 
 /// The file that all browsers read and write for bookmarks. A space is a folder, and a group is a folder in it. Private tabs stay out.

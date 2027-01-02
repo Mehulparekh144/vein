@@ -950,6 +950,22 @@ const checks = {
     await app.quit();
   },
 
+  async "import from a browser with a long history"() {
+    const home = mkdtempSync(join(tmpdir(), "vein-daily-")), data = join(home, "Library/Application Support/Vein"), chrome = join(home, "Library/Application Support/Google/Chrome");
+    for (const dir of [data, join(chrome, "Default")]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(data, "history.json"), JSON.stringify([{ url: "https://own.test/", title: "Own", count: 1, last: 1, profile: 0 }]));
+    const sql = "CREATE TABLE urls(id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, last_visit_time INTEGER, hidden INTEGER); WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<5000) INSERT INTO urls(url, title, visit_count, last_visit_time, hidden) SELECT 'https://p' || i || '.test/', 'P', 1, 13400000000000000 + i, 0 FROM n;";
+    assert.equal(spawnSync("/usr/bin/sqlite3", [join(chrome, "Default/History"), sql]).status, 0);
+    writeFileSync(join(chrome, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Me" } } } }));
+    const app = await start(home), past = () => JSON.parse(readFileSync(join(data, "history.json"), "utf8"));
+    await app.send("menu File/Import from Another Browser…");
+    await app.sheet(/Import from Another Browser/);
+    await app.send("button Import");
+    await until("the history", () => past().length > 1);
+    assert.deepEqual([past().length, past().some((v) => v.url === "https://own.test/")], [5000, true]);
+    await app.quit();
+  },
+
   async "import from Arc"() {
     // An invented file, after the example in docs/RESEARCH.md. The format was never read from a real file here.
     const home = mkdtempSync(join(tmpdir(), "vein-daily-")), arc = join(home, "Library/Application Support/Arc");
