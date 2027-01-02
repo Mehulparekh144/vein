@@ -18,6 +18,8 @@ const body = {
     const e = document.createElement(tag); e.src = "http://" + host + ":" + location.port + "/" + tag; document.body.append(e); }</script>`,
   "/hushqz-door": `<link rel="icon" href="/dot.png"><a href="/hushqz-next" target="_blank" style="position:fixed;inset:0">next</a>`,
   "/icon": `<link rel="icon" href="/dot.png">`,
+  "/keys": `<script>window.log = []; for (const t of ["keydown", "keyup"]) addEventListener(t, (e) => log.push(t + " " + e.code))</script>`,
+  "/shy": `<input id="i" autofocus onkeydown="this.dataset.got = event.code">`,
   "/field": `<input id="i" autofocus>`,
   "/leave": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
   // The small video plays first. The big one must win.
@@ -852,8 +854,31 @@ const checks = {
     await send("key cmd+w");
   },
 
+  async "modifier keys"() {
+    await open("/keys");
+    const log = () => js("/keys", "log.join()");
+    for (const [code, key, mods] of [["ShiftLeft", 56, 131330], ["ShiftRight", 60, 131332], ["ControlLeft", 59, 262401], ["AltLeft", 58, 524576], ["MetaLeft", 55, 1048840]]) {
+      await js("/keys", "log.length = 0");
+      await send(`flags ${key} ${mods}`, `flags ${key} 256`);
+      await until(code, async () => (await log()).includes(`keyup ${code}`));
+      await sleep(200);
+      assert.equal(await log(), `keydown ${code},keyup ${code}`);
+    }
+    // The command bar has the keyboard.
+    await js("/keys", "log.length = 0");
+    await send("key cmd+t", "flags 56 131330", "flags 56 256");
+    await sleep(500);
+    assert.equal(await log(), "");
+    await send("key escape", "key cmd+w");
+  },
+
   async "sleeping tabs"() {
     const here = async (path) => (await targets()).some((t) => t.url === site + path);
+    // A lone modifier in a field is not typing.
+    await open("/shy");
+    await until("the field", () => js("/shy", "document.activeElement === i"));
+    await send("flags 55 1048840", "flags 55 256");
+    await until("the modifier", async () => (await js("/shy", "i.dataset.got")) === "MetaLeft");
     const words = await open("/words");
     const camera = js("/words", `navigator.mediaDevices.getUserMedia({ video: true }).then((s) => ((stop = () => s.getTracks()[0].stop()), 1))`);
     await event(26, words, "\\d+", `camera\t${site}/`);
@@ -882,6 +907,7 @@ const checks = {
     await send("rest 0");
     await event(53, video, 0);
     await until("the video is gone", async () => !(await here("/video")));
+    await until("the page with only a modifier sleeps", async () => !(await here("/shy")));
     await sleep(300);
     // The camera, the text, the page that asks before it goes, the pinned tab and the tab on the screen.
     for (const path of ["/words", "/field", "/leave", "/icon", "/files"]) assert.ok(await here(path), `${path} stays`);

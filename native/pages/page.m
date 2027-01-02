@@ -334,7 +334,10 @@ static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int
 /// Escape always leaves full screen and gives the mouse back. Chromium has this only for its own windows.
 static int CEF_CALLBACK on_key(cef_input_handler_t *s, cef_browser_t *b, const cef_keyboard_input_event_t *e, const cef_input_event_context_t *x, int *shortcut) {
     cef_browser_host_t *h = b->get_host(b);
-    if (x->focus_on_editable_field) page_with(b).typed = true;
+    // A lone modifier (the start of cmd+T) types nothing, so the tab can still sleep.
+    int k = e->windows_key_code;
+    bool modifier = (k >= 16 && k <= 18) || k == 20 || (k >= 91 && k <= 93);
+    if (x->focus_on_editable_field && !modifier) page_with(b).typed = true;
     bool escape = e->windows_key_code == 27 && e->type == KEYEVENT_RAWKEYDOWN, full = escape && h->is_fullscreen(h), leave = (escape && pointer_escape()) || full;
     if (full) h->exit_fullscreen(h, 1);
     REL(h); REL(b);

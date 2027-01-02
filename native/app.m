@@ -111,6 +111,10 @@ static bool recorded(NSEvent *e, NSString *chord) {
     NSEventModifierFlags held = NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption;
     if (take && g_switching && e.type == NSEventTypeFlagsChanged && !(e.modifierFlags & held)) { g_switching = false; push(EV_SWITCH, 0, 0, nil); }
     bool ended = take && popup_ends(e);
+    // Blood keeps this event from the main window, so it goes on from here, also to the input method. Loops in other modes send it on themselves.
+    // For another window (popup, web app, DevTools), Blood sends it on too.
+    if (take && e.type == NSEventTypeFlagsChanged && [mode isEqual:NSDefaultRunLoopMode] && (e.window ?: self.keyWindow) == g_host.window && vein_typing())
+        [self sendEvent:e];
     if (!take || e.type != NSEventTypeKeyDown) return e;
     NSString *chord = chord_of(e);
     if (g_switching && e.keyCode == 53) push(EV_SWITCH, 0, 1, nil);

@@ -1062,6 +1062,10 @@ const checks = {
     assert.match(app.out, /^item Probe\|\|image\nitem -\|\|.*\nitem Manage\|\|image\nitem Manage\/Probe\|\|image\nitem Manage\/Probe\/Options\|\|image\nitem Manage\/Probe\/Turn Off\|\|image\n.*\nitem Manage\/Probe\/Remove “Probe”…\|\|image\nitem Get Extensions…\|\|image$/m);
     await until("its size", async () => (await app.js(small, "innerWidth + 'x' + innerHeight")) === "260x140");
     assert.equal(await app.js(small, "chrome.runtime.sendMessage('hi')"), "worker hi");
+    // A lone modifier reaches the popup.
+    await app.js(small, `window.log = []; for (const t of ["keydown", "keyup"]) addEventListener(t, (e) => log.push(t + " " + e.code)), 1`);
+    await app.send("flags 56 131330"); await app.send("flags 56 256");
+    await until("shift in the popup", async () => (await app.js(small, "log.join()")) === "keydown ShiftLeft,keyup ShiftLeft");
     if (process.env.SHOTS) { await sleep(400); await app.send(`shot ${process.env.SHOTS}-popup.png`); }
     // It closes with a second click, with Escape, with a click at another place, with another tab, and when it wants to.
     await app.send(MENU); await closed();
