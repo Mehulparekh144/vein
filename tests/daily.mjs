@@ -740,6 +740,8 @@ const checks = {
     await app.js("/type", `document.title = "http://me:pa55@a.dev/x", 1`);
     const saved = () => readFileSync(join(data, "history.json"), "utf8") + JSON.stringify(app.state());
     await until("the title", () => saved().includes('"http://a.dev/x"'));
+    await app.js("/type", `document.title = "Error at http://me:pa55@a.dev/y", 1`);
+    await until("the address in the text", () => saved().split('"Error at http://a.dev/y"').length > 2);
     await app.quit();
     assert.doesNotMatch(saved(), /pa55/);
   },

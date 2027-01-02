@@ -120,8 +120,9 @@ pub fn Browser.repair(mut b: Browser) {
     let used = Set.new<u64>()
     for s in mut b.spaces { own_id(mut s.id, mut used, mut b.next_id) }
     for g in mut b.groups { own_id(mut g.id, mut used, mut b.next_id) }
-    for t in mut b.tabs { own_id(mut t.id, mut used, mut b.next_id) }
-    for t in mut b.closed { own_id(mut t.id, mut used, mut b.next_id) }
+    // The file can be from a Vein that did not clean the titles.
+    for t in mut b.tabs { own_id(mut t.id, mut used, mut b.next_id); t.title = clean_title(t.title); t.name = clean_title(t.name) }
+    for t in mut b.closed { own_id(mut t.id, mut used, mut b.next_id); t.title = clean_title(t.title); t.name = clean_title(t.name) }
     if b.space_ix(b.space) is .None { b.space = b.spaces[0].id }
     for i in 0..b.groups.len() { if b.space_ix(b.groups[i].space) is .None { b.groups[i].space = b.space } }
     for i in 0..b.tabs.len() {
@@ -184,8 +185,8 @@ pub fn Browser.saved(b: Browser) -> Browser {
     c.splits.retain { p => b.tab_ix(p.left) is .Some(i) && !b.is_private(b.tabs[i].space) }
     c.unblocked_private = []
     // The tab in memory keeps the password, so that it can sign in when it loads.
-    for t in mut c.tabs { t.url = without_user(t.url); t.title = without_user(t.title); t.pin_url = without_user(t.pin_url); t.name = without_user(t.name) }
-    for t in mut c.closed { t.url = without_user(t.url); t.title = without_user(t.title); t.pin_url = without_user(t.pin_url); t.name = without_user(t.name) }
+    for t in mut c.tabs { t.url = without_user(t.url); t.title = clean_title(t.title); t.pin_url = without_user(t.pin_url); t.name = clean_title(t.name) }
+    for t in mut c.closed { t.url = without_user(t.url); t.title = clean_title(t.title); t.pin_url = without_user(t.pin_url); t.name = clean_title(t.name) }
     move c
 }
 
@@ -207,7 +208,7 @@ priv fn Browser.set_active(mut b: Browser, space: u64, tab: Option<u64>) {
 pub fn Browser.open(mut b: Browser, url: str, title: str) -> u64 {
     let id = b.take_id()
     let space = b.space
-    b.tabs.push(Tab { id, space, place: .Loose, url: url.clone(), title: without_user(title) })
+    b.tabs.push(Tab { id, space, place: .Loose, url: url.clone(), title: clean_title(title) })
     b.set_active(space, .Some(id))
     id
 }

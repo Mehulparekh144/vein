@@ -19,7 +19,10 @@ pub fn load_browser(path: str) -> Browser needs { std.sys.Fs } fails { std.sys.I
 }
 
 pub fn load_history(path: str) -> Vec<Visit> needs { std.sys.Fs } fails { std.sys.IoError } {
-    read_json<Vec<Visit>>(path)? ?? []
+    let past = read_json<Vec<Visit>>(path)? ?? []
+    // The file can be from a Vein that did not clean the titles.
+    for v in mut past { v.title = clean_title(v.title) }
+    move past
 }
 
 /// Lines that an older Vein wrote for every user, and what they are now. `cmd+g` finds the next result, `cmd+shift+n` opens the private space, `cmd+,` the settings, and `ctrl+tab` the tab switcher.

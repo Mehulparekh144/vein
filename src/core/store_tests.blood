@@ -18,6 +18,28 @@ test "a session survives a restart" {
     }
 }
 
+test "the titles of old files are clean" {
+    provide { std.sys.MemFs } {
+        let p = Paths.of_home("/u")
+        let old = "Error at http://me:pa55@a.dev/y"
+        let past: Vec<Visit> = [Visit { url: "http://a.dev/y", title: old.clone(), count: 1, last: 7 }]
+        save(p.history, past)?
+        assert load_history(p.history)?[0].title == "Error at http://a.dev/y"
+
+        let b = Browser.new()
+        let shut = b.open("http://a.dev/y", "")
+        let _ = b.close(shut)
+        let _ = b.open("http://a.dev/y", "")
+        b.tabs[0].title = old.clone()
+        b.tabs[0].name = old.clone()
+        b.closed[0].title = old.clone()
+        b.closed[0].name = old.clone()
+        save(p.session, b)?
+        let c = load_browser(p.session)?
+        for t in [c.tabs[0].clone(), c.closed[0].clone()] { assert t.title == "Error at http://a.dev/y" && t.name == t.title }
+    }
+}
+
 test "a bad session file is kept, not overwritten" {
     provide { std.sys.MemFs } {
         let p = Paths.of_home("/u")
