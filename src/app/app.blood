@@ -41,6 +41,7 @@ pub extern service Web {
     fn buttons(on: i32) = "vein_buttons";
     /// A click on the empty top of the window. Two make the window larger, or do what macOS has in its settings.
     fn bar() = "vein_bar";
+    /// Takes the lines of `Binds.chords()`.
     fn chords(list: [u8]) = "vein_chords";
     /// 1 = the next shortcut goes to event 43 as text, in the form of `Chord.name`, and does nothing else. "" = Escape. Both end this.
     fn record(on: i32) = "vein_record";
@@ -268,7 +269,7 @@ pub fn App.sync(s: App) needs { Web } {
 
 pub fn App.use_binds(mut s: App) needs { Web, std.sys.Fs } {
     try { s.binds = load_binds(s.paths.binds)? } catch { std.sys.IoError { kind, .. } => s.problem = "Quick Words file: ${kind.message()}" }
-    Web.chords(std.text.join([k.chord.name() for k in s.binds.keys], "\n"))
+    Web.chords(s.binds.chords())
     Web.menubar(menu_text(s.binds))
 }
 

@@ -25,7 +25,7 @@ const web = createServer((q, r) => r.writeHead(200, { "content-type": "text/html
 await new Promise((r) => web.once("listening", r));
 const site = `http://127.0.0.1:${web.address().port}`;
 mkdirSync(join(home, ".config/vein"), { recursive: true });
-writeFileSync(join(home, ".config/vein/binds"), "key ctrl+p pin-tab\n");
+writeFileSync(join(home, ".config/vein/binds"), "key ctrl+p next-tab\n");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let out = "", err = "", mark = 0;
@@ -89,7 +89,7 @@ const checks = {
     for (const [key, code] of Object.entries(keys)) await gets(key, [`key ${key}`], [`keydown ${code}`, `keyup ${code}`]);
     await gets("Caps Lock", ["flags 57 65536", "flags 57 0"], ["keydown CapsLock", "keyup CapsLock"]);
   },
-  async "no keyup without keydown after a shortcut of Vein"() {
+  async "no keyup without keydown after a shortcut that only Vein gets"() {
     await gets("a free chord", ["key ctrl+k"], ["keydown KeyK", "keyup KeyK"]);
     // The release of Control comes after the release of the letter.
     const log = await gets("a shortcut", ["key ctrl+p"], ["keyup ControlLeft"]);
@@ -98,6 +98,10 @@ const checks = {
   async "input method"() {
     await js("document.querySelector('input').focus()"); // the presses above took it
     await gets("composition", ["mark n", "mark ni", "insert X"], ["compositionstart ", "compositionupdate n", "compositionupdate ni", "compositionend X"]);
+    // While the input method has a word in work, Vein takes its shortcut itself. Else it can get lost.
+    const log = await gets("a shortcut in a composition", ["mark n", "key cmd+0", "insert X"], ["compositionend X"]);
+    await until("the shortcut", () => /^event 4 0 0 cmd\+0$/m.test(out.slice(mark)));
+    assert.ok(!log.includes("keydown Digit0"), `${log}`);
   },
   async "focus and blur"() {
     for (const chord of ["cmd+t", "cmd+f"]) {

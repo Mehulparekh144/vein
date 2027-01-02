@@ -13,6 +13,7 @@
 @property NSString *app, *scope; // of a page in the window of a web app: the path of its bundle, and the start of all its addresses
 @property bool opens, closing;
 @property bool typed, records, rests, leaves; // the user typed in a field, the page uses the camera or the microphone, it closes and its tab stays, `vein_leave` waits for it
+@property bool guessed; // `typed` comes only from a shortcut that the page has now
 @end
 @implementation Page
 @end
@@ -334,14 +335,39 @@ static void CEF_CALLBACK on_full(cef_display_handler_t *s, cef_browser_t *b, int
 /// Escape always leaves full screen and gives the mouse back. Chromium has this only for its own windows.
 static int CEF_CALLBACK on_key(cef_input_handler_t *s, cef_browser_t *b, const cef_keyboard_input_event_t *e, const cef_input_event_context_t *x, int *shortcut) {
     cef_browser_host_t *h = b->get_host(b);
-    // A lone modifier (the start of cmd+T) types nothing, so the tab can still sleep.
+    bool asks = chord_asks((__bridge NSEvent *)x->os_event);
+    // Else Chromium types the character of the shortcut when the page does not use it, for example with Option.
+    if (asks) *shortcut = 1;
+    // A lone modifier (the start of cmd+T) types nothing, so the tab can still sleep. The release of a key types nothing too, and it is no shortcut any more when Command went first.
+    // A page can change its text with a shortcut: `on_unused` tells when it did not.
     int k = e->windows_key_code;
-    bool modifier = (k >= 16 && k <= 18) || k == 20 || (k >= 91 && k <= 93);
-    if (x->focus_on_editable_field && !modifier) page_with(b).typed = true;
+    bool modifier = (k >= 16 && k <= 18) || k == 20 || (k >= 91 && k <= 93), field = x->focus_on_editable_field;
+    if (!modifier && e->type != KEYEVENT_KEYUP && (!asks || e->type == KEYEVENT_RAWKEYDOWN)) {
+        Page *p = page_with(b);
+        p.guessed = asks && field && !p.typed;
+        p.typed |= field;
+    }
     bool escape = e->windows_key_code == 27 && e->type == KEYEVENT_RAWKEYDOWN, full = escape && h->is_fullscreen(h), leave = (escape && pointer_escape()) || full;
     if (full) h->exit_fullscreen(h, 1);
     REL(h); REL(b);
     return leave;
+}
+/// This page has the keyboard now. A click in the other page of a split view moves the keyboard at once, but `g_shown` only one turn later.
+static bool has_keyboard(cef_browser_t *b) {
+    NSView *v = page_with(b).view;
+    return v && vein_typing() == 1 && [(NSView *)g_host.window.firstResponder isDescendantOf:v];
+}
+/// The page did not use this key. The answer 1 stops CEF, which would run the shortcut again through the menu bar.
+static int CEF_CALLBACK on_unused(cef_input_handler_t *s, cef_browser_t *b, const cef_keyboard_input_event_t *e, const cef_input_event_context_t *x) {
+    NSEvent *key = (__bridge NSEvent *)x->os_event;
+    bool asks = chord_asks(key);
+    if (asks && e->type == KEYEVENT_RAWKEYDOWN) {
+        Page *p = page_with(b);
+        if (p.guessed) p.typed = p.guessed = false;
+        chord_unused(key, !has_keyboard(b));
+    }
+    REL(b);
+    return asks;
 }
 static void CEF_CALLBACK on_record(cef_display_handler_t *s, cef_browser_t *b, int camera, int microphone) { page_with(b).records = camera || microphone; REL(b); }
 static void CEF_CALLBACK on_loading(cef_load_handler_t *s, cef_browser_t *b, int loading, int back, int fwd) {
@@ -505,7 +531,7 @@ static void CEF_CALLBACK on_got_focus(cef_focus_handler_t *s, cef_browser_t *b) 
 }
 static cef_focus_handler_t g_focus = {.base = BASE(cef_focus_handler_t), .on_set_focus = on_set_focus, .on_got_focus = on_got_focus};
 static cef_focus_handler_t *CEF_CALLBACK get_focus(cef_client_t *s) { return &g_focus; }
-static cef_input_handler_t g_input = {.base = BASE(cef_input_handler_t), .on_pre_keyboard_event = on_key};
+static cef_input_handler_t g_input = {.base = BASE(cef_input_handler_t), .on_pre_keyboard_event = on_key, .on_keyboard_event = on_unused};
 static cef_input_handler_t *CEF_CALLBACK get_input(cef_client_t *s) { return &g_input; }
 static cef_client_t g_client = {.base = BASE(cef_client_t), .get_display_handler = get_display, .get_load_handler = get_load, .get_life_span_handler = get_life, .get_download_handler = get_down, .get_find_handler = get_find, .get_context_menu_handler = get_menu, .get_permission_handler = get_ask, .get_request_handler = get_request, .get_jsdialog_handler = get_dialog, .get_input_handler = get_input, .get_focus_handler = get_focus, .get_audio_handler = get_sound};
 
@@ -716,7 +742,7 @@ bool stays_awake(cef_browser_t *b) {
 }
 
 // shortcut: the Edit menu of macOS, dictation and dropped text do not count, and a change of the profile loses such text without a question. Ask the page (`beforeunload` or its fields) when users lose such text.
-void page_typed(cef_browser_t *b) { page_with(b).typed = true; }
+void page_typed(cef_browser_t *b) { Page *p = page_with(b); p.typed = true; p.guessed = false; }
 bool is_leaving(cef_browser_t *b) { return page_with(b).leaves; }
 
 /// 1 = the user typed text in the page.

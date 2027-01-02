@@ -19,7 +19,11 @@ const body = {
   "/hushqz-door": `<link rel="icon" href="/dot.png"><a href="/hushqz-next" target="_blank" style="position:fixed;inset:0">next</a>`,
   "/icon": `<link rel="icon" href="/dot.png">`,
   "/keys": `<script>window.log = []; for (const t of ["keydown", "keyup"]) addEventListener(t, (e) => log.push(t + " " + e.code))</script>`,
-  "/shy": `<input id="i" autofocus onkeydown="this.dataset.got = event.code">`,
+  // With `stop` it uses each shortcut. It needs `slow` milliseconds for a key, and tells the keys in its title too.
+  "/chords": `<input id="i" autofocus>needle t needle t<script>window.log = []; window.stop = false; window.slow = 0;
+    addEventListener("keydown", (e) => { const end = Date.now() + slow; while (Date.now() < end); log.push(e.code); document.title = "got " + e.code; if (stop && (e.metaKey || e.ctrlKey)) e.preventDefault(); });</script>`,
+  "/shy": `<input id="i" autofocus onkeydown="this.dataset.got = event.code" onkeyup="this.dataset.up = event.code">`,
+  "/edit": `<input id="i" autofocus onkeydown="if (event.code === 'KeyS') { event.preventDefault(); this.value = 'edited'; }">`,
   "/field": `<input id="i" autofocus>`,
   "/leave": `<input id="i" autofocus><script>onbeforeunload = (e) => e.preventDefault()</script>`,
   // The small video plays first. The big one must win.
@@ -71,7 +75,8 @@ await new Promise((r) => web.once("listening", r));
 const site = `http://127.0.0.1:${web.address().port}`;
 
 mkdirSync(join(home, ".config/vein"), { recursive: true });
-writeFileSync(join(home, ".config/vein/binds"), `? ${site}/search/{q}\n`);
+// The menu bar shows the last shortcut of an action, so ctrl+K is not in it.
+writeFileSync(join(home, ".config/vein/binds"), `? ${site}/search/{q}\nkey ctrl+k toggle-sidebar\nkey alt+u toggle-sidebar\nkey cmd+s toggle-sidebar\n`);
 
 const session = (folder = home) => JSON.parse(readFileSync(join(folder, "Library/Application Support/Vein/session.json")));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -399,7 +404,7 @@ const checks = {
     await event(22, id, "[12]", "2");
     await send("key escape");
     // The page closes a tab that it opened while the user types in the bar. The keys still go to the bar and not to the page.
-    await js("/words", `w = open("/next"); onkeydown = (e) => { document.title = "got " + e.key }; 1`);
+    await js("/words", `w = open("/next"); onkeydown = (e) => { if (!e.metaKey) document.title = "got " + e.key }; 1`);
     const next = await until("the new tab", () => session().tabs.find((t) => t.url.endsWith("/next"))?.id);
     await send("menu Window/Previous Tab", "key cmd+f", "text needle");
     out = ""; await js("/words", "w.close(); 1");
@@ -872,13 +877,197 @@ const checks = {
     await send("key escape", "key cmd+w");
   },
 
+  async "shortcuts: the page gets them first"() {
+    await open("/words");
+    const tab = await open("/chords");
+    await until("the field", () => js("/chords", "document.activeElement === i && document.hasFocus()"));
+    await sleep(300); // Chromium drops input on a page that is not on the screen yet.
+    await send("menu");
+    assert.doesNotMatch(out.slice(mark), /⌃K/);
+    const side = async () => { await send("views"); return (await line(/^views \{\{(\d+),/m))[1]; };
+    /// The shortcuts that ran, by the key and by the menu bar.
+    const ran = () => [...out.slice(mark).matchAll(/^event (?:4|40) 0 \d (.*)$/gm)].map((m) => m[1]);
+    /// Presses the keys without a pause. The page must get these codes, and Vein must run these actions.
+    const press = async (stop, cmds, codes, acts, path = "/chords") => {
+      await js(path, `log.length = 0; i.value = ""; stop = ${stop}`);
+      mark = out.length;
+      p.stdin.write(cmds.join("\n") + "\n");
+      await until(`${cmds}`, async () => (await js(path, "log.join()")) === codes && ran().join() === acts);
+      await sleep(250); // A second run, or one that must not be, comes now.
+      assert.equal(await js(path, "log.join()"), codes, `${cmds}`);
+      assert.equal(ran().join(), acts, `${cmds}`);
+    };
+    const all = { "cmd+s": "KeyS", "cmd+f": "KeyF", "cmd+p": "KeyP", "cmd+d": "KeyD", "cmd+[": "BracketLeft", "ctrl+k": "KeyK" };
+    // The page uses the key.
+    for (const [chord, code] of Object.entries(all)) {
+      await press(true, [`key ${chord}`], code, "");
+      assert.doesNotMatch(out.slice(mark), /print panel/);
+      assert.equal(await side(), "248");
+      assert.ok(await js("/chords", "document.hasFocus()"), `${chord} took the keyboard`);
+    }
+    // Nobody tells that the page used the key, and the text after it must still come.
+    for (const [chord, code] of [["cmd+s", "KeyS"], ["cmd+f", "KeyF"]]) {
+      await press(true, [`key ${chord}`, "text abc"], `${code},KeyA,KeyA,KeyA`, "");
+      assert.equal(await js("/chords", "i.value"), "abc");
+    }
+    // The page does not use it.
+    for (const [chord, x] of [["cmd+s", "8"], ["ctrl+k", "248"], ["cmd+s", "8"], ["cmd+s", "248"]]) {
+      await press(false, [`key ${chord}`], all[chord], chord);
+      await until(`the sidebar after ${chord}`, async () => (await side()) === x);
+    }
+    // Option can start a letter in a field, and Chromium tells nothing then. So Vein takes such a shortcut itself.
+    for (const x of ["8", "248"]) {
+      await press(true, ["key alt+u"], "", "alt+u");
+      await until("the sidebar after alt+u", async () => (await side()) === x);
+    }
+    await press(false, ["key cmd+p"], "KeyP", "cmd+p");
+    assert.equal(out.slice(mark).match(/print panel/g).length, 1);
+    await press(false, ["key cmd+s repeat"], "KeyS", "cmd+s");
+    await press(false, ["key cmd+s repeat"], "KeyS", "cmd+s");
+    // The key belongs to the tab after the command. Chromium still hides that page, so it cannot answer.
+    for (let i = 0; i < 8; i++) {
+      mark = out.length;
+      await js("/chords", `w = open("/new${i}"); 0`);
+      await event(1, "\\d+", 0, `T /new${i}`);
+      p.stdin.write("menu Window/Previous Tab\nkey cmd+s\n");
+      await event(4, 0, 0, "cmd\\+s");
+      await js("/chords", "w.close(); 0");
+      await sleep(100);
+    }
+    assert.equal(await side(), "248");
+    await sleep(1500);
+    // The text must wait for the answer of the page, and then for the find bar. A busy page gets more than 50 ms for that.
+    for (const ms of [20, 20, 20, 150, 150]) {
+      await js("/chords", `slow = ${ms}; 0`);
+      await press(false, ["key cmd+f", "text needle t"], "KeyF", "cmd+f");
+      await event(22, tab, "\\d+", "2");
+      assert.equal(await js("/chords", "i.value"), "");
+      await send("key escape");
+      await until("the page again", () => js("/chords", "document.hasFocus()"));
+    }
+    await send("key cmd+w");
+    await event(6, tab, 0);
+    await send("key cmd+w"); // Other checks look for a tab with this address.
+  },
+
+  async "shortcuts: a page that answers late"() {
+    await open("/words");
+    const tab = await open("/chords");
+    await until("the field", () => js("/chords", "document.hasFocus()"));
+    await sleep(300);
+    const busy = () => js("/chords", "log.length = 0; setTimeout(() => { const end = Date.now() + 1500; while (Date.now() < end); console.log('free'); log.push('free') }); 0");
+    const free = () => until("the page", async () => (await js("/chords", "log.join()")).startsWith("free,"));
+    // The page cannot stop the command bar.
+    await busy();
+    const from = out.length;
+    await send("key cmd+s", "key cmd+f", "key cmd+t");
+    await sleep(400);
+    assert.match(out.slice(from), /^event 4 0 0 cmd\+t$/m);
+    // The user types in the bar while the page answers. The late answers must not take the keyboard or the text.
+    await send(`text ${site}/ne`);
+    await free();
+    await sleep(200);
+    assert.doesNotMatch(out.slice(from), /^event 4 0 0 cmd\+[sf]$/m);
+    await send("text xt", "key return");
+    const next = (await line(/^event 1 (\d+) 0 T \/next$/m))[1];
+    await send("key cmd+w");
+    await event(6, next, 0);
+    await until("the page again", () => js("/chords", "document.hasFocus()"));
+    // Chromium shows a page up to 1 s late. A command that hides the window buttons before that takes the keyboard from the page.
+    await sleep(1500);
+    // Two times, so that the sidebar is open again.
+    for (let i = 0; i < 2; i++) { await send("key cmd+s"); await event(4, 0, 0, "cmd\\+s"); }
+    // The user is in another tab at the time of the answer.
+    await busy();
+    await send("key cmd+r", "key cmd+alt+up");
+    await free();
+    await sleep(200);
+    assert.doesNotMatch(out.slice(mark), /^event 4 0 0 cmd\+r$/m);
+    await send("key cmd+alt+down", "key cmd+w");
+    await event(6, tab, 0);
+    await send("key cmd+w");
+  },
+
+  async "shortcuts: two pages in a split view"() {
+    const left = await open("/chords");
+    await until("the field", () => js("/chords", "document.hasFocus()"));
+    await sleep(300);
+    await send("key ctrl+shift+=", `text ${site}/keys`, "key return");
+    const right = (await line(/^event 1 (\d+) 0 T \/keys$/m))[1];
+    await until("the page beside", () => js("/keys", "document.hasFocus()"));
+    await sleep(300);
+    for (const path of ["/chords", "/keys"]) await js(path, "window.kept = true");
+    // The left page answers when the user is in the right one. That page must not load again.
+    await send("click 500 400");
+    await event(47, left, 0);
+    await js("/chords", "log.length = 0; setTimeout(() => { const end = Date.now() + 1000; while (Date.now() < end); log.push('free') }); 0");
+    await send("key cmd+r", "click 1000 400");
+    await event(47, right, 0);
+    await until("the page", async () => (await js("/chords", "log.join()")) === "free,KeyR");
+    await sleep(300);
+    assert.doesNotMatch(out.slice(mark), /^event 4 0 0 cmd\+r$/m);
+    for (const path of ["/chords", "/keys"]) assert.equal(await js(path, "window.kept"), true, path);
+    // Without a pause after the click, the shortcut is for the page below the mouse.
+    mark = out.length;
+    p.stdin.write("click 500 400\nkey cmd+r\n");
+    await event(4, 0, 0, "cmd\\+r");
+    assert.match(out.slice(mark), new RegExp(`^event 47 ${left} 0 $[^]*^event 4 0 0 cmd\\+r$`, "m"));
+    await until("the left page is new", () => js("/chords", "!!window.log && !window.kept"));
+    assert.equal(await js("/keys", "window.kept"), true);
+    await send("key cmd+w");
+    await event(6, left, 0);
+    await send("key cmd+w");
+    await event(6, right, 0);
+  },
+
+  async "shortcuts: a page cannot take the ones for tabs"() {
+    const tab = await open("/chords");
+    await until("the field", () => js("/chords", "document.hasFocus()"));
+    await sleep(300);
+    await js("/chords", "stop = true; 0");
+    for (const chord of ["cmd+t", "cmd+l"]) {
+      await send(`key ${chord}`);
+      await event(4, 0, 0, chord.replace("+", "\\+"));
+      await until("the command bar", async () => !(await js("/chords", "document.hasFocus()")));
+      await send("key escape");
+      await until("the page again", () => js("/chords", "document.hasFocus()"));
+    }
+    await send("key cmd+1");
+    await event(4, 0, 0, "cmd\\+1");
+    await send("key cmd+9"); // This tab is the last one.
+    await event(4, 0, 0, "cmd\\+9");
+    await until("the page again", () => js("/chords", "document.hasFocus()"));
+    assert.equal(await js("/chords", "log.join()"), "");
+    await sleep(1500); // Chromium shows the page late, as above.
+    // The same page stops a shortcut that is not for tabs.
+    await send("key cmd+s");
+    await until("the page stops it", async () => (await js("/chords", "log.join()")) === "KeyS");
+    await sleep(300);
+    assert.doesNotMatch(out.slice(mark), /^event 4 0 0 cmd\+s$/m);
+    await send("key cmd+w");
+    await event(6, tab, 0);
+    assert.doesNotMatch(out.slice(mark), /got KeyW/);
+  },
+
   async "sleeping tabs"() {
     const here = async (path) => (await targets()).some((t) => t.url === site + path);
-    // A lone modifier in a field is not typing.
+    // A lone modifier and a shortcut that the page does not use are not typing.
     await open("/shy");
     await until("the field", () => js("/shy", "document.activeElement === i"));
     await send("flags 55 1048840", "flags 55 256");
     await until("the modifier", async () => (await js("/shy", "i.dataset.got")) === "MetaLeft");
+    // The user lets go of Command first, so the release of the 0 is a key without a modifier.
+    await send("key cmd+0 early");
+    await until("the shortcut", async () => (await js("/shy", "i.dataset.got + i.dataset.up")) === "Digit0Digit0");
+    await open("/edit");
+    await until("the field", () => js("/edit", "document.hasFocus()"));
+    await sleep(300);
+    await send("key cmd+s");
+    await until("the change", async () => (await js("/edit", "i.value")) === "edited");
+    // A shortcut outside the field must not take that back.
+    await js("/edit", "i.blur(); 0");
+    await send("key cmd+0");
+    await event(4, 0, 0, "cmd\\+0");
     const words = await open("/words");
     const camera = js("/words", `navigator.mediaDevices.getUserMedia({ video: true }).then((s) => ((stop = () => s.getTracks()[0].stop()), 1))`);
     await event(26, words, "\\d+", `camera\t${site}/`);
@@ -909,8 +1098,8 @@ const checks = {
     await until("the video is gone", async () => !(await here("/video")));
     await until("the page with only a modifier sleeps", async () => !(await here("/shy")));
     await sleep(300);
-    // The camera, the text, the page that asks before it goes, the pinned tab and the tab on the screen.
-    for (const path of ["/words", "/field", "/leave", "/icon", "/files"]) assert.ok(await here(path), `${path} stays`);
+    // The camera, the change by a shortcut, the text, the page that asks before it goes, the pinned tab and the tab on the screen.
+    for (const path of ["/words", "/edit", "/field", "/leave", "/icon", "/files"]) assert.ok(await here(path), `${path} stays`);
     await sheet(/^$/);
     assert.equal(await js("/field", "i.value"), "hello");
     if (process.env.SHOTS) { for (let i = 0; i < 20; i++) await send(`move 700 ${300 + (i % 2)}`); await send(`shot ${process.env.SHOTS}-asleep.png`); await sleep(400); }

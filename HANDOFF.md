@@ -1,6 +1,6 @@
 # Handoff: Vein
 
-Last updated: 2026-12-31
+Last updated: 2027-01-01
 
 ## State
 
@@ -30,6 +30,7 @@ Key decisions:
 - **Sidebar:** vertical tabs, groups, pinned tabs as tiles (three in a row), spaces with name, icon and own colors (Settings → Colors: wheel, transparency, grain), drag, right-click menus.
 - **Command bar (`⌘T`):** tabs, history, addresses, searches, quick words (`gh xyz`), commands.
 - **Pages:** find, zoom, downloads, questions for camera and other rights, HTTP sign-in, error pages, full screen, picture in picture.
+- **Input:** a page gets each shortcut before Vein, as in Chrome, but not the ones for tabs, spaces and the address bar (`Action.is_reserved`) and not one with only Option, and Vein runs it when the page does not use it.
 - **Private space**, ad and tracker blocker with a counter, settings, start screen.
 - **Tabs:** switcher (`ctrl+tab`), split view (`ctrl+shift+=`, or drag a tab to a half of the page), a color for each group.
 - **Sleeping tabs:** a tab without use for 4 hours gives its memory back. A switch is in the settings. The rules are in `docs/PERFORMANCE.md`.
@@ -89,6 +90,8 @@ A review of the whole app was done on 2026-12-29 (pull requests 49 to 55), a sec
 
 - **Extensions:** when an extension stops the job of its removal, it still runs until the restart. Then Vein deletes its files, and it goes from all profiles, because they share the files. When it stops Turn Off, it stays on, and Vein says so. When it is in more than one profile, and the user quits before the end of its removal, it stays in the list, and the user must remove it again. After a crash in the first seconds after such a removal or after Turn Off, it can run in that profile again, and the list does not show that. When the user adds the same extension again in another profile, it also starts in the first one, and the list does not show it there. "Add Plugin…" or an install in a new profile without a tab fails the first time ("The profile is not ready"), and the next try works. When `Chromium` is a link to another disk from before 1.1.4, add each extension again: its old files are beside the target of the link, and it gets no new versions.
 - **Reports:** a report has no address for an answer. Everybody can send to the server, and only its limits stop a flood: 5 in a minute. Delete the server to stop all. The same crash from many people makes many issues.
+- A page that hangs does not answer, so a shortcut like `cmd+F` or `cmd+R` does not run there; the menu bar and the shortcuts for tabs, spaces and the address bar still work.
+- After a tab close, `cmd+s` can leave the keyboard on the window: Chromium still hides the new page, and AppKit takes the keyboard from a hidden view when `vein_buttons` hides a window button. Also in `main` before the shortcut work.
 - `docs/AUDIT.md` lists the open defects. The first ones to fix: 10 (a page that breaks off), 11 (delete a space without a question).
 - **No H.264 and no AAC.** The free CEF build has only VP9, AV1 and Opus. Some videos, for example on X and nytimes.com, do not play. YouTube plays. A CEF build with codecs needs Xcode, about 100 GB and many hours.
 - **No Widevine.** Netflix and similar sites do not play.

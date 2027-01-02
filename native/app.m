@@ -2,6 +2,7 @@
 #import "vein.h"
 #include <crt_externs.h>
 #include <dlfcn.h>
+#include <objc/runtime.h>
 #include <stdatomic.h>
 #include <unistd.h>
 #include "include/capi/cef_app_capi.h"
@@ -58,9 +59,10 @@ void push(uint32_t kind, uint64_t tab, uint32_t flag, NSString *text) {
     [g_events addObject:@[@(kind), @(tab), @(flag), text ?: @""]];
     if (g_events.count == 1) (void)write(g_pipe[1], "x", 1);
     if (kind == EV_TITLE) stir();
+    if (kind == EV_ACTION) g_hold = true; // It can go to another tab, and the next key belongs there.
 }
 
-// ---- Shortcuts. This sees each key before the page or the Blood UI does.
+// ---- Shortcuts. This sees each key before the page or the Blood UI does. The page with the keyboard gets most shortcuts first, as in Chrome.
 
 static NSString *chord_of(NSEvent *e) {
     static NSDictionary *names;
@@ -89,10 +91,74 @@ static bool recorded(NSEvent *e, NSString *chord) {
     return true;
 }
 
+static NSEvent *g_asked; // the shortcut that the page has now. All other keys wait, because it can open a field for them.
+
+enum { NOBODY, PAGE, PAGE_FIELD, VEIN }; // who gets a shortcut first. PAGE_FIELD = the page, and then Vein opens a field.
+static int owner(NSString *chord) {
+    int who = !chord ? NOBODY : [g_chords containsObject:chord] ? PAGE : [g_chords containsObject:[@"?" stringByAppendingString:chord]] ? PAGE_FIELD
+         : [g_chords containsObject:[@"!" stringByAppendingString:chord]] ? VEIN : NOBODY;
+    // Option can start a letter in a text field (Option+E, a dead key), and Chromium tells nothing then. The page gets only shortcuts with Command or Control.
+    return who && [chord hasPrefix:@"alt+"] ? VEIN : who;
+}
+/// A modifier key comes here too, and AppKit throws when somebody asks it for its characters.
+bool chord_asks(NSEvent *e) {
+    if ((e.type != NSEventTypeKeyDown && e.type != NSEventTypeKeyUp) || e.window != g_host.window) return false;
+    int who = owner(chord_of(e));
+    return who == PAGE || who == PAGE_FIELD;
+}
+
+/// The page did not use this shortcut, so Vein runs it. A page that answers late can have lost the keyboard: then it is `old` and nothing runs.
+void chord_unused(NSEvent *e, bool old) {
+    if (e == g_asked) g_asked = nil;
+    push(old ? 0 : EV_KEY, 0, e.isARepeat, chord_of(e));
+    g_hold = true;
+}
+
+/// The page has the keyboard, and Vein will hear when it does not use a key. Chromium shows a page up to 1 s late after the window came to the front (each command of the menu bar does that), and tells nothing before.
+static bool page_can_answer(void) {
+    NSView *page = (NSView *)g_host.window.firstResponder;
+    if (g_switching || vein_typing() != 1 || page.hiddenOrHasHiddenAncestor) return false;
+    // An input method that has a word in work can take the key, and then Chromium tells nothing.
+    return ![page respondsToSelector:@selector(hasMarkedText)] || ![(id<NSTextInputClient>)page hasMarkedText];
+}
+
+/// Chromium tells only about the keys that the page did not use, so the wait for an answer needs an end.
+static void await_page(NSEvent *e, bool field) {
+    // A held key must not get slower, and its first press made the text wait already.
+    if (e.isARepeat) return;
+    g_asked = e;
+    // The text after a shortcut that opens a field belongs there, so a busy page gets more time.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (field ? 300 : 50) * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (g_asked != e) return;
+        g_asked = nil;
+        push(0, 0, 0, nil); // The next turn takes the keys that waited.
+    });
+}
+
+/// macOS has editing commands for some chords, for example ctrl+K. In a text field Chromium would do them in place of the shortcut, and tell nothing.
+static bool g_asking;
+static void no_commands(void) {
+    Class page = NSClassFromString(@"RenderWidgetHostViewCocoa");
+    SEL name = @selector(doCommandBySelector:);
+    void (*was)(id, SEL, SEL) = (void *)class_getMethodImplementation(page, name);
+    class_replaceMethod(page, name, imp_implementationWithBlock(^(id v, SEL what) { if (!g_asking) was(v, name, what); }), "v@::");
+}
+
 @interface VeinApp : NSApplication <CefAppProtocol>
 @property (getter=isHandlingSendEvent) BOOL handlingSendEvent;
 @end
 @implementation VeinApp
+/// Gives a key to the page with the keyboard, as AppKit does. The Blood UI and the menu bar do not see it before the page.
+- (BOOL)page:(NSEvent *)e {
+    NSResponder *page = e.window.firstResponder;
+    BOOL was = self.handlingSendEvent;
+    self.handlingSendEvent = YES;
+    g_asking = true;
+    BOOL took = [page performKeyEquivalent:e];
+    g_asking = false;
+    self.handlingSendEvent = was;
+    return took;
+}
 - (void)sendEvent:(NSEvent *)e {
     if (pointer_moves(e)) return;
     BOOL was = self.handlingSendEvent;
@@ -104,7 +170,7 @@ static bool recorded(NSEvent *e, NSString *chord) {
     // Shortcuts reach Blood by the pipe and typed text by the window. Text must not pass a shortcut that opens a field.
     // The Blood UI takes 64 events a turn and loses text after that (a text expander does this), so pass a few keys a turn.
     // A dialog that runs its own loop (print) gets no turn of Blood, so it takes all keys.
-    if ((g_hold || g_keys >= 12) && ![mode isEqual:NSModalPanelRunLoopMode]) mask &= ~(NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged);
+    if ((g_hold || g_asked || g_keys >= 12) && ![mode isEqual:NSModalPanelRunLoopMode]) mask &= ~(NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged);
     NSEvent *e = [super nextEventMatchingMask:mask untilDate:until inMode:mode dequeue:take];
     // The empty event starts the next turn. Without it, the rest of the text waits for the next key press.
     if (take && (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && ++g_keys == 12) push(0, 0, 0, nil);
@@ -120,10 +186,14 @@ static bool recorded(NSEvent *e, NSString *chord) {
     if (g_switching && e.keyCode == 53) push(EV_SWITCH, 0, 1, nil);
     else if (!ended && !recorded(e, chord)) {
         if (e.window != g_host.window || !chord) return e;
-        NSString *command = [g_chords containsObject:chord] ? nil : ext_command(chord);
+        int who = owner(chord);
+        NSString *command = who ? nil : ext_command(chord);
         if (command) { if (!e.isARepeat) push(EV_EXT, 0, 9, command); }
-        else if (![g_chords containsObject:chord]) return e;
-        else push(EV_KEY, 0, e.isARepeat, chord);
+        else if (!who) return e;
+        else if (who != VEIN && page_can_answer()) {
+            await_page(e, who == PAGE_FIELD);
+            if (![self page:e]) chord_unused(e, false);
+        } else push(EV_KEY, 0, e.isARepeat, chord);
     }
     // Without an event, no turn comes that ends the hold.
     g_hold = g_events.count > 0;
@@ -279,6 +349,7 @@ int32_t vein_start(const uint8_t *dir, size_t n, float left) {
     if (!p_initialize(&args, &s, &g_app, NULL)) return 0;
     cef_request_context_t *first = p_global();
     quiet_forms(first);
+    no_commands();
     REL(&first->base);
 
     g_host = [[Pages alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
@@ -318,6 +389,7 @@ int32_t vein_poll(VeinEvent *ev, uint8_t *buf, size_t cap) {
 }
 
 void vein_layout(float left, float seconds) { POOL; g_left = left; if (g_ready) slide(seconds); }
+/// One shortcut in each line. `!` in front = the page never gets it, `?` = it opens a field.
 void vein_chords(const uint8_t *p, size_t n) { POOL; g_chords = [NSSet setWithArray:[utf8(p, n) componentsSeparatedByString:@"\n"]]; }
 void vein_record(int32_t on) { g_record = on; }
 void vein_switching(int32_t on) { g_switching = on; }
