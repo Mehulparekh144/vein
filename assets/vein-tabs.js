@@ -3,9 +3,9 @@
   const HELPER = "hdfkocfkpnncbooajhgojbklmmocjice", tabs = globalThis.chrome?.tabs, runtime = globalThis.chrome?.runtime;
   if (!tabs || tabs.vein) return;
   // Chromium takes the popup for a tab, so Vein marks its address. The name of the window stays when the popup opens another page.
-  const POPUP = "vein-popup", views = chrome.extension?.getViews;
-  if (globalThis.top === globalThis && location.hash.endsWith(POPUP)) { globalThis.name = POPUP; history.replaceState(null, "", location.href.replace(/#?vein-popup$/, "")); }
-  if (views) Object.defineProperty(chrome.extension, "getViews", { value: (q) => (q?.type === "popup" ? views({}).filter((w) => w.name === POPUP) : views(q).filter((w) => q?.type !== "tab" || w.name !== POPUP)), configurable: true, writable: true });
+  const POPUP = /^vein-popup\d+$/, views = chrome.extension?.getViews, mark = globalThis.top === globalThis && /#?(vein-popup\d+)$/.exec(location.href);
+  if (mark) { globalThis.name = mark[1]; history.replaceState(null, "", location.href.slice(0, mark.index)); }
+  if (views) Object.defineProperty(chrome.extension, "getViews", { value: (q) => (q?.type === "popup" ? views({}).filter((w) => POPUP.test(w.name)) : views(q).filter((w) => q?.type !== "tab" || !POPUP.test(w.name))), configurable: true, writable: true });
 
   const real = { get: tabs.get.bind(tabs), update: tabs.update.bind(tabs) }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -32,7 +32,8 @@
     : k === "currentWindow" || k === "lastFocusedWindow" ? (t.windowId === now) === v : k === "windowId" ? t.windowId === (v === -2 ? now : v) : k === "windowType" ? v === "normal" : t[k] === v));
   const one = async (x, id) => (await full(x)).find((t) => t.id === id);
 
-  const make = async ({ url, active, selected } = {}) => { const x = await ask({ what: "open", url, back: (active ?? selected) === false }); return (await one(x, x.made)) ?? { id: -1, index: -1, windowId: x.now, active: false, pinned: false, highlighted: false, incognito: false, url }; };
+  // The name tells Vein that the popup asks. A worker has none.
+  const make = async ({ url, active, selected } = {}) => { const back = (active ?? selected) === false, x = await ask({ what: "open", url, back, popup: back ? undefined : globalThis.name }); return (await one(x, x.made)) ?? { id: -1, index: -1, windowId: x.now, active: false, pinned: false, highlighted: false, incognito: false, url }; };
   const windows = async (o) => { const x = await ask({ what: "list" }), all = o?.populate && (await full(x)); return { now: frame(x, x.now, all), all: [...new Set([x.now, ...x.list.map((t) => t.window)])].map((id) => frame(x, id, all)) }; };
   const mine = {
     tabs: {
@@ -44,7 +45,7 @@
         const show = p.active ?? p.highlighted ?? p.selected;
         for (const k of ["active", "highlighted", "selected", "pinned"]) delete p[k];
         if (Object.keys(p).length) await real.update(id, p);
-        return one(show ? await ask({ what: "show", tab: id }) : x, id);
+        return one(show ? await ask({ what: "show", tab: id, popup: globalThis.name }) : x, id);
       },
       remove: async (ids) => { for (const tab of [ids].flat()) await ask({ what: "close", tab }); },
     },

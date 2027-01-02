@@ -48,6 +48,8 @@ NSWindow *window_of(cef_browser_t *b) {
     return w;
 }
 
+bool is_shown(uint64_t tab) { return tab && tab == g_shown; }
+
 /// The tab of the page is not on the screen.
 bool is_hidden(cef_browser_t *b) { uint64_t tab = tab_of(b); return tab && tab != g_shown && tab != g_beside && tab != g_creating; }
 
@@ -404,6 +406,7 @@ void open_link(cef_browser_t *b, NSString *url, bool back) {
     REL(f);
     if ([@[@"http", @"https", @"blob", @"about"] containsObject:kind] || ([@[@"file", @"chrome-extension"] containsObject:kind] && from.count > 2 && [url hasPrefix:[NSString stringWithFormat:@"%@//%@/", from[0], from[2]]])) {
         uint64_t from_tab = asker(b);
+        if (!back) popup_opens(b->get_identifier(b));
         if (!back && from_tab & APART) main_front();
         push(EV_OPEN, from_tab, back | (is_private(b) ? FROM_PRIVATE : 0), url);
     }
@@ -456,6 +459,8 @@ static void CEF_CALLBACK on_created(cef_life_span_handler_t *s, cef_browser_t *b
 }
 /// The page leaves its tab: the user agreed, or a script closed it.
 static int CEF_CALLBACK on_do_close(cef_life_span_handler_t *s, cef_browser_t *b) {
+    // Before the next tab or the main window gets the keyboard. "Leave this page?" ends in `on_closed`, because its answer here would stop a change of the profile.
+    if (!is_leaving(b)) sheet_drop(b->get_identifier(b));
     uint64_t tab = tab_of(b);
     if (tab && g_pages[@(tab)]) {
         g_dying[@(b->get_identifier(b))] = g_pages[@(tab)];
@@ -629,6 +634,14 @@ void vein_beside(uint64_t tab, const uint8_t *url, size_t n, uint64_t home, int3
 
 void vein_part(float part) { POOL; g_part = part; place_pages(); }
 
+/// Opens the sheets that waited, of the tabs on the screen and of the other windows.
+void sheets_shown(void) {
+    if (keys_rest()) return;
+    if (g_shown) sheet_shown(g_pages[@(g_shown)].ident);
+    if (g_beside) sheet_shown(g_pages[@(g_beside)].ident);
+    for (Page *p in g_popups.allValues) sheet_shown(p.ident);
+}
+
 /// Shows a tab, and the one of `vein_beside`. Tab 0 shows no page.
 void vein_show(uint64_t tab, const uint8_t *url, size_t n, uint64_t home) {
     POOL;
@@ -641,10 +654,10 @@ void vein_show(uint64_t tab, const uint8_t *url, size_t n, uint64_t home) {
     if (!tab || g_beside == tab) g_beside = 0;
     place_pages();
     g_host.hidden = tab == 0;
+    if (tab != was && popup_open()) keys_cut();
     // An extension can close other tabs from its small page. That page stays then.
-    if (tab != was || !popup_open()) vein_focus(tab != 0);
-    if (tab) sheet_shown(g_pages[@(tab)].ident);
-    if (g_beside) sheet_shown(g_pages[@(g_beside)].ident);
+    if (tab != was || !popup_open()) vein_focus(tab != 0 && !keys_rest());
+    sheets_shown();
 }
 
 /// 1 = the page that a script opened is there and has no tab.
@@ -662,6 +675,7 @@ void vein_adopt(uint64_t tab, uint32_t ident) {
     if (p.address) push(EV_ADDRESS, tab, p.proof, p.address);
     if (e) push(EV_TITLE, tab, 0, take(e->get_title(e)));
     push(EV_LOADING, tab, b->is_loading(b) ? 1 : 0, nil);
+    popup_opens(h->get_opener_identifier(h));
     REL(e); REL(h);
 }
 

@@ -113,7 +113,13 @@ bool serve(cef_browser_t *b, NSString *text) {
     int n;
     if (![in scanString:@"vein" intoString:NULL] || ![in scanInt:&n]) return true;
     if (n < 0) { g_lines = g_lines ?: [NSMutableDictionary new]; g_lines[home] = [text substringFromIndex:in.scanLocation + 1]; }
-    else push(EV_SERVE, home.unsignedLongLongValue, n, [text substringFromIndex:in.scanLocation + 1]);
+    else {
+        NSString *wish = [text substringFromIndex:in.scanLocation + 1];
+        NSDictionary *w = n ? [NSJSONSerialization JSONObjectWithData:[wish dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+        // The popup stays when it shows the tab that is on the screen already.
+        if (!is_shown([w[@"tab"] unsignedLongLongValue])) popup_asks(w[@"popup"]);
+        push(EV_SERVE, home.unsignedLongLongValue, n, wish);
+    }
     return true;
 }
 

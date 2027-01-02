@@ -83,11 +83,13 @@ extern int g_live;       // open pages and popups
 void layout(void);
 void slide(float seconds); // `layout` with motion
 void place_pages(void);           // gives the pages on screen their size in the container
+void sheets_shown(void);          // opens the sheets that waited, if the user does not type at another place
 cef_browser_host_t *host_under(NSView *v); // the page that has this view, same rules as `host_of`
 void drop_all(void);
 uint64_t tab_of(cef_browser_t *b);
 bool is_private(cef_browser_t *b); // true for its popups too
 bool is_hidden(cef_browser_t *b);
+bool is_shown(uint64_t tab); // the active tab, not the one beside it
 bool stays_awake(cef_browser_t *b); // The page has changes in a form, so `vein_rest` ends. False = the user closes or leaves the page.
 void page_answers(int ident, bool leaves); // the user answered about the page
 void page_typed(cef_browser_t *b); // The page has text of the user now.
@@ -165,6 +167,8 @@ void popup_gone(int ident);
 void popup_drop(void);
 bool popup_open(void);
 bool popup_ends(NSEvent *e);
+void popup_opens(int ident);
+void popup_asks(NSString *name);
 int32_t vein_typing(void); // 1 = a tab has the keyboard, 2 = the popup of an extension, 0 = the Blood UI
 
 // tools.m
@@ -211,6 +215,8 @@ void leave_ask(cef_browser_t *b, bool reload, void (^done)(bool ok)); // "Leave 
 void sheet_drop(int page);
 void sheet_forget(int page);
 void sheet_shown(int page); // its tab is on the screen now
+void keys_cut(void);  // a page closed the place where the user types
+bool keys_rest(void); // The user types in the popup of an extension, or did a moment ago in a place that is gone. No page gets the keyboard or a sheet.
 bool sheet_waits(int page); // its dialog waits until its tab is on the screen
 bool ask_app(cef_browser_t *b, NSString *address, bool click); // true = the address is for another app
 

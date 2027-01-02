@@ -111,9 +111,9 @@ async function serve(m, from) {
     const url = new URL(m.url || "about:blank", `chrome-extension://${from}/`);
     // An extension opens only sites and its own pages.
     if (!/^https?:$/.test(url.protocol) && url.href !== "about:blank" && !url.href.startsWith(`chrome-extension://${from}/`)) throw new Error(`Vein does not open ${url.protocol} pages`);
-    return tabs({ what: "open", url: url.href, back: !!m.back });
+    return tabs({ what: "open", url: url.href, back: !!m.back, popup: m.popup });
   }
-  if (m.what === "show" || m.what === "close") { const tab = await find(); return tabs(tab ? { what: m.what, tab } : { what: "list" }); }
+  if (m.what === "show" || m.what === "close") { const tab = await find(); return tabs(tab ? { what: m.what, tab, popup: m.popup } : { what: "list" }); }
   return tabs({ what: "list" });
 }
 
